@@ -1,0 +1,335 @@
+using System;
+using System.Collections.Generic;
+using FPS.Core.Catalog;
+using FPS.Core.Models;
+using TMPro;
+using UnityEngine;
+using VanguardBreach.View.Art;
+
+namespace VanguardBreach.View.Integration
+{
+    /// <summary>
+    /// Runtime handle attached to a spawned operator character (either a 3D prefab or a procedural placeholder capsule).
+    /// Supports dynamic Alpha/Bravo team switching via <see cref="TeamColorTrimController"/>.
+    /// </summary>
+    public sealed class OperatorCharacterInstance : MonoBehaviour
+    {
+        private readonly List<Material> _ownedRuntimeMaterials = new List<Material>();
+
+        public OperatorDefinition Definition { get; private set; }
+        public TeamAffiliation Team { get; private set; }
+        public bool IsPlaceholderRig { get; private set; }
+        public TeamColorTrimController TrimController { get; private set; }
+        public TextMeshPro NameplateText { get; private set; }
+        public Renderer BodyRenderer { get; private set; }
+        public Renderer TrimBandRenderer { get; private set; }
+
+        internal void Initialize(
+            OperatorDefinition definition,
+            TeamAffiliation team,
+            bool isPlaceholderRig,
+            TeamColorTrimController trimController,
+            TextMeshPro nameplateText,
+            Renderer bodyRenderer,
+            Renderer trimBandRenderer,
+            IEnumerable<Material> ownedRuntimeMaterials)
+        {
+            Definition = definition;
+            Team = team;
+            IsPlaceholderRig = isPlaceholderRig;
+            TrimController = trimController;
+            NameplateText = nameplateText;
+            BodyRenderer = bodyRenderer;
+            TrimBandRenderer = trimBandRenderer;
+
+            if (ownedRuntimeMaterials != null)
+            {
+                _ownedRuntimeMaterials.AddRange(ownedRuntimeMaterials);
+            }
+
+            SetTeam(team);
+        }
+
+        public void SetTeam(TeamAffiliation newTeam)
+        {
+            Team = newTeam;
+            if (TrimController != null)
+            {
+                TrimController.SetTeam(newTeam);
+            }
+
+            if (NameplateText != null && Definition != null)
+            {
+                Color teamColor = TeamColorTrimApplier.GetTeamTrimColor(newTeam);
+                NameplateText.color = teamColor;
+                string teamTag = newTeam == TeamAffiliation.Alpha ? "ALPHA" : "BRAVO";
+                NameplateText.text = $"{Definition.DisplayName}\n<size=60%>[{teamTag}] {Definition.Role}</size>";
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (NameplateText != null && Camera.main != null)
+            {
+                Transform cam = Camera.main.transform;
+                NameplateText.transform.rotation = Quaternion.LookRotation(
+                    NameplateText.transform.position - cam.position,
+                    Vector3.up);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _ownedRuntimeMaterials.Count; i++)
+            {
+                Material mat = _ownedRuntimeMaterials[i];
+                if (mat == null)
+                {
+                    continue;
+                }
+
+                if (Application.isPlaying)
+                {
+                    Destroy(mat);
+                }
+                else
+                {
+                    DestroyImmediate(mat);
+                }
+            }
+
+            _ownedRuntimeMaterials.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Thin FPS.View loader that instantiates an operator's 3D prefab from <see cref="OperatorDefinition.ModelPrefabPath"/>
+    /// and binds team-color trim material properties. When the 3D model is not yet imported, automatically builds a
+    /// tactical placeholder capsule with a team-colored trim band and world-space nameplate so the game runs immediately.
+    /// </summary>
+    public static class OperatorViewLoader
+    {
+        public static OperatorCharacterInstance SpawnOperator(
+            OperatorRegistry registry,
+            string operatorId,
+            TeamAffiliation team,
+            Transform parent = null,
+            Vector3 worldPosition = default,
+            Quaternion? worldRotation = null,
+            Func<string, GameObject> customPrefabResolver = null)
+        {
+            if (registry == null)
+            {
+                throw new ArgumentNullException(nameof(registry));
+            }
+
+            if (!registry.TryGet(operatorId, out OperatorDefinition definition))
+            {
+                throw new KeyNotFoundException($"Cannot spawn unknown operator '{operatorId}'.");
+            }
+
+            return SpawnOperator(definition, team, parent, worldPosition, worldRotation, customPrefabResolver);
+        }
+
+        public static OperatorCharacterInstance SpawnOperator(
+            OperatorDefinition definition,
+            TeamAffiliation team,
+            Transform parent = null,
+            Vector3 worldPosition = default,
+            Quaternion? worldRotation = null,
+            Func<string, GameObject> customPrefabResolver = null)
+        {
+            if (definition == null)
+            {
+                throw new ArgumentNullException(nameof(definition));
+            }
+
+            Quaternion rotation = worldRotation ?? Quaternion.identity;
+            GameObject prefab = ResolvePrefab(definition.ModelPrefabPath, customPrefabResolver);
+
+            if (prefab != null)
+            {
+                return InstantiateFromPrefab(prefab, definition, team, parent, worldPosition, rotation);
+            }
+
+            return BuildPlaceholderOperatorRig(definition, team, parent, worldPosition, rotation);
+        }
+
+        private static GameObject ResolvePrefab(string modelPrefabPath, Func<string, GameObject> customPrefabResolver)
+        {
+            if (string.IsNullOrWhiteSpace(modelPrefabPath))
+            {
+                return null;
+            }
+
+            if (customPrefabResolver != null)
+            {
+                return customPrefabResolver(modelPrefabPath);
+            }
+
+            return Resources.Load<GameObject>(modelPrefabPath);
+        }
+
+        private static OperatorCharacterInstance InstantiateFromPrefab(
+            GameObject prefab,
+            OperatorDefinition definition,
+            TeamAffiliation team,
+            Transform parent,
+            Vector3 worldPosition,
+            Quaternion rotation)
+        {
+            GameObject instanceRoot = UnityEngine.Object.Instantiate(prefab, worldPosition, rotation, parent);
+            instanceRoot.name = $"Operator_{definition.Id}_{team}";
+
+            TeamColorTrimController trimController = instanceRoot.GetComponent<TeamColorTrimController>();
+            if (trimController == null)
+            {
+                trimController = instanceRoot.AddComponent<TeamColorTrimController>();
+            }
+
+            trimController.Configure(
+                initialTeam: team,
+                materialSlot: definition.TeamColorTrimMaterialSlot,
+                propertyName: definition.TeamColorTrimPropertyName,
+                trimRenderers: null,
+                tintUrpLit: true);
+
+            TextMeshPro nameplate = CreateNameplate(instanceRoot.transform, definition, team, localHeight: 2.15f);
+            Renderer primaryRenderer = instanceRoot.GetComponentInChildren<Renderer>();
+
+            OperatorCharacterInstance handle = instanceRoot.GetComponent<OperatorCharacterInstance>();
+            if (handle == null)
+            {
+                handle = instanceRoot.AddComponent<OperatorCharacterInstance>();
+            }
+
+            handle.Initialize(
+                definition: definition,
+                team: team,
+                isPlaceholderRig: false,
+                trimController: trimController,
+                nameplateText: nameplate,
+                bodyRenderer: primaryRenderer,
+                trimBandRenderer: primaryRenderer,
+                ownedRuntimeMaterials: null);
+
+            return handle;
+        }
+
+        private static OperatorCharacterInstance BuildPlaceholderOperatorRig(
+            OperatorDefinition definition,
+            TeamAffiliation team,
+            Transform parent,
+            Vector3 worldPosition,
+            Quaternion rotation)
+        {
+            var ownedMaterials = new List<Material>(2);
+            var root = new GameObject($"OperatorPlaceholder_{definition.Id}_{team}");
+            if (parent != null)
+            {
+                root.transform.SetParent(parent, worldPositionStays: false);
+            }
+
+            root.transform.SetPositionAndRotation(worldPosition, rotation);
+
+            // Body capsule with URP silhouette material (operator chassis color + team rim)
+            GameObject bodyObj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            bodyObj.name = "PlaceholderBody";
+            bodyObj.transform.SetParent(root.transform, worldPositionStays: false);
+            bodyObj.transform.localPosition = new Vector3(0f, 0.90f, 0f);
+            bodyObj.transform.localScale = new Vector3(0.72f, 0.90f, 0.72f);
+
+            Material bodyMat = WeaponMasteryMaterialBuilder.CreateOperatorSilhouetteMaterial(definition.Id, team);
+            ownedMaterials.Add(bodyMat);
+
+            Renderer bodyRenderer = bodyObj.GetComponent<Renderer>();
+            if (bodyRenderer != null)
+            {
+                bodyRenderer.sharedMaterial = bodyMat;
+            }
+
+            // Colored team-trim visor / chest collar band driven by TeamColorTrimController
+            GameObject trimObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            trimObj.name = "TeamTrimVisor";
+            trimObj.transform.SetParent(root.transform, worldPositionStays: false);
+            trimObj.transform.localPosition = new Vector3(0f, 1.38f, 0.24f);
+            trimObj.transform.localScale = new Vector3(0.56f, 0.18f, 0.26f);
+
+            Collider trimCollider = trimObj.GetComponent<Collider>();
+            if (trimCollider != null)
+            {
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(trimCollider);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(trimCollider);
+                }
+            }
+
+            Shader trimShader = TacticalShaderIds.FindUrpShaderOrFallback(
+                TacticalShaderIds.UrpLitFallbackShaderName,
+                useUnlitFallback: false);
+            var trimMat = new Material(trimShader)
+            {
+                name = $"Mat_PlaceholderTrim_{definition.Id}"
+            };
+            trimMat.SetColor(TacticalShaderIds.BaseColor, TeamColorTrimApplier.GetTeamTrimColor(team));
+            ownedMaterials.Add(trimMat);
+
+            Renderer trimRenderer = trimObj.GetComponent<Renderer>();
+            if (trimRenderer != null)
+            {
+                trimRenderer.sharedMaterial = trimMat;
+            }
+
+            // Bind TeamColorTrimController to both body rim and visor band
+            TeamColorTrimController trimController = root.AddComponent<TeamColorTrimController>();
+            trimController.Configure(
+                initialTeam: team,
+                materialSlot: definition.TeamColorTrimMaterialSlot,
+                propertyName: definition.TeamColorTrimPropertyName,
+                trimRenderers: new[] { bodyRenderer, trimRenderer },
+                tintUrpLit: true);
+
+            // Floating world-space nameplate
+            TextMeshPro nameplate = CreateNameplate(root.transform, definition, team, localHeight: 2.15f);
+
+            OperatorCharacterInstance handle = root.AddComponent<OperatorCharacterInstance>();
+            handle.Initialize(
+                definition: definition,
+                team: team,
+                isPlaceholderRig: true,
+                trimController: trimController,
+                nameplateText: nameplate,
+                bodyRenderer: bodyRenderer,
+                trimBandRenderer: trimRenderer,
+                ownedRuntimeMaterials: ownedMaterials);
+
+            return handle;
+        }
+
+        private static TextMeshPro CreateNameplate(
+            Transform root,
+            OperatorDefinition definition,
+            TeamAffiliation team,
+            float localHeight)
+        {
+            var plateObj = new GameObject("OperatorNameplate");
+            plateObj.transform.SetParent(root, worldPositionStays: false);
+            plateObj.transform.localPosition = new Vector3(0f, localHeight, 0f);
+
+            TextMeshPro tmp = plateObj.AddComponent<TextMeshPro>();
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.fontSize = 2.6f;
+            tmp.color = TeamColorTrimApplier.GetTeamTrimColor(team);
+            string teamTag = team == TeamAffiliation.Alpha ? "ALPHA" : "BRAVO";
+            tmp.text = $"{definition.DisplayName}\n<size=60%>[{teamTag}] {definition.Role}</size>";
+
+            RectTransform rt = tmp.rectTransform;
+            rt.sizeDelta = new Vector2(3.6f, 0.9f);
+            return tmp;
+        }
+    }
+}

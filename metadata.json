@@ -1,0 +1,5 @@
+{
+  "name": "FPS Microgame",
+  "description": "A 3D first-person shooter arena ported to WebGL with Three.js, featuring Blaster, Shotgun, and Charged Disc Launcher weapons, Jetpack flight, HoverBot and Turret AI enemies, compass navigation, and combat objectives.",
+  "requestFramePermissions": []
+}

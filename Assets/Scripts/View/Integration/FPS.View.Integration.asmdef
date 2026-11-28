@@ -1,0 +1,33 @@
+{
+    "name": "FPS.View.Integration",
+    "rootNamespace": "VanguardBreach.View.Integration",
+    "references": [
+        "FPS.Core",
+        "FPS.Online",
+        "FPS.View.Art",
+        "FPS.View.Feel",
+        "FPS.View.UI",
+        "fps.Game",
+        "fps.Gameplay",
+        "fps.AI",
+        "fps.UI",
+        "Studio.Core.Foundation",
+        "Studio.Core.Ads",
+        "Studio.Core.Billing",
+        "Studio.Core.Firebase",
+        "Studio.Core.PlayGames",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

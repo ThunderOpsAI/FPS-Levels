@@ -1,0 +1,37 @@
+{
+    "name": "FPS.Tests.Integration.Editor",
+    "rootNamespace": "FPS.Tests.Integration",
+    "references": [
+        "FPS.Core",
+        "FPS.Online",
+        "FPS.View.Art",
+        "FPS.View.Feel",
+        "FPS.View.UI",
+        "FPS.View.Integration",
+        "FPS.Editor",
+        "Studio.Core.Foundation",
+        "Studio.Core.Ads",
+        "Studio.Core.Billing",
+        "Studio.Core.Firebase",
+        "Studio.Core.PlayGames",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

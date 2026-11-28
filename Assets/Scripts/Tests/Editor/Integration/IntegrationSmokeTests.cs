@@ -1,0 +1,200 @@
+using System.IO;
+using System.Threading.Tasks;
+using FPS.Core.Match;
+using FPS.Core.Models;
+using FPS.Online.Matchmaking;
+using NUnit.Framework;
+using Studio.Core.Ads;
+using Studio.Core.Billing;
+using Studio.Core.Firebase;
+using Studio.Core.Foundation;
+using Studio.Core.PlayGames;
+using UnityEditor;
+using UnityEngine;
+using VanguardBreach.Editor;
+using VanguardBreach.View.Art;
+using VanguardBreach.View.Feel;
+using VanguardBreach.View.Integration;
+
+namespace FPS.Tests.Integration
+{
+    public sealed class IntegrationSmokeTests
+    {
+        [TearDown]
+        public void TearDown()
+        {
+            ServiceLocator.Reset();
+        }
+
+        [Test]
+        public void StudioBootstrap_RegistersAllStudioServicesAndGathersConsent()
+        {
+            var go = new GameObject("TestBootstrap");
+            try
+            {
+                StudioBootstrap bootstrap = go.AddComponent<StudioBootstrap>();
+                Task<bool> initTask = bootstrap.InitializeServicesAsync(useMemorySave: true);
+                Assert.IsTrue(initTask.GetAwaiter().GetResult());
+                Assert.IsTrue(bootstrap.ServicesReady);
+
+                Assert.IsNotNull(ServiceLocator.Get<ISaveService>());
+                Assert.IsNotNull(ServiceLocator.Get<IAudioService>());
+                Assert.IsNotNull(ServiceLocator.Get<IBillingService>());
+                Assert.IsNotNull(ServiceLocator.Get<IAdsService>());
+                Assert.IsNotNull(ServiceLocator.Get<IFirebaseService>());
+                Assert.IsNotNull(ServiceLocator.Get<IPlayGamesService>());
+
+                IAdsService ads = ServiceLocator.Get<IAdsService>();
+                Assert.IsTrue(ads.CanRequestAds);
+                Assert.IsNotNull(bootstrap.LoadedHudProfile);
+                Assert.IsNotNull(bootstrap.ProgressionService);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void VanguardTdmDirector_WiresCoreOnlineArtFeelAndUiEndToEnd()
+        {
+            ServiceLocator.Register<ISaveService>(new MemorySaveService());
+            ServiceLocator.Register<IAudioService>(new MockAudioService());
+
+            var go = new GameObject("TestTdmDirector");
+            try
+            {
+                VanguardTdmDirector director = go.AddComponent<VanguardTdmDirector>();
+                director.InitializeOfflineMatch(
+                    operatorId: "op_vanguard",
+                    primaryWeaponId: "wpn_ar9_pulse",
+                    skinTier: MasterySkinTier.GodfallGold,
+                    equippedModIds: new[] { "sig_ar9_ricochet" });
+
+                Assert.AreEqual(10, director.Catalog.GetAllOperators().Count);
+                Assert.AreEqual(6, director.Catalog.GetAllWeapons().Count);
+                Assert.AreEqual(SignatureBehavior.RicochetOnce, director.ResolvedWeaponStats.ActiveSignatureBehavior);
+
+                Assert.IsTrue(director.BackfillCoordinator.IsFull4v4());
+                Assert.AreEqual(1, director.BackfillCoordinator.GetTeamHumanCount(FPS.Online.Matchmaking.BotBackfillCoordinator.TeamAlpha)
+                                    + director.BackfillCoordinator.GetTeamHumanCount(FPS.Online.Matchmaking.BotBackfillCoordinator.TeamBravo));
+
+                Assert.IsNotNull(director.ActiveWeaponMaterial);
+                Assert.IsNotNull(director.ActiveBarrierMaterial);
+                Assert.IsNotNull(director.ActiveSilhouetteMaterial);
+                Assert.IsNotNull(director.HudRefs);
+                Assert.AreEqual(9, director.HudRefs.Widgets.Count);
+
+                director.RecordEliminationAndSyncHud(0, 4, "wpn_ar9_pulse", isHeadshot: true, isSignatureKill: true);
+                Assert.AreEqual(1, director.MatchEngine.AlphaScore);
+                Assert.IsTrue(director.HudRefs.ScoreBarText.text.Contains("ALPHA 1"));
+                Assert.AreEqual(HitmarkerKind.Headshot, director.HudRefs.CombatJuiceFeedback.ActiveHitmarker);
+
+                director.Dispose();
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void BootScene_ExistsAndIsBuildIndexZero()
+        {
+            if (!File.Exists(BootSceneGenerator.BootScenePath))
+            {
+                BootSceneGenerator.GenerateBootSceneAndBuildSettings();
+            }
+
+            Assert.IsTrue(File.Exists(BootSceneGenerator.BootScenePath));
+            Assert.GreaterOrEqual(EditorBuildSettings.scenes.Length, 1);
+            Assert.AreEqual(BootSceneGenerator.BootScenePath, EditorBuildSettings.scenes[0].path);
+            Assert.IsTrue(EditorBuildSettings.scenes[0].enabled);
+        }
+
+        [Test]
+        public void OperatorViewLoader_SpawnsPlaceholderWithTrimAndNameplateWhenPrefabMissing_AndSwitchesTeams()
+        {
+            FPS.Core.Catalog.OperatorRegistry registry = OperatorCatalogLoader.LoadOrDefault(out bool loadedFromDisk);
+            Assert.IsTrue(loadedFromDisk, "Expected operators.json to load from StreamingAssets.");
+            Assert.AreEqual(10, registry.Count);
+
+            OperatorCharacterInstance instance = OperatorViewLoader.SpawnOperator(
+                registry,
+                "op_commander",
+                TeamAffiliation.Alpha);
+
+            try
+            {
+                Assert.IsNotNull(instance);
+                Assert.IsTrue(instance.IsPlaceholderRig);
+                Assert.AreEqual("op_commander", instance.Definition.Id);
+                Assert.AreEqual(TeamAffiliation.Alpha, instance.Team);
+                Assert.IsNotNull(instance.BodyRenderer);
+                Assert.IsNotNull(instance.TrimBandRenderer);
+                Assert.IsNotNull(instance.NameplateText);
+                Assert.IsTrue(instance.NameplateText.text.Contains("Spec-Ops Commander"));
+                Assert.IsTrue(instance.NameplateText.text.Contains("ALPHA"));
+                Assert.AreEqual(TeamColorTrimApplier.AlphaCobaltBlue, instance.TrimController.ActiveTrimColor);
+
+                // Verify single spawned model switches cleanly to Bravo Crimson Amber
+                instance.SetTeam(TeamAffiliation.Bravo);
+                Assert.AreEqual(TeamAffiliation.Bravo, instance.Team);
+                Assert.IsTrue(instance.NameplateText.text.Contains("BRAVO"));
+                Assert.AreEqual(TeamColorTrimApplier.BravoCrimsonAmber, instance.TrimController.ActiveTrimColor);
+
+                var trimBlock = new MaterialPropertyBlock();
+                instance.TrimBandRenderer.GetPropertyBlock(trimBlock, 0);
+                Assert.AreEqual(TeamColorTrimApplier.BravoCrimsonAmber, trimBlock.GetColor(TacticalShaderIds.TeamAccent));
+            }
+            finally
+            {
+                if (instance != null)
+                {
+                    Object.DestroyImmediate(instance.gameObject);
+                }
+            }
+        }
+
+        [Test]
+        public void OperatorViewLoader_UsesCustomPrefabWhenPresentAndAppliesTeamTrimSlot()
+        {
+            FPS.Core.Catalog.OperatorRegistry registry = OperatorCatalogLoader.LoadOrDefault();
+            var fakePrefab = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            Shader litShader = TacticalShaderIds.FindUrpShaderOrFallback(TacticalShaderIds.UrpLitFallbackShaderName);
+            Material bodyMat = new Material(litShader) { name = "BodyMat" };
+            Material trimMat = new Material(litShader) { name = "TrimMat" };
+            fakePrefab.GetComponent<Renderer>().sharedMaterials = new[] { bodyMat, trimMat };
+
+            OperatorCharacterInstance instance = null;
+            try
+            {
+                instance = OperatorViewLoader.SpawnOperator(
+                    registry,
+                    "op_mercenary",
+                    TeamAffiliation.Bravo,
+                    customPrefabResolver: path => path == "Operators/op_mercenary" ? fakePrefab : null);
+
+                Assert.IsNotNull(instance);
+                Assert.IsFalse(instance.IsPlaceholderRig);
+                Assert.AreEqual(TeamAffiliation.Bravo, instance.Team);
+                Assert.AreEqual(1, instance.TrimController.TrimMaterialSlot);
+
+                var bravoBlock = new MaterialPropertyBlock();
+                instance.BodyRenderer.GetPropertyBlock(bravoBlock, 1);
+                Assert.AreEqual(TeamColorTrimApplier.BravoCrimsonAmber, bravoBlock.GetColor(TacticalShaderIds.TeamAccent));
+            }
+            finally
+            {
+                if (instance != null)
+                {
+                    Object.DestroyImmediate(instance.gameObject);
+                }
+
+                Object.DestroyImmediate(fakePrefab);
+                Object.DestroyImmediate(bodyMat);
+                Object.DestroyImmediate(trimMat);
+            }
+        }
+    }
+}

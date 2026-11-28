@@ -1,0 +1,29 @@
+{
+    "name": "FPS.Tests.FeelAndUi.Editor",
+    "rootNamespace": "VanguardBreach.Tests.FeelAndUi",
+    "references": [
+        "Studio.Core.Foundation",
+        "FPS.View.Feel",
+        "FPS.View.UI",
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

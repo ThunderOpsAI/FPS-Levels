@@ -1,0 +1,24 @@
+{
+    "name": "FPS.Editor",
+    "rootNamespace": "VanguardBreach.Editor",
+    "references": [
+        "FPS.View.Integration",
+        "FPS.View.UI",
+        "FPS.View.Feel",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

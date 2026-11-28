@@ -1,0 +1,299 @@
+using System;
+using UnityEngine;
+
+namespace VanguardBreach.View.Art
+{
+    /// <summary>
+    /// Generates procedural 256x256 tactical textures for URP weapons, shields, and operator camo.
+    /// Owns created Texture2D instances and destroys them deterministically on Dispose().
+    /// </summary>
+    public sealed class ProceduralTacticalTextures : IDisposable
+    {
+        public const int DefaultResolution = 256;
+
+        public Texture2D HexGridTexture { get; private set; }
+        public Texture2D BrushedGunmetalNormalMap { get; private set; }
+        public Texture2D BrushedGunmetalSmoothnessMap { get; private set; }
+        public Texture2D CircuitCamoTexture { get; private set; }
+        public bool IsDisposed { get; private set; }
+
+        public ProceduralTacticalTextures(int seed = 2026)
+        {
+            HexGridTexture = GenerateHexGridTexture(DefaultResolution);
+            BrushedGunmetalNormalMap = GenerateBrushedGunmetalNormalMap(DefaultResolution, seed);
+            BrushedGunmetalSmoothnessMap = GenerateBrushedGunmetalSmoothnessMap(DefaultResolution, seed);
+            CircuitCamoTexture = GenerateCircuitCamoTexture(DefaultResolution, seed);
+        }
+
+        public static Texture2D GenerateHexGridTexture(int size = DefaultResolution)
+        {
+            int resolution = Mathf.Clamp(size, 32, 1024);
+            var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
+            {
+                name = "Proc_TacticalHexGrid",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[resolution * resolution];
+            const float cellsX = 6.0f;
+            const float sqrt3 = 1.7320508f;
+
+            for (int y = 0; y < resolution; y++)
+            {
+                float v = (float)y / resolution;
+                for (int x = 0; x < resolution; x++)
+                {
+                    float u = (float)x / resolution;
+
+                    float px = u * cellsX;
+                    float py = v * cellsX * sqrt3;
+
+                    float rx = 1.0f;
+                    float ry = sqrt3;
+                    float hx = rx * 0.5f;
+                    float hy = ry * 0.5f;
+
+                    float ax = PositiveMod(px, rx) - hx;
+                    float ay = PositiveMod(py, ry) - hy;
+
+                    float bx = PositiveMod(px - hx, rx) - hx;
+                    float by = PositiveMod(py - hy, ry) - hy;
+
+                    float gx, gy;
+                    if (ax * ax + ay * ay < bx * bx + by * by)
+                    {
+                        gx = ax;
+                        gy = ay;
+                    }
+                    else
+                    {
+                        gx = bx;
+                        gy = by;
+                    }
+
+                    float d1 = Mathf.Abs(gx);
+                    float d2 = Mathf.Abs(gx * 0.5f + gy * (sqrt3 * 0.5f));
+                    float d3 = Mathf.Abs(gx * 0.5f - gy * (sqrt3 * 0.5f));
+                    float hexDist = Mathf.Max(d1, Mathf.Max(d2, d3));
+
+                    // Bright cell interior (~0.85), crisp dark hex border (~0.08) so 1-texHex reads as glowing grid
+                    float edge = SmoothStep(0.41f, 0.48f, hexDist);
+                    float centerShade = Mathf.Clamp01(1.0f - hexDist * 0.35f);
+                    float value = Mathf.Lerp(centerShade, 0.06f, edge);
+
+                    byte c = (byte)Mathf.RoundToInt(value * 255f);
+                    byte edgeByte = (byte)Mathf.RoundToInt(edge * 255f);
+                    pixels[y * resolution + x] = new Color32(c, edgeByte, c, 255);
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            return texture;
+        }
+
+        public static Texture2D GenerateBrushedGunmetalNormalMap(int size = DefaultResolution, int seed = 2026)
+        {
+            int resolution = Mathf.Clamp(size, 32, 1024);
+            float[] heights = BuildBrushedMetalHeightField(resolution, seed);
+
+            var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
+            {
+                name = "Proc_BrushedGunmetalNormal",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[resolution * resolution];
+            const float strength = 2.4f;
+
+            for (int y = 0; y < resolution; y++)
+            {
+                int ym = (y - 1 + resolution) % resolution;
+                int yp = (y + 1) % resolution;
+
+                for (int x = 0; x < resolution; x++)
+                {
+                    int xm = (x - 1 + resolution) % resolution;
+                    int xp = (x + 1) % resolution;
+
+                    float dX = (heights[y * resolution + xp] - heights[y * resolution + xm]) * strength;
+                    float dY = (heights[yp * resolution + x] - heights[ym * resolution + x]) * strength;
+
+                    Vector3 n = new Vector3(-dX, -dY, 1.0f).normalized;
+                    byte r = (byte)Mathf.RoundToInt((n.x * 0.5f + 0.5f) * 255f);
+                    byte g = (byte)Mathf.RoundToInt((n.y * 0.5f + 0.5f) * 255f);
+                    byte b = (byte)Mathf.RoundToInt((n.z * 0.5f + 0.5f) * 255f);
+
+                    pixels[y * resolution + x] = new Color32(r, g, b, 255);
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            return texture;
+        }
+
+        public static Texture2D GenerateBrushedGunmetalSmoothnessMap(int size = DefaultResolution, int seed = 2026)
+        {
+            int resolution = Mathf.Clamp(size, 32, 1024);
+            float[] heights = BuildBrushedMetalHeightField(resolution, seed);
+
+            var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
+            {
+                name = "Proc_BrushedGunmetalSmoothness",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[resolution * resolution];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float smooth = Mathf.Clamp01(0.45f + heights[i] * 0.45f);
+                byte val = (byte)Mathf.RoundToInt(smooth * 255f);
+                pixels[i] = new Color32(val, val, val, val);
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            return texture;
+        }
+
+        public static Texture2D GenerateCircuitCamoTexture(int size = DefaultResolution, int seed = 2026)
+        {
+            int resolution = Mathf.Clamp(size, 32, 1024);
+            var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
+            {
+                name = "Proc_TacticalCircuitCamo",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[resolution * resolution];
+            const int grid = 16;
+            int cellSize = Mathf.Max(1, resolution / grid);
+
+            for (int y = 0; y < resolution; y++)
+            {
+                int cy = y / cellSize;
+                int ly = y % cellSize;
+                for (int x = 0; x < resolution; x++)
+                {
+                    int cx = x / cellSize;
+                    int lx = x % cellSize;
+
+                    uint cellHash = Hash2D(cx, cy, seed);
+                    bool hasHTrace = (cellHash & 1u) != 0u && Mathf.Abs(ly - cellSize / 2) <= 1;
+                    bool hasVTrace = (cellHash & 2u) != 0u && Mathf.Abs(lx - cellSize / 2) <= 1;
+                    bool hasNode = (cellHash & 4u) != 0u &&
+                                   (lx - cellSize / 2) * (lx - cellSize / 2) +
+                                   (ly - cellSize / 2) * (ly - cellSize / 2) <= 9;
+
+                    float circuit = (hasHTrace || hasVTrace || hasNode) ? 1.0f : 0.0f;
+                    float panelShade = ((cellHash >> 3) & 3u) / 3.0f;
+
+                    // Heat-vent louver bands along lower-third of UV space
+                    bool inVentZone = y >= resolution / 8 && y <= (resolution * 3) / 8;
+                    bool isVentSlot = inVentZone && ((y % 8) < 3) && ((x % 32) > 4) && ((x % 32) < 28);
+                    float ventMask = isVentSlot ? 1.0f : 0.0f;
+
+                    byte r = (byte)Mathf.RoundToInt(circuit * 255f);
+                    byte g = (byte)Mathf.RoundToInt(panelShade * 255f);
+                    byte b = (byte)Mathf.RoundToInt(ventMask * 255f);
+                    pixels[y * resolution + x] = new Color32(r, g, b, 255);
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            return texture;
+        }
+
+        public void Dispose()
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            IsDisposed = true;
+            DestroyTexture(HexGridTexture);
+            DestroyTexture(BrushedGunmetalNormalMap);
+            DestroyTexture(BrushedGunmetalSmoothnessMap);
+            DestroyTexture(CircuitCamoTexture);
+
+            HexGridTexture = null;
+            BrushedGunmetalNormalMap = null;
+            BrushedGunmetalSmoothnessMap = null;
+            CircuitCamoTexture = null;
+        }
+
+        private static float[] BuildBrushedMetalHeightField(int resolution, int seed)
+        {
+            var heights = new float[resolution * resolution];
+            var rowOffsets = new float[resolution];
+
+            for (int y = 0; y < resolution; y++)
+            {
+                uint h = Hash2D(0, y, seed);
+                rowOffsets[y] = (h & 0xFF) / 255.0f;
+            }
+
+            for (int y = 0; y < resolution; y++)
+            {
+                float streak = rowOffsets[y];
+                for (int x = 0; x < resolution; x++)
+                {
+                    float fine = (Hash2D(x, y, seed + 17) & 0xFF) / 255.0f;
+                    float wave = 0.5f + 0.5f * Mathf.Sin((x / (float)resolution) * Mathf.PI * 6.0f + streak * 6.28318f);
+                    heights[y * resolution + x] = Mathf.Clamp01(streak * 0.55f + wave * 0.30f + fine * 0.15f);
+                }
+            }
+
+            return heights;
+        }
+
+        private static uint Hash2D(int x, int y, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)seed;
+                h ^= (uint)x * 374761393u;
+                h = (h << 13) | (h >> 19);
+                h ^= (uint)y * 668265263u;
+                h *= 1274126177u;
+                return h ^ (h >> 16);
+            }
+        }
+
+        private static float PositiveMod(float value, float divisor)
+        {
+            float m = value % divisor;
+            return m < 0f ? m + divisor : m;
+        }
+
+        private static float SmoothStep(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3.0f - 2.0f * t);
+        }
+
+        private static void DestroyTexture(Texture2D texture)
+        {
+            if (texture == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(texture);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+    }
+}
