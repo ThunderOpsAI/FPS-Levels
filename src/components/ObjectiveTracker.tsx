@@ -6,6 +6,7 @@ interface ObjectiveTrackerProps {
   missionCode: string;
   missionTitle: string;
   sectorName: string;
+  currentCallout?: string;
   objectives: MissionObjectiveHud[];
   relayHealthRatio: number | null;
 }
@@ -14,6 +15,7 @@ export const ObjectiveTracker: React.FC<ObjectiveTrackerProps> = ({
   missionCode,
   missionTitle,
   sectorName,
+  currentCallout,
   objectives,
   relayHealthRatio,
 }) => {
@@ -26,7 +28,7 @@ export const ObjectiveTracker: React.FC<ObjectiveTrackerProps> = ({
     >
       <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular">
         <span className="font-bold text-amber-400 tracking-wider">{missionCode}</span>
-        <span className="text-slate-400 truncate">{sectorName}</span>
+        <span className="text-slate-400 truncate">{currentCallout || sectorName}</span>
       </div>
 
       <div className="mt-0.5 flex items-baseline justify-between gap-2">

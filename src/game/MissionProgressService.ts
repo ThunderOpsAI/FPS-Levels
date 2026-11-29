@@ -1,10 +1,18 @@
 import {
+  createDefaultWeaponAttachments,
+  sanitizeWeaponLoadout,
+} from './attachments';
+import {
   TACTICAL_GEAR_ORDER,
   WEAPON_ORDER,
+  type AttachmentId,
+  type AttachmentSlot,
   type MissionCompletionRecord,
   type MissionProgressSummary,
   type SavedCheckpointData,
   type TacticalGearId,
+  type WeaponAttachmentLoadout,
+  type WeaponAttachmentMap,
   type WeaponId,
 } from './types';
 
@@ -18,6 +26,7 @@ interface PersistedStateV1 {
   jetpackUnlocked: boolean;
   missions: Record<string, MissionCompletionRecord>;
   checkpoints: Record<string, SavedCheckpointData>;
+  weaponAttachments: WeaponAttachmentMap;
 }
 
 function isWeaponId(val: unknown): val is WeaponId {
@@ -36,6 +45,7 @@ function createEmptyMissionRecord(missionId: string): MissionCompletionRecord {
     bestTimeSeconds: null,
     bestAccuracyPct: 0,
     bestKillstreak: 0,
+    bestHeadshots: 0,
     lastCompletedAt: null,
   };
 }
@@ -49,7 +59,20 @@ function createDefaultState(): PersistedStateV1 {
       [DEFAULT_MISSION_ID]: createEmptyMissionRecord(DEFAULT_MISSION_ID),
     },
     checkpoints: {},
+    weaponAttachments: createDefaultWeaponAttachments(),
   };
+}
+
+function sanitizeWeaponAttachmentsMap(raw: unknown): WeaponAttachmentMap {
+  const defaults = createDefaultWeaponAttachments();
+  if (!raw || typeof raw !== 'object') return defaults;
+  const obj = raw as Record<string, unknown>;
+  for (const id of WEAPON_ORDER) {
+    if (obj[id]) {
+      defaults[id] = sanitizeWeaponLoadout(id, obj[id]);
+    }
+  }
+  return defaults;
 }
 
 function sanitizeUnlockedWeapons(raw: unknown): WeaponId[] {
@@ -95,6 +118,10 @@ function sanitizeCheckpoint(missionId: string, raw: unknown): SavedCheckpointDat
       typeof obj.enemiesKilled === 'number' && Number.isFinite(obj.enemiesKilled)
         ? Math.max(0, Math.floor(obj.enemiesKilled))
         : 0,
+    headshots:
+      typeof obj.headshots === 'number' && Number.isFinite(obj.headshots)
+        ? Math.max(0, Math.floor(obj.headshots))
+        : 0,
     shotsFired:
       typeof obj.shotsFired === 'number' && Number.isFinite(obj.shotsFired)
         ? Math.max(0, Math.floor(obj.shotsFired))
@@ -133,6 +160,10 @@ function sanitizeMissionRecord(missionId: string, raw: unknown): MissionCompleti
     bestKillstreak:
       typeof obj.bestKillstreak === 'number' && Number.isFinite(obj.bestKillstreak)
         ? Math.max(0, Math.floor(obj.bestKillstreak))
+        : 0,
+    bestHeadshots:
+      typeof obj.bestHeadshots === 'number' && Number.isFinite(obj.bestHeadshots)
+        ? Math.max(0, Math.floor(obj.bestHeadshots))
         : 0,
     lastCompletedAt: typeof obj.lastCompletedAt === 'string' ? obj.lastCompletedAt : null,
   };
@@ -178,6 +209,7 @@ export class MissionProgressService {
         jetpackUnlocked: Boolean(parsed.jetpackUnlocked),
         missions,
         checkpoints,
+        weaponAttachments: sanitizeWeaponAttachmentsMap(parsed.weaponAttachments),
       };
     } catch {
       return createDefaultState();
@@ -213,6 +245,29 @@ export class MissionProgressService {
     this.state.jetpackUnlocked = true;
     this.persist();
     return true;
+  }
+
+  public getWeaponAttachments(): WeaponAttachmentMap {
+    const clone = createDefaultWeaponAttachments();
+    for (const id of WEAPON_ORDER) {
+      clone[id] = { ...this.state.weaponAttachments[id] };
+    }
+    return clone;
+  }
+
+  public setWeaponAttachment(
+    weaponId: WeaponId,
+    slot: AttachmentSlot,
+    attachmentId: AttachmentId,
+  ): WeaponAttachmentLoadout {
+    const current = this.state.weaponAttachments[weaponId] ?? sanitizeWeaponLoadout(weaponId, null);
+    const updated = sanitizeWeaponLoadout(weaponId, {
+      ...current,
+      [slot]: attachmentId,
+    });
+    this.state.weaponAttachments[weaponId] = updated;
+    this.persist();
+    return { ...updated };
   }
 
   public getSavedCheckpoint(missionId = DEFAULT_MISSION_ID): SavedCheckpointData | null {
@@ -260,6 +315,7 @@ export class MissionProgressService {
     elapsedSeconds: number;
     accuracyPct: number;
     bestKillstreak: number;
+    headshots?: number;
   }): MissionCompletionRecord {
     const rec = this.state.missions[opts.missionId] ?? createEmptyMissionRecord(opts.missionId);
     rec.completed = true;
@@ -272,6 +328,9 @@ export class MissionProgressService {
     }
     if (opts.bestKillstreak > rec.bestKillstreak) {
       rec.bestKillstreak = Math.floor(opts.bestKillstreak);
+    }
+    if (typeof opts.headshots === 'number' && opts.headshots > rec.bestHeadshots) {
+      rec.bestHeadshots = Math.floor(opts.headshots);
     }
     rec.lastCompletedAt = new Date().toISOString();
     this.state.missions[opts.missionId] = rec;
@@ -291,9 +350,11 @@ export class MissionProgressService {
       bestTimeSeconds: rec.bestTimeSeconds,
       bestAccuracyPct: rec.bestAccuracyPct,
       bestKillstreak: rec.bestKillstreak,
+      bestHeadshots: rec.bestHeadshots,
       unlockedWeapons: [...this.state.unlockedWeapons],
       jetpackUnlocked: this.state.jetpackUnlocked,
       savedCheckpoint: cp ? { ...cp } : null,
+      weaponAttachments: this.getWeaponAttachments(),
     };
   }
 

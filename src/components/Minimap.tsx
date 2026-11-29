@@ -1,5 +1,6 @@
 import React from 'react';
 import type {
+  LevelTheme,
   MinimapEnemy,
   MinimapLayout,
   SquadMemberHud,
@@ -17,7 +18,7 @@ interface MinimapProps {
   remainingEnemies: number;
   uavActive: boolean;
   uavSweepAngleDeg: number;
-  levelTheme: 'urban' | 'arctic';
+  levelTheme: LevelTheme;
 }
 
 export const Minimap: React.FC<MinimapProps> = ({
@@ -34,7 +35,17 @@ export const Minimap: React.FC<MinimapProps> = ({
   levelTheme,
 }) => {
   const mapSize = 158;
-  const viewSpan = uavActive ? (levelTheme === 'arctic' ? 176 : 132) : levelTheme === 'arctic' ? 124 : 94;
+  const viewSpan = uavActive
+    ? levelTheme === 'desert'
+      ? 196
+      : levelTheme === 'arctic'
+        ? 176
+        : 132
+    : levelTheme === 'desert'
+      ? 138
+      : levelTheme === 'arctic'
+        ? 124
+        : 94;
   const halfSpan = viewSpan / 2;
   const centerX = playerPos.x;
   const centerZ = playerPos.z;
@@ -46,6 +57,7 @@ export const Minimap: React.FC<MinimapProps> = ({
   const px = mapSize / 2;
   const py = mapSize / 2;
   const isArctic = levelTheme === 'arctic';
+  const isDesert = levelTheme === 'desert';
 
   return (
     <div
@@ -70,7 +82,7 @@ export const Minimap: React.FC<MinimapProps> = ({
           className="block w-full h-auto"
           aria-label="2D Tactical Radar"
         >
-          <g stroke="#1e293b" strokeWidth="0.75">
+          <g stroke={isDesert ? '#32261b' : '#1e293b'} strokeWidth="0.75">
             <line x1={mapSize * 0.25} y1={0} x2={mapSize * 0.25} y2={mapSize} />
             <line x1={mapSize * 0.5} y1={0} x2={mapSize * 0.5} y2={mapSize} />
             <line x1={mapSize * 0.75} y1={0} x2={mapSize * 0.75} y2={mapSize} />
@@ -84,8 +96,8 @@ export const Minimap: React.FC<MinimapProps> = ({
             y={toMapY(layout.bounds.minZ)}
             width={toMapScale(layout.bounds.maxX - layout.bounds.minX)}
             height={toMapScale(layout.bounds.maxZ - layout.bounds.minZ)}
-            fill={isArctic ? '#122030' : '#0b1220'}
-            stroke="#334155"
+            fill={isDesert ? '#1d150e' : isArctic ? '#122030' : '#0b1220'}
+            stroke={isDesert ? '#57412e' : '#334155'}
             strokeWidth="1.2"
           />
 
@@ -98,7 +110,15 @@ export const Minimap: React.FC<MinimapProps> = ({
                 y={toMapY(r.minZ)}
                 width={Math.max(1.5, toMapScale(r.maxX - r.minX))}
                 height={Math.max(1.5, toMapScale(r.maxZ - r.minZ))}
-                fill={r.kind === 'lz' ? '#064e3b' : isArctic ? '#2c4257' : '#263143'}
+                fill={
+                  r.kind === 'lz'
+                    ? '#064e3b'
+                    : isDesert
+                      ? '#4a3a2a'
+                      : isArctic
+                        ? '#2c4257'
+                        : '#263143'
+                }
                 stroke={r.kind === 'lz' ? '#10b981' : 'none'}
                 strokeWidth={r.kind === 'lz' ? '1' : '0'}
               />
@@ -113,8 +133,18 @@ export const Minimap: React.FC<MinimapProps> = ({
                 y={toMapY(r.minZ)}
                 width={Math.max(1.5, toMapScale(r.maxX - r.minX))}
                 height={Math.max(1.5, toMapScale(r.maxZ - r.minZ))}
-                fill={r.kind === 'building' ? (isArctic ? '#1e2f42' : '#1a2332') : '#334155'}
-                stroke="#475569"
+                fill={
+                  r.kind === 'building'
+                    ? isDesert
+                      ? '#382a1e'
+                      : isArctic
+                        ? '#1e2f42'
+                        : '#1a2332'
+                    : isDesert
+                      ? '#5c4734'
+                      : '#334155'
+                }
+                stroke={isDesert ? '#785d44' : '#475569'}
                 strokeWidth="0.7"
               />
             ))}
@@ -217,6 +247,35 @@ export const Minimap: React.FC<MinimapProps> = ({
                 </g>
               );
             }
+            if (e.type === 'shield_guard') {
+              return (
+                <g key={e.id} transform={`translate(${ex}, ${ey})`}>
+                  <rect
+                    x={-3.6}
+                    y={-3.6}
+                    width={7.2}
+                    height={7.2}
+                    rx={1.2}
+                    fill={e.alerted ? '#0284c7' : '#38bdf8'}
+                    stroke="#f8fafc"
+                    strokeWidth="1"
+                  />
+                </g>
+              );
+            }
+            if (e.type === 'elite_sniper') {
+              return (
+                <g key={e.id} transform={`translate(${ex}, ${ey})`}>
+                  <circle
+                    r={4.2}
+                    fill="none"
+                    stroke="#f43f5e"
+                    strokeWidth="1.2"
+                  />
+                  <circle r={1.6} fill="#fda4af" />
+                </g>
+              );
+            }
             return (
               <g key={e.id} transform={`translate(${ex}, ${ey})`}>
                 <rect
@@ -292,18 +351,22 @@ export const Minimap: React.FC<MinimapProps> = ({
         </svg>
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400 px-0.5">
+      <div className="mt-1.5 flex items-center justify-between text-[9px] text-slate-400 px-0.5">
         <span className="flex items-center gap-1">
-          <span className="inline-block w-2 h-2 bg-orange-500 rotate-45" />
+          <span className="inline-block w-1.5 h-1.5 bg-orange-500 rotate-45" />
           Merc
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block w-2 h-2 bg-sky-400 rounded-full" />
-          Drone
+          <span className="inline-block w-2 h-2 bg-sky-500 border border-slate-100 rounded-[1px]" />
+          Shield
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block w-0 h-0 border-l-[4px] border-r-[4px] border-b-[7px] border-l-transparent border-r-transparent border-b-red-500" />
-          Turret
+          <span className="inline-block w-2 h-2 border border-rose-500 rounded-full" />
+          Sniper
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-1.5 h-1.5 bg-sky-400 rounded-full" />
+          Drone
         </span>
       </div>
     </div>

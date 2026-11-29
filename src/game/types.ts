@@ -1,6 +1,8 @@
 export type GamePhase = 'intro' | 'playing' | 'paused' | 'won' | 'lost';
 
-export type MissionId = 'mission_01' | 'mission_02';
+export type MissionId = 'mission_01' | 'mission_02' | 'mission_03';
+
+export type LevelTheme = 'urban' | 'arctic' | 'desert';
 
 export type WeaponId = 'm4a1' | 'm9' | 'mp7' | 'm870' | 'm24' | 'm32';
 
@@ -13,17 +15,34 @@ export type PickupType =
   | 'm24'
   | 'm32';
 
-export type EnemyType = 'mercenary' | 'drone' | 'turret';
+export type EnemyType =
+  | 'mercenary'
+  | 'drone'
+  | 'turret'
+  | 'shield_guard'
+  | 'elite_sniper';
 
-export type PlayerStance = 'stand' | 'crouch' | 'sprint' | 'jetpack' | 'grapple';
+export type PlayerStance = 'stand' | 'crouch' | 'sprint' | 'slide' | 'vault' | 'jetpack' | 'grapple';
 
-export type TacticalGearId = 'frag' | 'emp' | 'sensor';
+export type TacticalGearId = 'frag' | 'flashbang' | 'smoke' | 'emp' | 'sensor';
+
+export type PrimaryTacticalGearId = 'flashbang' | 'smoke';
+
+export type BackpackSwapKeyCode = 'KeyH' | 'Tab' | 'KeyN';
+
+export const BACKPACK_SWAP_KEY_ORDER: BackpackSwapKeyCode[] = ['KeyH', 'Tab', 'KeyN'];
+
+export const BACKPACK_SWAP_KEY_LABELS: Record<BackpackSwapKeyCode, string> = {
+  KeyH: 'H',
+  Tab: 'TAB',
+  KeyN: 'N',
+};
 
 export interface TacticalGearSpec {
   id: TacticalGearId;
   name: string;
   shortLabel: string;
-  category: 'lethal' | 'utility';
+  category: 'lethal' | 'tactical' | 'utility';
   maxCharges: number;
   cooldownSec: number;
   accentColor: string;
@@ -31,9 +50,35 @@ export interface TacticalGearSpec {
   description: string;
 }
 
-export const TACTICAL_GEAR_ORDER: TacticalGearId[] = ['frag', 'emp', 'sensor'];
+export const PRIMARY_TACTICAL_ORDER: PrimaryTacticalGearId[] = ['flashbang', 'smoke'];
+
+export const UTILITY_BELT_ORDER: TacticalGearId[] = ['frag', 'emp', 'sensor'];
+
+export const TACTICAL_GEAR_ORDER: TacticalGearId[] = ['flashbang', 'smoke', 'frag', 'emp', 'sensor'];
 
 export const TACTICAL_GEAR_SPECS: Record<TacticalGearId, TacticalGearSpec> = {
+  flashbang: {
+    id: 'flashbang',
+    name: 'M84 Flashbang',
+    shortLabel: 'FLASH',
+    category: 'tactical',
+    maxCharges: 2,
+    cooldownSec: 11,
+    accentColor: '#facc15',
+    hexColor: 0xfef08a,
+    description: 'Blinds & disorients hostiles within 16m for 5s and breaks enemy fire',
+  },
+  smoke: {
+    id: 'smoke',
+    name: 'M18 Smoke Grenade',
+    shortLabel: 'SMOKE',
+    category: 'tactical',
+    maxCharges: 2,
+    cooldownSec: 13,
+    accentColor: '#cbd5e1',
+    hexColor: 0xcbd5e1,
+    description: 'Deploys an 11s dense thermal-blocking smoke screen that breaks enemy sightlines',
+  },
   frag: {
     id: 'frag',
     name: 'M67 Frag Grenade',
@@ -73,7 +118,7 @@ export interface TacticalGearSlotHud {
   id: TacticalGearId;
   name: string;
   shortLabel: string;
-  category: 'lethal' | 'utility';
+  category: 'lethal' | 'tactical' | 'utility';
   charges: number;
   maxCharges: number;
   cooldownRemaining: number;
@@ -81,6 +126,33 @@ export interface TacticalGearSlotHud {
   cooldownRatio: number;
   activeCount: number;
   accentColor: string;
+}
+
+export interface TacticalBackpackHudState {
+  activePrimary: PrimaryTacticalGearId;
+  reservePrimary: PrimaryTacticalGearId;
+  isBackpackEquipped: boolean;
+  swapHotkeyCode: BackpackSwapKeyCode;
+  swapHotkeyLabel: string;
+  quickThrowKeyLabel: string;
+  swapAnimRatio: number;
+}
+
+export type WeatherPresetId =
+  | 'clear'
+  | 'coastal_fog'
+  | 'arctic_snow'
+  | 'siberian_blizzard'
+  | 'desert_haze'
+  | 'sandstorm';
+
+export interface WeatherHudState {
+  presetId: WeatherPresetId;
+  label: string;
+  visibilityMeters: number;
+  snowIntensity: number;
+  fogIntensity: number;
+  isDynamicCycle: boolean;
 }
 
 export interface WeaponSpec {
@@ -264,6 +336,28 @@ export const WEAPON_SPECS: Record<WeaponId, WeaponSpec> = {
   },
 };
 
+export type AttachmentSlot = 'muzzle' | 'optic' | 'magazine';
+export type MuzzleAttachmentId = 'none' | 'suppressor' | 'compensator';
+export type OpticAttachmentId = 'none' | 'reflex' | 'acog';
+export type MagazineAttachmentId = 'none' | 'extended' | 'fastmag';
+export type AttachmentId = MuzzleAttachmentId | OpticAttachmentId | MagazineAttachmentId;
+
+export interface WeaponAttachmentLoadout {
+  muzzle: MuzzleAttachmentId;
+  optic: OpticAttachmentId;
+  magazine: MagazineAttachmentId;
+}
+
+export type WeaponAttachmentMap = Record<WeaponId, WeaponAttachmentLoadout>;
+
+export interface ResolvedWeaponStats extends WeaponSpec {
+  suppressed: boolean;
+  alertRadius: number;
+  adsSpreadMult: number;
+  muzzleFlashScale: number;
+  attachmentTags: string[];
+}
+
 export interface WeaponHudState {
   id: WeaponId;
   name: string;
@@ -277,6 +371,9 @@ export interface WeaponHudState {
   isReloading: boolean;
   reloadProgress: number;
   accentColor: string;
+  attachments: WeaponAttachmentLoadout;
+  attachmentTags: string[];
+  suppressed: boolean;
 }
 
 export type TacticalPingKind = 'enemy' | 'loot' | 'objective' | 'location';
@@ -372,11 +469,35 @@ export interface TacticalMapMarker {
   kind: 'insert' | 'objective' | 'supply' | 'extract';
 }
 
+export interface MinimapPickup {
+  id: string;
+  type: PickupType;
+  x: number;
+  z: number;
+  label: string;
+}
+
+export interface MapCalloutZone {
+  id: string;
+  name: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  centerX: number;
+  centerZ: number;
+  tacticalTip: string;
+  threatLevel: 'low' | 'medium' | 'high';
+}
+
 export interface MinimapLayout {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   rects: MinimapRect[];
   ramps: { minX: number; maxX: number; minZ: number; maxZ: number }[];
   tacticalMarkers: TacticalMapMarker[];
+  callouts?: MapCalloutZone[];
+  alliedSpawn?: { x: number; z: number; label: string };
+  hostileSpawn?: { x: number; z: number; label: string };
 }
 
 export interface MinimapEnemy {
@@ -412,15 +533,29 @@ export interface GrappleHudState {
   targetDistance: number;
 }
 
+export interface HighlightEvent {
+  id: number;
+  title: string;
+  detail: string;
+  timeSec: number;
+  weaponName: string;
+  thumbnailDataUrl?: string;
+}
+
 export interface MatchStats {
   elapsedSeconds: number;
   enemiesKilled: number;
   totalEnemies: number;
+  headshots: number;
+  damageDealt?: number;
+  damageTaken?: number;
+  killsByType: Record<EnemyType, number>;
   shotsFired: number;
   shotsHit: number;
   pickupsCollected: number;
   objectivesCompleted: number;
   totalObjectives: number;
+  highlights?: HighlightEvent[];
 }
 
 export type KillstreakId = 'uav' | 'ammo_restock' | 'overdrive';
@@ -447,7 +582,7 @@ export const KILLSTREAK_SPECS: Record<KillstreakId, KillstreakSpec> = {
     durationSec: 18,
     keyHint: '7',
     accentColor: '#38bdf8',
-    description: 'Reveals all hostiles city-wide on Tactical Radar & Compass for 18s',
+    description: 'Reveals all hostiles theater-wide on Tactical Radar & Compass for 18s',
   },
   ammo_restock: {
     id: 'ammo_restock',
@@ -509,6 +644,7 @@ export interface SavedCheckpointData {
   selectedGear: TacticalGearId;
   elapsedSeconds: number;
   enemiesKilled: number;
+  headshots: number;
   shotsFired: number;
   shotsHit: number;
   pickupsCollected: number;
@@ -522,6 +658,7 @@ export interface MissionCompletionRecord {
   bestTimeSeconds: number | null;
   bestAccuracyPct: number;
   bestKillstreak: number;
+  bestHeadshots: number;
   lastCompletedAt: string | null;
 }
 
@@ -532,9 +669,11 @@ export interface MissionProgressSummary {
   bestTimeSeconds: number | null;
   bestAccuracyPct: number;
   bestKillstreak: number;
+  bestHeadshots: number;
   unlockedWeapons: WeaponId[];
   jetpackUnlocked: boolean;
   savedCheckpoint: SavedCheckpointData | null;
+  weaponAttachments: WeaponAttachmentMap;
 }
 
 export interface HudSnapshot {
@@ -543,12 +682,20 @@ export interface HudSnapshot {
   health: number;
   maxHealth: number;
   stance: PlayerStance;
+  slideCooldownRatio?: number;
+  canVault?: boolean;
   jetpackUnlocked: boolean;
   jetpackFuel: number;
   jetpackActive: boolean;
   grapple: GrappleHudState;
   selectedGear: TacticalGearId;
   tacticalGear: TacticalGearSlotHud[];
+  backpack: TacticalBackpackHudState;
+  weather: WeatherHudState;
+  flashGlareAlpha: number;
+  inSmokeScreen: boolean;
+  sniperWarningAlpha: number;
+  shieldBlockedAlpha: number;
   activeWeapon: WeaponId;
   weapons: WeaponHudState[];
   weaponInspect: WeaponInspectHud;
@@ -566,9 +713,11 @@ export interface HudSnapshot {
   damageIndicators: DamageIndicator[];
   playerYawDeg: number;
   playerPos: { x: number; y: number; z: number };
+  currentCallout?: string;
   compassBlips: CompassBlip[];
   minimapLayout: MinimapLayout;
   minimapEnemies: MinimapEnemy[];
+  minimapPickups?: MinimapPickup[];
   minimapObjective: { x: number; z: number; label: string } | null;
   combatFeed: CombatFeedEntry[];
   comboCount: number;
@@ -579,7 +728,7 @@ export interface HudSnapshot {
   missionLocation: string;
   missionNarrative: string;
   difficultyLabel: string;
-  levelTheme: 'urban' | 'arctic';
+  levelTheme: LevelTheme;
   routeSummary: string;
   forceProfile: {
     infantryTitle: string;

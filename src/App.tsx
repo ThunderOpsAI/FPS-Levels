@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
 import { MenuOverlays } from './components/MenuOverlays';
 import { MissionBriefing } from './components/MissionBriefing';
+import { MissionSummaryOverlay } from './components/MissionSummaryOverlay';
+import { createDefaultWeaponAttachments, createEmptyLoadout } from './game/attachments';
 import { audioEngine } from './game/audio';
 import { FpsEngine } from './game/FpsEngine';
 import {
@@ -11,10 +13,14 @@ import {
   TACTICAL_GEAR_SPECS,
   WEAPON_ORDER,
   WEAPON_SPECS,
+  type AttachmentId,
+  type AttachmentSlot,
+  type BackpackSwapKeyCode,
   type HudSnapshot,
   type KillstreakId,
   type MissionId,
   type TacticalGearId,
+  type WeaponId,
 } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -33,7 +39,7 @@ const INITIAL_HUD: HudSnapshot = {
     targetValid: false,
     targetDistance: 0,
   },
-  selectedGear: 'frag',
+  selectedGear: 'flashbang',
   tacticalGear: TACTICAL_GEAR_ORDER.map((id) => {
     const spec = TACTICAL_GEAR_SPECS[id];
     return {
@@ -50,6 +56,25 @@ const INITIAL_HUD: HudSnapshot = {
       accentColor: spec.accentColor,
     };
   }),
+  backpack: {
+    activePrimary: 'flashbang',
+    reservePrimary: 'smoke',
+    isBackpackEquipped: true,
+    swapHotkeyCode: 'KeyH',
+    swapHotkeyLabel: 'H',
+    quickThrowKeyLabel: 'Y',
+    swapAnimRatio: 0,
+  },
+  weather: {
+    presetId: 'clear',
+    label: 'Clear Skies',
+    visibilityMeters: 215,
+    snowIntensity: 0,
+    fogIntensity: 0.2,
+    isDynamicCycle: true,
+  },
+  flashGlareAlpha: 0,
+  inSmokeScreen: false,
   activeWeapon: 'm4a1',
   weapons: WEAPON_ORDER.map((id) => {
     const spec = WEAPON_SPECS[id];
@@ -66,6 +91,9 @@ const INITIAL_HUD: HudSnapshot = {
       isReloading: false,
       reloadProgress: 0,
       accentColor: spec.accentColor,
+      attachments: createEmptyLoadout(),
+      attachmentTags: [],
+      suppressed: false,
     };
   }),
   weaponInspect: {
@@ -112,9 +140,11 @@ const INITIAL_HUD: HudSnapshot = {
     bestTimeSeconds: null,
     bestAccuracyPct: 0,
     bestKillstreak: 0,
+    bestHeadshots: 0,
     unlockedWeapons: ['m4a1', 'm9'],
     jetpackUnlocked: false,
     savedCheckpoint: null,
+    weaponAttachments: createDefaultWeaponAttachments(),
   },
   isAiming: false,
   sniperScopeActive: false,
@@ -123,6 +153,8 @@ const INITIAL_HUD: HudSnapshot = {
   hitMarkerAlpha: 0,
   hitMarkerHeadshot: false,
   damageFlashAlpha: 0,
+  sniperWarningAlpha: 0,
+  shieldBlockedAlpha: 0,
   damageIndicators: [],
   playerYawDeg: 0,
   playerPos: { x: -72, y: 0, z: 126 },
@@ -148,8 +180,8 @@ const INITIAL_HUD: HudSnapshot = {
   levelTheme: 'urban',
   routeSummary: '475m Urban Route · 3 Intersections · 2 Checkpoints',
   forceProfile: {
-    infantryTitle: '20 Urban Mercenaries',
-    infantrySub: 'Street, alley & rooftop squads',
+    infantryTitle: '13 Mercs · 4 Shield Guards · 3 Snipers',
+    infantrySub: 'Ballistic breachers & laser overwatch',
     airTitle: '8 Combat Drones',
     airSub: 'Quad-rotor street patrols',
     fortTitle: '6 Sentry Turrets',
@@ -209,6 +241,14 @@ const INITIAL_HUD: HudSnapshot = {
     elapsedSeconds: 0,
     enemiesKilled: 0,
     totalEnemies: 34,
+    headshots: 0,
+    killsByType: {
+      mercenary: 0,
+      shield_guard: 0,
+      elite_sniper: 0,
+      drone: 0,
+      turret: 0,
+    },
     shotsFired: 0,
     shotsHit: 0,
     pickupsCollected: 0,
@@ -224,6 +264,7 @@ export function App() {
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [muted, setMuted] = useState(false);
+  const [musicMuted, setMusicMuted] = useState(false);
   const [sensitivity, setSensitivity] = useState(1.0);
   const [webglError, setWebglError] = useState(false);
 
@@ -265,8 +306,10 @@ export function App() {
   }, []);
 
   const handleDeployNextMission = useCallback(() => {
-    engineRef.current?.loadMission('mission_02', true);
-  }, []);
+    const nextMission: MissionId =
+      hud.missionId === 'mission_01' ? 'mission_02' : 'mission_03';
+    engineRef.current?.loadMission(nextMission, true);
+  }, [hud.missionId]);
 
   const handleReturnToBriefing = useCallback(() => {
     engineRef.current?.returnToBriefing();
@@ -292,12 +335,28 @@ export function App() {
     engineRef.current?.cycleTimeOfDay();
   }, []);
 
+  const handleCycleWeather = useCallback(() => {
+    engineRef.current?.cycleWeatherPreset();
+  }, []);
+
   const handleSelectGear = useCallback((id: TacticalGearId) => {
     engineRef.current?.selectTacticalGear(id);
   }, []);
 
   const handleDeployGear = useCallback(() => {
     engineRef.current?.deployActiveTacticalGear();
+  }, []);
+
+  const handleSwapBackpack = useCallback(() => {
+    engineRef.current?.swapBackpackTactical();
+  }, []);
+
+  const handleDeployBackpack = useCallback(() => {
+    engineRef.current?.deployBackpackTactical();
+  }, []);
+
+  const handleChangeBackpackHotkey = useCallback((code: BackpackSwapKeyCode) => {
+    engineRef.current?.setBackpackSwapHotkey(code);
   }, []);
 
   const handleToggleInspect = useCallback(() => {
@@ -312,10 +371,25 @@ export function App() {
     engineRef.current?.activateKillstreak(id);
   }, []);
 
+  const handleSetWeaponAttachment = useCallback(
+    (weaponId: WeaponId, slot: AttachmentSlot, attachmentId: AttachmentId) => {
+      engineRef.current?.setWeaponAttachment(weaponId, slot, attachmentId);
+    },
+    [],
+  );
+
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
       audioEngine.setMuted(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleMusicMute = useCallback(() => {
+    setMusicMuted((prev) => {
+      const next = !prev;
+      engineRef.current?.setMusicMuted(next);
       return next;
     });
   }, []);
@@ -350,6 +424,7 @@ export function App() {
           onResumeCheckpoint={handleResumeSavedCheckpoint}
           onClearProgress={handleClearSavedProgress}
           onSelectMission={handleSelectMission}
+          onSetWeaponAttachment={handleSetWeaponAttachment}
           onToggleMute={handleToggleMute}
         />
       )}
@@ -362,26 +437,40 @@ export function App() {
           onPause={handlePause}
           onRequestLock={handleRequestLock}
           onCycleTimeOfDay={handleCycleTimeOfDay}
+          onCycleWeather={handleCycleWeather}
           onSelectGear={handleSelectGear}
           onDeployGear={handleDeployGear}
+          onSwapBackpack={handleSwapBackpack}
+          onDeployBackpack={handleDeployBackpack}
           onToggleInspect={handleToggleInspect}
           onTriggerPing={handleTriggerPing}
           onActivateKillstreak={handleActivateKillstreak}
         />
       )}
 
-      {!webglError && hud.phase !== 'intro' && (
+      {!webglError && hud.phase === 'won' && (
+        <MissionSummaryOverlay
+          hud={hud}
+          onRestart={handleStart}
+          onReturnToBriefing={handleReturnToBriefing}
+          onDeployNextMission={handleDeployNextMission}
+        />
+      )}
+
+      {!webglError && (hud.phase === 'paused' || hud.phase === 'lost') && (
         <MenuOverlays
           hud={hud}
           muted={muted}
+          musicMuted={musicMuted}
           sensitivity={sensitivity}
           onRetryCheckpoint={handleRetryCheckpoint}
           onResume={handleResume}
           onRestart={handleStart}
           onReturnToBriefing={handleReturnToBriefing}
-          onDeployNextMission={handleDeployNextMission}
           onToggleMute={handleToggleMute}
+          onToggleMusicMute={handleToggleMusicMute}
           onSensitivityChange={handleSensitivityChange}
+          onChangeBackpackHotkey={handleChangeBackpackHotkey}
         />
       )}
     </main>

@@ -1,15 +1,22 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { AdaptiveAudioController } from './AdaptiveAudioController';
+import { resolveWeaponStats } from './attachments';
 import { audioEngine } from './audio';
 import { DynamicSkyboxManager } from './DynamicSkyboxManager';
+import { GlobalWeatherManager, type DynamicVisibilityProfile } from './GlobalWeatherManager';
 import { KillstreakController } from './KillstreakController';
 import { buildStoryLevel01, type DestructibleBarricade, type StoryLevelData } from './level';
 import { buildStoryLevel02 } from './level02';
+import { buildStoryLevel03 } from './level03';
 import { missionProgressService, type MissionProgressService } from './MissionProgressService';
 import {
+  applyWeaponAttachments,
   createCombatDroneModel,
+  createEliteSniperModel,
   createMercenaryModel,
   createPickupMesh,
+  createShieldGuardModel,
   createSquadAllyModel,
   createTacticalPingBeacon,
   createTurretModel,
@@ -19,6 +26,7 @@ import {
   type TacticalPingBeaconRig,
   type WeaponRig,
 } from './models';
+import { TacticalBackpack } from './TacticalBackpack';
 import { createLevelTextures, type LevelTextures } from './textures';
 import {
   KILLSTREAK_SPECS,
@@ -26,6 +34,9 @@ import {
   TACTICAL_GEAR_SPECS,
   WEAPON_ORDER,
   WEAPON_SPECS,
+  type AttachmentId,
+  type AttachmentSlot,
+  type BackpackSwapKeyCode,
   type CombatFeedEntry,
   type CompassBlip,
   type DamageIndicator,
@@ -41,11 +52,14 @@ import {
   type MissionObjectiveHud,
   type PickupType,
   type PlayerStance,
+  type PrimaryTacticalGearId,
+  type ResolvedWeaponStats,
   type SquadMemberHud,
   type TacticalGearId,
   type TacticalGearSlotHud,
   type TacticalPingHud,
   type TacticalPingKind,
+  type WeaponAttachmentMap,
   type WeaponHudState,
   type WeaponId,
 } from './types';
@@ -132,6 +146,10 @@ interface EnemyRuntime {
   bobSeed: number;
   walkCycle: number;
   empDisabledTimer: number;
+  flashBlindedTimer: number;
+  shieldStaggerTimer: number;
+  sniperLockTimer: number;
+  sniperLockWarned: boolean;
 }
 
 interface TacticalGearRuntime {
@@ -151,6 +169,16 @@ interface DeployedGearEntity {
   fuseTimer: number;
   lifeTimer: number;
   pingTimer: number;
+}
+
+interface SmokeCloudRuntime {
+  group: THREE.Group;
+  puffs: { mesh: THREE.Mesh; offset: THREE.Vector3; driftSeed: number; baseScale: number }[];
+  material: THREE.MeshStandardMaterial;
+  position: THREE.Vector3;
+  radius: number;
+  life: number;
+  maxLife: number;
 }
 
 interface PickupRuntime {
@@ -220,6 +248,7 @@ const _rayDir = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 const _ndcCenter = new THREE.Vector2(0, 0);
+const _weatherFogCol = new THREE.Color();
 
 export class FpsEngine {
   private container: HTMLElement;
@@ -234,9 +263,9 @@ export class FpsEngine {
   private level: StoryLevelData;
   private minimapLayout: MinimapLayout;
   private skyboxManager: DynamicSkyboxManager;
-  private snowPoints: THREE.Points | null = null;
-  private snowPositions: Float32Array | null = null;
-  private snowDriftSeeds: Float32Array | null = null;
+  private weatherManager: GlobalWeatherManager;
+  private currentVisibilityProfile: DynamicVisibilityProfile;
+  private lastAppliedCameraFar = 620;
 
   private dynamicGroup = new THREE.Group();
   private weaponMount = new THREE.Group();
@@ -252,6 +281,7 @@ export class FpsEngine {
   private grenadeGeom = new THREE.SphereGeometry(0.11, 10, 8);
   private sparkGeom = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   private shockwaveGeom = new THREE.RingGeometry(0.25, 0.85, 24);
+  private smokePuffGeom = new THREE.IcosahedronGeometry(1.15, 1);
 
   // Player state
   private phase: GamePhase = 'intro';
@@ -333,24 +363,37 @@ export class FpsEngine {
   private lastPointerY = 0;
   private sensitivity = 1.0;
 
-  // Tactical Gear (Grenades, EMP Pulse, Motion Sensor)
-  private selectedGear: TacticalGearId = 'frag';
+  // Tactical Backpack & Utility Gear (Flashbang, Smoke, Frag, EMP Pulse, Motion Sensor)
+  private tacticalBackpack = new TacticalBackpack();
+  private selectedGear: TacticalGearId = 'flashbang';
   private tacticalGear: Record<TacticalGearId, TacticalGearRuntime> = {
+    flashbang: { id: 'flashbang', charges: TACTICAL_GEAR_SPECS.flashbang.maxCharges, cooldownRemaining: 0 },
+    smoke: { id: 'smoke', charges: TACTICAL_GEAR_SPECS.smoke.maxCharges, cooldownRemaining: 0 },
     frag: { id: 'frag', charges: TACTICAL_GEAR_SPECS.frag.maxCharges, cooldownRemaining: 0 },
     emp: { id: 'emp', charges: TACTICAL_GEAR_SPECS.emp.maxCharges, cooldownRemaining: 0 },
     sensor: { id: 'sensor', charges: TACTICAL_GEAR_SPECS.sensor.maxCharges, cooldownRemaining: 0 },
   };
   private deployedGear: DeployedGearEntity[] = [];
+  private smokeClouds: SmokeCloudRuntime[] = [];
+  private flashGlareAlpha = 0;
+  private sniperWarningAlpha = 0;
+  private shieldBlockedAlpha = 0;
+  private shieldBlockHintShown = false;
 
   // AI Squad Members & Tactical Ping System
   private squadMembers: SquadMemberRuntime[] = [];
   private tacticalPings: TacticalPingRuntime[] = [];
   private nextPingId = 1;
 
-  // Mission Progress Persistence & Killstreak System
+  // Mission Progress Persistence, Modular Weapon Attachments, Killstreaks & Adaptive Audio
   private missionId: MissionId = 'mission_01';
   private progressService: MissionProgressService = missionProgressService;
+  private weaponAttachments: WeaponAttachmentMap = missionProgressService.getWeaponAttachments();
   private killstreakController: KillstreakController;
+  private adaptiveAudio = new AdaptiveAudioController();
+  private lastPlayerFireTime = -100;
+  private lastEnemyFireTime = -100;
+  private lastPlayerHurtTime = -100;
 
   // Entities
   private enemies: EnemyRuntime[] = [];
@@ -366,6 +409,14 @@ export class FpsEngine {
     elapsedSeconds: 0,
     enemiesKilled: 0,
     totalEnemies: 34,
+    headshots: 0,
+    killsByType: {
+      mercenary: 0,
+      shield_guard: 0,
+      elite_sniper: 0,
+      drone: 0,
+      turret: 0,
+    },
     shotsFired: 0,
     shotsHit: 0,
     pickupsCollected: 0,
@@ -434,6 +485,7 @@ export class FpsEngine {
     this.textures = createLevelTextures(maxAniso);
 
     this.skyboxManager = new DynamicSkyboxManager(this.scene, this.renderer, this.isSoftwareGl, 17.25);
+    this.weatherManager = new GlobalWeatherManager(this.scene, this.isSoftwareGl);
 
     this.level = buildStoryLevel01(this.textures);
     this.minimapLayout = this.level.minimapLayout;
@@ -449,7 +501,9 @@ export class FpsEngine {
       lampGlowMat: this.level.lampGlowMat,
       searchlights: this.level.searchlights,
     });
-    this.setupArcticSnowParticles();
+    this.weatherManager.configureForTheme(this.level.theme, true);
+    this.currentVisibilityProfile = this.weatherManager.getVisibilityProfile();
+    this.applyDynamicVisibility(this.currentVisibilityProfile, true);
 
     const cableGeom = new THREE.CylinderGeometry(0.016, 0.016, 1, 6);
     const cableMat = new THREE.MeshStandardMaterial({
@@ -479,7 +533,14 @@ export class FpsEngine {
     );
     this.setupWeapons();
     this.resetWorldEntities(true);
-    this.skyboxManager.update(0, 0, this.playerPos, this.camera.position, false);
+    this.skyboxManager.update(
+      0,
+      0,
+      this.playerPos,
+      this.camera.position,
+      false,
+      this.currentVisibilityProfile.fogDensity,
+    );
     this.weaponMount.visible = false;
 
     this.handleResizeBound = this.handleResize.bind(this);
@@ -535,8 +596,9 @@ export class FpsEngine {
 
     const map = {} as Record<WeaponId, WeaponRuntime>;
     for (const id of WEAPON_ORDER) {
-      const spec = WEAPON_SPECS[id];
+      const spec = this.getWeaponStats(id);
       const rig = createWeaponViewModel(id);
+      applyWeaponAttachments(rig, this.weaponAttachments[id]);
       rig.root.visible = id === 'm4a1';
       this.weaponMount.add(rig.root);
       map[id] = {
@@ -551,6 +613,38 @@ export class FpsEngine {
       };
     }
     this.weapons = map;
+  }
+
+  private getWeaponStats(id: WeaponId): ResolvedWeaponStats {
+    return resolveWeaponStats(id, this.weaponAttachments[id]);
+  }
+
+  private getEnemyLabel(type: EnemyType): string {
+    if (type === 'mercenary') return this.level.enemyNames.mercenary;
+    if (type === 'drone') return this.level.enemyNames.drone;
+    if (type === 'shield_guard') return this.level.enemyNames.shield_guard;
+    if (type === 'elite_sniper') return this.level.enemyNames.elite_sniper;
+    return this.level.enemyNames.turret;
+  }
+
+  public setWeaponAttachment(
+    weaponId: WeaponId,
+    slot: AttachmentSlot,
+    attachmentId: AttachmentId,
+  ): void {
+    const updated = this.progressService.setWeaponAttachment(weaponId, slot, attachmentId);
+    this.weaponAttachments[weaponId] = updated;
+    const w = this.weapons[weaponId];
+    if (w) {
+      applyWeaponAttachments(w.rig, updated);
+      const resolved = this.getWeaponStats(weaponId);
+      w.ammo = resolved.magSize;
+      w.reserveAmmo = Math.max(resolved.startReserve, Math.min(w.reserveAmmo, resolved.maxReserve));
+      w.isReloading = false;
+      w.reloadTimer = 0;
+    }
+    audioEngine.playAttachmentEquip();
+    this.pushHudSnapshot();
   }
 
   private clearDynamicEntities(): void {
@@ -588,6 +682,12 @@ export class FpsEngine {
       g.ledMat.dispose();
     }
     this.deployedGear = [];
+
+    for (const sc of this.smokeClouds) {
+      this.dynamicGroup.remove(sc.group);
+      sc.material.dispose();
+    }
+    this.smokeClouds = [];
 
     for (const s of this.squadMembers) {
       this.dynamicGroup.remove(s.rig.root);
@@ -631,16 +731,19 @@ export class FpsEngine {
       this.jetpackUnlocked = true;
     }
 
+    this.weaponAttachments = this.progressService.getWeaponAttachments();
+
     for (const id of WEAPON_ORDER) {
       const w = this.weapons[id];
-      const spec = WEAPON_SPECS[id];
+      const spec = this.getWeaponStats(id);
+      applyWeaponAttachments(w.rig, this.weaponAttachments[id]);
       if (fullReset) {
         w.owned = unlockedWeapons.includes(id);
       } else if (unlockedWeapons.includes(id)) {
         w.owned = true;
       }
       w.ammo = spec.magSize;
-      w.reserveAmmo = Math.max(w.reserveAmmo, spec.startReserve);
+      w.reserveAmmo = Math.min(spec.maxReserve, Math.max(w.reserveAmmo, spec.startReserve));
       w.isReloading = false;
       w.reloadTimer = 0;
       w.lastShotTime = -10;
@@ -669,21 +772,31 @@ export class FpsEngine {
       const rig =
         def.type === 'mercenary'
           ? createMercenaryModel(this.textures.contactShadow)
-          : def.type === 'drone'
-            ? createCombatDroneModel(this.textures.contactShadow)
-            : createTurretModel(this.textures.contactShadow);
+          : def.type === 'shield_guard'
+            ? createShieldGuardModel(this.textures.contactShadow)
+            : def.type === 'elite_sniper'
+              ? createEliteSniperModel(this.textures.contactShadow)
+              : def.type === 'drone'
+                ? createCombatDroneModel(this.textures.contactShadow)
+                : createTurretModel(this.textures.contactShadow);
 
       rig.root.position.copy(def.position);
       rig.root.rotation.y = def.yaw ?? 0;
 
-      // Tailored hitboxes for Urban Mercenary human, aerial Quad-Drone, and Turret
+      // Tailored hitboxes per enemy archetype
       let hitMesh: THREE.Mesh;
-      if (def.type === 'mercenary') {
+      if (def.type === 'mercenary' || def.type === 'elite_sniper') {
         hitMesh = new THREE.Mesh(
           new THREE.CylinderGeometry(0.52, 0.56, 1.92, 8),
           new THREE.MeshBasicMaterial({ visible: false }),
         );
         hitMesh.position.y = 0.96;
+      } else if (def.type === 'shield_guard') {
+        hitMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.68, 0.72, 2.0, 8),
+          new THREE.MeshBasicMaterial({ visible: false }),
+        );
+        hitMesh.position.y = 1.0;
       } else if (def.type === 'drone') {
         hitMesh = new THREE.Mesh(
           new THREE.SphereGeometry(0.95, 10, 8),
@@ -703,7 +816,16 @@ export class FpsEngine {
       this.dynamicGroup.add(rig.root);
       this.enemyHitMeshes.push(hitMesh);
 
-      const baseHp = def.type === 'mercenary' ? 80 : def.type === 'drone' ? 60 : 110;
+      const baseHp =
+        def.type === 'shield_guard'
+          ? 175
+          : def.type === 'turret'
+            ? 110
+            : def.type === 'mercenary'
+              ? 80
+              : def.type === 'elite_sniper'
+                ? 72
+                : 60;
       const maxHp = Math.round(baseHp * this.level.enemyConfig.hpMult);
       this.enemies.push({
         id: def.id,
@@ -731,6 +853,10 @@ export class FpsEngine {
         bobSeed: Math.random() * Math.PI * 2,
         walkCycle: Math.random() * Math.PI * 2,
         empDisabledTimer: 0,
+        flashBlindedTimer: 0,
+        shieldStaggerTimer: 0,
+        sniperLockTimer: 0,
+        sniperLockWarned: false,
       });
     }
 
@@ -764,12 +890,17 @@ export class FpsEngine {
 
     this.selectWeapon('m4a1');
 
+    this.flashGlareAlpha = 0;
+    this.sniperWarningAlpha = 0;
+    this.shieldBlockedAlpha = 0;
+    if (fullReset) this.shieldBlockHintShown = false;
     for (const gid of TACTICAL_GEAR_ORDER) {
       this.tacticalGear[gid].charges = TACTICAL_GEAR_SPECS[gid].maxCharges;
       this.tacticalGear[gid].cooldownRemaining = 0;
     }
     if (fullReset) {
-      this.selectedGear = 'frag';
+      this.tacticalBackpack.reset();
+      this.selectedGear = this.tacticalBackpack.getActivePrimary();
     }
 
     this.killstreakController.resetLife();
@@ -784,10 +915,21 @@ export class FpsEngine {
       this.combatFeed = [];
       this.comboCount = 0;
       this.lastKillTime = -100;
+      this.lastPlayerFireTime = -100;
+      this.lastEnemyFireTime = -100;
+      this.lastPlayerHurtTime = -100;
       this.stats = {
         elapsedSeconds: 0,
         enemiesKilled: 0,
         totalEnemies: this.level.enemySpawns.length,
+        headshots: 0,
+        killsByType: {
+          mercenary: 0,
+          shield_guard: 0,
+          elite_sniper: 0,
+          drone: 0,
+          turret: 0,
+        },
         shotsFired: 0,
         shotsHit: 0,
         pickupsCollected: 0,
@@ -816,67 +958,14 @@ export class FpsEngine {
   // =========================================================================
   // PUBLIC CONTROLS
   // =========================================================================
-  private setupArcticSnowParticles(): void {
-    const count = this.isSoftwareGl ? 320 : 900;
-    const positions = new Float32Array(count * 3);
-    const driftSeeds = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 90;
-      positions[i * 3 + 1] = Math.random() * 34;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 90;
-      driftSeeds[i] = Math.random() * Math.PI * 2;
+  private applyDynamicVisibility(profile: DynamicVisibilityProfile, force = false): void {
+    const desiredFar = Math.round(profile.cameraFar);
+    if (force || Math.abs(desiredFar - this.lastAppliedCameraFar) >= 2.0) {
+      this.lastAppliedCameraFar = desiredFar;
+      this.camera.far = desiredFar;
+      this.camera.updateProjectionMatrix();
+      this.skyboxManager.syncSkyDomeToCameraFar(desiredFar);
     }
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xe6f2ff,
-      size: 0.24,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-    });
-    const points = new THREE.Points(geom, mat);
-    points.frustumCulled = false;
-    points.visible = this.level.theme === 'arctic';
-    this.scene.add(points);
-    this.snowPoints = points;
-    this.snowPositions = positions;
-    this.snowDriftSeeds = driftSeeds;
-  }
-
-  private updateArcticSnowParticles(dt: number): void {
-    if (!this.snowPoints || !this.snowPositions || !this.snowDriftSeeds) return;
-    const isArctic = this.level.theme === 'arctic';
-    this.snowPoints.visible = isArctic;
-    if (!isArctic) return;
-
-    const focusX = this.camera.position.x;
-    const focusY = this.camera.position.y;
-    const focusZ = this.camera.position.z;
-    const spanXZ = 90;
-    const halfXZ = spanXZ * 0.5;
-    const spanY = 34;
-    const count = this.snowDriftSeeds.length;
-
-    for (let i = 0; i < count; i++) {
-      const idx = i * 3;
-      const seed = this.snowDriftSeeds[i];
-      let x = this.snowPositions[idx] + Math.sin(this.simTime * 0.8 + seed) * 1.45 * dt - 1.1 * dt;
-      let y = this.snowPositions[idx + 1] - (3.4 + (seed % 1.4)) * dt;
-      let z = this.snowPositions[idx + 2] + Math.cos(this.simTime * 0.65 + seed) * 1.15 * dt;
-
-      if (y < Math.max(0.2, focusY - 12)) y += spanY;
-      while (x < focusX - halfXZ) x += spanXZ;
-      while (x > focusX + halfXZ) x -= spanXZ;
-      while (z < focusZ - halfXZ) z += spanXZ;
-      while (z > focusZ + halfXZ) z -= spanXZ;
-
-      this.snowPositions[idx] = x;
-      this.snowPositions[idx + 1] = y;
-      this.snowPositions[idx + 2] = z;
-    }
-    const attr = this.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-    attr.needsUpdate = true;
   }
 
   private disposeLevelGroup(levelGroup: THREE.Group): void {
@@ -909,7 +998,12 @@ export class FpsEngine {
     this.disposeLevelGroup(this.level.group);
 
     this.missionId = id;
-    this.level = id === 'mission_02' ? buildStoryLevel02(this.textures) : buildStoryLevel01(this.textures);
+    this.level =
+      id === 'mission_03'
+        ? buildStoryLevel03(this.textures)
+        : id === 'mission_02'
+          ? buildStoryLevel02(this.textures)
+          : buildStoryLevel01(this.textures);
     this.minimapLayout = this.level.minimapLayout;
     this.s1TotalCount = this.level.enemySpawns.filter((e) => e.sector === 1).length;
     this.s3TotalCount = this.level.enemySpawns.filter((e) => e.sector === 3).length;
@@ -923,9 +1017,9 @@ export class FpsEngine {
       lampGlowMat: this.level.lampGlowMat,
       searchlights: this.level.searchlights,
     });
-    if (this.snowPoints) {
-      this.snowPoints.visible = this.level.theme === 'arctic';
-    }
+    this.weatherManager.configureForTheme(this.level.theme, true);
+    this.currentVisibilityProfile = this.weatherManager.getVisibilityProfile();
+    this.applyDynamicVisibility(this.currentVisibilityProfile, true);
 
     this.killstreakController = new KillstreakController(
       this.progressService.getMissionSummary(this.missionId).bestKillstreak,
@@ -937,7 +1031,14 @@ export class FpsEngine {
       this.phase = 'intro';
       this.weaponMount.visible = false;
       this.resetWorldEntities(true);
-      this.skyboxManager.update(0, this.simTime, this.playerPos, this.camera.position, false);
+      this.skyboxManager.update(
+        0,
+        this.simTime,
+        this.playerPos,
+        this.camera.position,
+        false,
+        this.currentVisibilityProfile.fogDensity,
+      );
       this.pushHudSnapshot();
     }
   }
@@ -993,11 +1094,15 @@ export class FpsEngine {
 
     this.resetWorldEntities(false);
     this.selectedGear = saved.selectedGear;
+    if (this.tacticalBackpack.isPrimaryTactical(saved.selectedGear)) {
+      this.tacticalBackpack.setActivePrimary(saved.selectedGear);
+    }
     if (this.weapons[saved.activeWeapon]?.owned) {
       this.selectWeapon(saved.activeWeapon);
     }
 
     this.stats.elapsedSeconds = saved.elapsedSeconds;
+    this.stats.headshots = saved.headshots ?? 0;
     this.stats.shotsFired = saved.shotsFired;
     this.stats.shotsHit = saved.shotsHit;
     this.stats.pickupsCollected = saved.pickupsCollected;
@@ -1020,6 +1125,10 @@ export class FpsEngine {
 
   public clearSavedProgress(): void {
     this.progressService.clearAll();
+    this.weaponAttachments = this.progressService.getWeaponAttachments();
+    for (const id of WEAPON_ORDER) {
+      applyWeaponAttachments(this.weapons[id].rig, this.weaponAttachments[id]);
+    }
     this.killstreakController = new KillstreakController(0);
     if (this.phase === 'intro') {
       this.resetWorldEntities(true);
@@ -1055,7 +1164,7 @@ export class FpsEngine {
       for (const wId of WEAPON_ORDER) {
         const w = this.weapons[wId];
         if (!w.owned) continue;
-        const spec = WEAPON_SPECS[wId];
+        const spec = this.getWeaponStats(wId);
         w.ammo = spec.magSize;
         w.reserveAmmo = spec.maxReserve;
         w.isReloading = false;
@@ -1106,6 +1215,7 @@ export class FpsEngine {
       selectedGear: this.selectedGear,
       elapsedSeconds: this.stats.elapsedSeconds,
       enemiesKilled: this.stats.enemiesKilled,
+      headshots: this.stats.headshots,
       shotsFired: this.stats.shotsFired,
       shotsHit: this.stats.shotsHit,
       pickupsCollected: this.stats.pickupsCollected,
@@ -1149,6 +1259,10 @@ export class FpsEngine {
     this.sensitivity = THREE.MathUtils.clamp(val, 0.3, 2.5);
   }
 
+  public setMusicMuted(muted: boolean): void {
+    this.adaptiveAudio.setMusicMuted(muted);
+  }
+
   public cycleTimeOfDay(): void {
     const res = this.skyboxManager.cyclePreset();
     if (this.phase === 'playing') {
@@ -1157,7 +1271,51 @@ export class FpsEngine {
     this.pushHudSnapshot();
   }
 
+  public cycleWeatherPreset(): void {
+    const next = this.weatherManager.cyclePreset();
+    audioEngine.playWeatherShift();
+    if (this.phase === 'playing') {
+      this.addToast(
+        `Weather · ${next.label}`,
+        `Dynamic visibility shifting to ~${next.visibilityMeters}m`,
+        'sky',
+      );
+    }
+    this.pushHudSnapshot();
+  }
+
+  public setBackpackSwapHotkey(code: BackpackSwapKeyCode): void {
+    this.tacticalBackpack.setSwapHotkey(code);
+    this.pushHudSnapshot();
+  }
+
+  public swapBackpackTactical(): void {
+    if (this.phase !== 'playing') return;
+    const { active } = this.tacticalBackpack.swapPrimary();
+    this.selectedGear = active;
+    const spec = TACTICAL_GEAR_SPECS[active];
+    const slot = this.tacticalGear[active];
+    audioEngine.playBackpackSwap();
+    this.addToast(
+      `Backpack Swapped · ${spec.name}`,
+      `${slot.charges}/${spec.maxCharges} ready · Press [G] or [Y] to deploy`,
+      active === 'flashbang' ? 'amber' : 'sky',
+    );
+    this.pushHudSnapshot();
+  }
+
   public selectTacticalGear(id: TacticalGearId): void {
+    if (this.tacticalBackpack.isPrimaryTactical(id)) {
+      const swapped = this.tacticalBackpack.setActivePrimary(id);
+      if (swapped) {
+        audioEngine.playBackpackSwap();
+      } else if (this.selectedGear !== id) {
+        audioEngine.playGearSwitch();
+      }
+      this.selectedGear = id;
+      this.pushHudSnapshot();
+      return;
+    }
     if (this.selectedGear === id) return;
     this.selectedGear = id;
     audioEngine.playGearSwitch();
@@ -1165,14 +1323,26 @@ export class FpsEngine {
   }
 
   public cycleTacticalGear(): void {
-    const idx = TACTICAL_GEAR_ORDER.indexOf(this.selectedGear);
-    const next = TACTICAL_GEAR_ORDER[(idx + 1) % TACTICAL_GEAR_ORDER.length];
+    // Cycle between active Tactical Backpack primary and utility/lethal belt (Frag, EMP, Sensor)
+    const belt: TacticalGearId[] = [this.tacticalBackpack.getActivePrimary(), 'frag', 'emp', 'sensor'];
+    const idx = belt.indexOf(this.selectedGear);
+    const next = belt[(idx + 1 + belt.length) % belt.length];
     this.selectTacticalGear(next);
+  }
+
+  public deployBackpackTactical(): void {
+    if (this.phase !== 'playing') return;
+    const activePrimary: PrimaryTacticalGearId = this.tacticalBackpack.getActivePrimary();
+    this.selectedGear = activePrimary;
+    this.deployGearById(activePrimary);
   }
 
   public deployActiveTacticalGear(): void {
     if (this.phase !== 'playing') return;
-    const id = this.selectedGear;
+    this.deployGearById(this.selectedGear);
+  }
+
+  private deployGearById(id: TacticalGearId): void {
     const slot = this.tacticalGear[id];
     const spec = TACTICAL_GEAR_SPECS[id];
 
@@ -1293,12 +1463,7 @@ export class FpsEngine {
 
     if (spottedEnemy) {
       spottedEnemy.discovered = true;
-      const eLabel =
-        spottedEnemy.type === 'mercenary'
-          ? this.level.enemyNames.mercenary
-          : spottedEnemy.type === 'drone'
-            ? this.level.enemyNames.drone
-            : this.level.enemyNames.turret;
+      const eLabel = this.getEnemyLabel(spottedEnemy.type);
       const pos = spottedEnemy.position.clone();
       this.createOrRefreshPing({
         kind: 'enemy',
@@ -1603,7 +1768,8 @@ export class FpsEngine {
 
   private handleKeyDown(e: KeyboardEvent): void {
     if (
-      ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) &&
+      (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) ||
+        (e.code === 'Tab' && this.tacticalBackpack.matchesSwapHotkey('Tab'))) &&
       this.phase === 'playing'
     ) {
       e.preventDefault();
@@ -1650,6 +1816,9 @@ export class FpsEngine {
     if (e.code === 'KeyQ' && !alreadyHeld) this.cycleWeapon(1);
     if (e.code === 'KeyR' && !alreadyHeld) this.tryStartReload();
     if (e.code === 'KeyT' && !alreadyHeld) this.cycleTimeOfDay();
+    if (e.code === 'KeyU' && !alreadyHeld) this.cycleWeatherPreset();
+    if (this.tacticalBackpack.matchesSwapHotkey(e.code) && !alreadyHeld) this.swapBackpackTactical();
+    if (e.code === 'KeyY' && !alreadyHeld) this.deployBackpackTactical();
     if (e.code === 'KeyX' && !alreadyHeld) this.cycleTacticalGear();
     if (e.code === 'KeyG' && !alreadyHeld) this.deployActiveTacticalGear();
     if (e.code === 'KeyI' && !alreadyHeld) this.toggleWeaponInspect();
@@ -1767,7 +1936,7 @@ export class FpsEngine {
 
   private tryStartReload(): void {
     const w = this.weapons[this.activeWeapon];
-    const spec = WEAPON_SPECS[this.activeWeapon];
+    const spec = this.getWeaponStats(this.activeWeapon);
     if (w.isReloading || w.ammo >= spec.magSize) return;
     if (w.reserveAmmo <= 0) {
       audioEngine.playDryFire();
@@ -1896,21 +2065,63 @@ export class FpsEngine {
     }
 
     this.animateWorldProps(dt);
-    this.updateArcticSnowParticles(dt);
+    this.tacticalBackpack.update(dt);
+    this.updateSmokeClouds(dt);
+
     const skyFocus = this.phase === 'playing' ? this.playerPos : this.camera.position;
+    this.skyboxManager.getFogColor(_weatherFogCol);
+    this.currentVisibilityProfile = this.weatherManager.update(
+      dt,
+      this.simTime,
+      this.camera.position,
+      _weatherFogCol,
+      this.skyboxManager.getNightFactor(),
+      this.phase === 'playing',
+    );
+    this.applyDynamicVisibility(this.currentVisibilityProfile, false);
     this.skyboxManager.update(
       dt,
       this.simTime,
       skyFocus,
       this.camera.position,
       this.phase === 'playing' || this.phase === 'intro',
+      this.currentVisibilityProfile.fogDensity,
     );
+
+    let alertedEnemyCount = 0;
+    let nearbyAlertedCount = 0;
+    if (this.phase === 'playing') {
+      for (const e of this.enemies) {
+        if (!e.alive || !e.alerted) continue;
+        alertedEnemyCount += 1;
+        const dist = e.position.distanceTo(this.playerPos);
+        if (dist <= (e.type === 'elite_sniper' ? 86 : 48)) {
+          nearbyAlertedCount += 1;
+        }
+      }
+    }
+    this.adaptiveAudio.update(dt, {
+      phase: this.phase,
+      theme: this.level.theme,
+      alertedEnemyCount,
+      nearbyAlertedCount,
+      secondsSincePlayerFire: this.simTime - this.lastPlayerFireTime,
+      secondsSinceEnemyFire: this.simTime - this.lastEnemyFireTime,
+      secondsSincePlayerHurt: this.simTime - this.lastPlayerHurtTime,
+      secondsSinceKill: this.simTime - this.lastKillTime,
+      sniperLocked: this.sniperWarningAlpha > 0.12,
+      overdriveActive: this.killstreakController.isOverdriveActive(),
+      healthRatio: this.health / Math.max(1, this.maxHealth),
+    });
 
     while (this.toasts.length > 0 && this.toasts[0].expiresAt <= this.simTime) {
       this.toasts.shift();
     }
     if (this.radioTimer > 0) this.radioTimer = Math.max(0, this.radioTimer - dt);
     this.damageFlashAlpha = Math.max(0, this.damageFlashAlpha - dt * 2.4);
+    this.flashGlareAlpha = Math.max(0, this.flashGlareAlpha - dt * 0.65);
+    this.sniperWarningAlpha = Math.max(0, this.sniperWarningAlpha - dt * 2.1);
+    this.shieldBlockedAlpha = Math.max(0, this.shieldBlockedAlpha - dt * 2.6);
     this.hitMarkerAlpha = Math.max(0, this.hitMarkerAlpha - dt * 5.0);
     for (let i = this.damageIndicators.length - 1; i >= 0; i--) {
       this.damageIndicators[i].alpha -= dt * 1.15;
@@ -1919,7 +2130,10 @@ export class FpsEngine {
     if (this.muzzleFlashTimer > 0) {
       this.muzzleFlashTimer -= dt;
       const active = this.muzzleFlashTimer > 0;
-      this.muzzleLight.intensity = active ? 4.8 + this.skyboxManager.getNightFactor() * 5.4 : 0;
+      const activeScale = this.getWeaponStats(this.activeWeapon).muzzleFlashScale;
+      this.muzzleLight.intensity = active
+        ? (4.8 + this.skyboxManager.getNightFactor() * 5.4) * activeScale
+        : 0;
       if (!active) this.muzzleFlashMesh.visible = false;
     }
 
@@ -1934,15 +2148,24 @@ export class FpsEngine {
   };
 
   // =========================================================================
-  // TACTICAL GEAR SIMULATION (Frag Grenade, EMP Pulse, Motion Sensor)
+  // TACTICAL GEAR SIMULATION (Flashbang, Smoke, Frag, EMP Pulse, Motion Sensor)
   // =========================================================================
   private spawnDeployedGear(kind: TacticalGearId): void {
     const group = new THREE.Group();
     const spec = TACTICAL_GEAR_SPECS[kind];
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: kind === 'frag' ? 0x365314 : kind === 'emp' ? 0x1e293b : 0x334155,
+      color:
+        kind === 'frag'
+          ? 0x365314
+          : kind === 'flashbang'
+            ? 0x4b5563
+            : kind === 'smoke'
+              ? 0x64748b
+              : kind === 'emp'
+                ? 0x1e293b
+                : 0x334155,
       roughness: 0.45,
-      metalness: 0.6,
+      metalness: 0.62,
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
@@ -1964,6 +2187,26 @@ export class FpsEngine {
       const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.05), ledMat);
       led.position.y = 0.17;
       group.add(hull, collar, led);
+    } else if (kind === 'flashbang') {
+      // M84 hexagonal-vented magnesium stun canister
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.24, 8), bodyMat);
+      const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.072, 0.05, 8), trimMat);
+      topCap.position.y = 0.14;
+      const spoon = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.19, 0.045), trimMat);
+      spoon.position.set(0.072, 0.04, 0);
+      const strobeBand = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.048, 8), ledMat);
+      strobeBand.position.y = 0.02;
+      group.add(body, topCap, spoon, strobeBand);
+    } else if (kind === 'smoke') {
+      // M18 tactical smoke canister with vented green emitter cap
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.26, 10), bodyMat);
+      const topVent = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.078, 0.04, 10), trimMat);
+      topVent.position.y = 0.15;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.081, 0.081, 0.06, 10), ledMat);
+      band.position.y = 0.05;
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.2, 0.04), trimMat);
+      lever.position.set(0.082, 0.04, 0);
+      group.add(body, topVent, band, lever);
     } else if (kind === 'emp') {
       const core = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.26, 10), bodyMat);
       const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 14), ledMat);
@@ -2000,9 +2243,9 @@ export class FpsEngine {
     group.position.copy(origin);
     this.dynamicGroup.add(group);
 
-    const throwSpeed = kind === 'sensor' ? 12.5 : 21.5;
+    const throwSpeed = kind === 'sensor' ? 12.5 : kind === 'smoke' ? 19.5 : 22.0;
     const vel = _v1.clone().multiplyScalar(throwSpeed);
-    vel.y += kind === 'sensor' ? 2.6 : 4.2;
+    vel.y += kind === 'sensor' ? 2.6 : 4.1;
 
     this.deployedGear.push({
       id: `${kind}-${this.simTime.toFixed(3)}`,
@@ -2012,7 +2255,16 @@ export class FpsEngine {
       position: origin,
       velocity: vel,
       grounded: false,
-      fuseTimer: kind === 'frag' ? 1.45 : kind === 'emp' ? 0.95 : 0,
+      fuseTimer:
+        kind === 'frag'
+          ? 1.45
+          : kind === 'flashbang'
+            ? 1.05
+            : kind === 'smoke'
+              ? 1.15
+              : kind === 'emp'
+                ? 0.95
+                : 0,
       lifeTimer: kind === 'sensor' ? 18.0 : 5.0,
       pingTimer: 0.25,
     });
@@ -2034,7 +2286,7 @@ export class FpsEngine {
       }
     }
 
-    // Simulate active grenades, EMP charges, and deployed motion sensors
+    // Simulate active grenades, flashbangs, smoke canisters, EMP charges, and deployed motion sensors
     for (let i = this.deployedGear.length - 1; i >= 0; i--) {
       const g = this.deployedGear[i];
       g.lifeTimer -= dt;
@@ -2062,7 +2314,7 @@ export class FpsEngine {
               g.mesh.rotation.set(0, 0, 0);
               this.addToast('Motion Sensor Deployed', 'Scanning 32m radius for hostiles', 'emerald');
             } else {
-              g.velocity.reflect(normal).multiplyScalar(0.45);
+              g.velocity.reflect(normal).multiplyScalar(0.44);
               if (g.velocity.lengthSq() < 0.8 && normal.y > 0.6) {
                 g.grounded = true;
                 g.velocity.set(0, 0, 0);
@@ -2110,6 +2362,22 @@ export class FpsEngine {
           this.removeDeployedGear(i);
           continue;
         }
+      } else if (g.kind === 'flashbang') {
+        g.fuseTimer -= dt;
+        g.ledMat.emissiveIntensity = Math.sin(this.simTime * 32) > 0 ? 3.6 : 0.35;
+        if (g.fuseTimer <= 0) {
+          this.detonateFlashbang(g.position);
+          this.removeDeployedGear(i);
+          continue;
+        }
+      } else if (g.kind === 'smoke') {
+        g.fuseTimer -= dt;
+        g.ledMat.emissiveIntensity = 1.4 + Math.sin(this.simTime * 16) * 0.8;
+        if (g.fuseTimer <= 0 || g.grounded) {
+          this.deploySmokeScreen(g.position);
+          this.removeDeployedGear(i);
+          continue;
+        }
       } else if (g.kind === 'emp') {
         g.fuseTimer -= dt;
         g.ledMat.emissiveIntensity = 1.6 + Math.sin(this.simTime * 20) * 1.2;
@@ -2136,6 +2404,186 @@ export class FpsEngine {
     }
   }
 
+  private detonateFlashbang(center: THREE.Vector3): void {
+    const radius = 16.5;
+    audioEngine.playFlashbangDetonate(center.distanceTo(this.playerPos));
+    this.spawnImpactSparks(center, 0xfef9c3, 30);
+    this.spawnShockwave(center, radius * 0.9, 0xfef08a);
+    this.skyboxManager.triggerWorldMuzzleFlash(center, 0xffffff, this.camera.position);
+
+    // Subtle self-glare only if player is close and looking toward the flash
+    const playerDist = center.distanceTo(this.camera.position);
+    if (playerDist < 11.5 && this.hasLineOfSight(this.camera.position, center, false)) {
+      this.camera.getWorldDirection(_v1);
+      _v2.copy(center).sub(this.camera.position).normalize();
+      const facing = _v1.dot(_v2);
+      if (facing > 0.25) {
+        const glare = THREE.MathUtils.clamp((1 - playerDist / 11.5) * facing * 0.72, 0.14, 0.56);
+        this.flashGlareAlpha = Math.max(this.flashGlareAlpha, glare);
+      }
+    }
+
+    let blindedCount = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      _v1.copy(enemy.position);
+      _v1.y += enemy.type === 'drone' ? 3.2 : 1.5;
+      const d = center.distanceTo(_v1);
+      if (d <= radius && (d <= 6.5 || this.hasLineOfSight(center, _v1, false))) {
+        const blindDur = enemy.type === 'turret' ? 3.4 : 5.2;
+        enemy.flashBlindedTimer = Math.max(enemy.flashBlindedTimer, blindDur);
+        if (enemy.type === 'shield_guard') {
+          enemy.shieldStaggerTimer = Math.max(enemy.shieldStaggerTimer, 5.2);
+        }
+        if (enemy.type === 'elite_sniper') {
+          enemy.sniperLockTimer = 0;
+          enemy.sniperLockWarned = false;
+          if (enemy.rig.sniperLaser) enemy.rig.sniperLaser.visible = false;
+          if (enemy.rig.sniperGlint) enemy.rig.sniperGlint.visible = false;
+        }
+        enemy.discovered = true;
+        enemy.burstRemaining = 0;
+        blindedCount += 1;
+      }
+    }
+
+    if (blindedCount > 0) {
+      this.hitMarkerAlpha = 1.0;
+      this.hitMarkerHeadshot = false;
+      audioEngine.playHitMarker(false);
+      this.addToast(
+        'M84 Flashbang Detonated',
+        `${blindedCount} hostile${blindedCount > 1 ? 's' : ''} blinded & disoriented`,
+        'amber',
+      );
+    } else {
+      this.addToast('M84 Flashbang Detonated', 'High-intensity flash burst cleared sector', 'amber');
+    }
+  }
+
+  private deploySmokeScreen(center: THREE.Vector3): void {
+    audioEngine.playSmokeDeploy(center.distanceTo(this.playerPos));
+    const group = new THREE.Group();
+    group.position.set(center.x, Math.max(0.2, center.y), center.z);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color:
+        this.level.theme === 'desert'
+          ? 0xd9c7ad
+          : this.level.theme === 'arctic'
+            ? 0xdbe6f2
+            : 0xcbd5e1,
+      roughness: 0.96,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+
+    const puffs: SmokeCloudRuntime['puffs'] = [];
+    const puffCount = this.isSoftwareGl ? 9 : 14;
+    for (let i = 0; i < puffCount; i++) {
+      const ang = (i / puffCount) * Math.PI * 2 + (i % 2) * 0.45;
+      const ringR = i === 0 ? 0 : i < 6 ? 2.1 + (i % 3) * 0.45 : 3.9 + (i % 4) * 0.55;
+      const h = i === 0 ? 2.3 : 1.35 + (i % 3) * 0.95;
+      const offset = new THREE.Vector3(Math.cos(ang) * ringR, h, Math.sin(ang) * ringR);
+      const baseScale = i === 0 ? 2.55 : 1.75 + (i % 3) * 0.48;
+      const mesh = new THREE.Mesh(this.smokePuffGeom, mat);
+      mesh.position.copy(offset).multiplyScalar(0.35);
+      mesh.scale.setScalar(0.3);
+      mesh.rotation.set(i * 0.7, i * 1.1, i * 0.4);
+      group.add(mesh);
+      puffs.push({ mesh, offset, driftSeed: Math.random() * Math.PI * 2, baseScale });
+    }
+
+    this.dynamicGroup.add(group);
+    this.smokeClouds.push({
+      group,
+      puffs,
+      material: mat,
+      position: group.position.clone(),
+      radius: 7.8,
+      life: 11.5,
+      maxLife: 11.5,
+    });
+
+    this.addToast(
+      'M18 Smoke Screen Deployed',
+      'Thermal-blocking cloud concealing sightlines for 11s',
+      'sky',
+    );
+  }
+
+  private updateSmokeClouds(dt: number): void {
+    const windX = this.currentVisibilityProfile.windX * 0.18;
+    const windZ = this.currentVisibilityProfile.windZ * 0.18;
+
+    for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
+      const sc = this.smokeClouds[i];
+      sc.life -= dt;
+      if (sc.life <= 0) {
+        this.dynamicGroup.remove(sc.group);
+        sc.material.dispose();
+        this.smokeClouds.splice(i, 1);
+        continue;
+      }
+
+      const age = sc.maxLife - sc.life;
+      const growT = Math.min(1, age / 1.35);
+      const fadeT = sc.life < 2.4 ? sc.life / 2.4 : 1.0;
+      sc.material.opacity = 0.44 * growT * fadeT;
+
+      // Gentle wind drift of the smoke volume
+      sc.group.position.x += windX * dt;
+      sc.group.position.z += windZ * dt;
+      sc.position.copy(sc.group.position);
+
+      for (const p of sc.puffs) {
+        const swell = (0.35 + 0.65 * growT) * p.baseScale * (1 + Math.sin(this.simTime * 1.2 + p.driftSeed) * 0.08);
+        p.mesh.scale.setScalar(swell);
+        p.mesh.position.set(
+          p.offset.x * growT + Math.sin(this.simTime * 0.75 + p.driftSeed) * 0.35,
+          p.offset.y * growT + Math.cos(this.simTime * 0.6 + p.driftSeed) * 0.18,
+          p.offset.z * growT + Math.cos(this.simTime * 0.7 + p.driftSeed) * 0.35,
+        );
+        p.mesh.rotation.y += dt * 0.25;
+      }
+    }
+  }
+
+  private isSegmentBlockedBySmoke(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    if (this.smokeClouds.length === 0) return false;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const segLenSq = dx * dx + dz * dz;
+    if (segLenSq < 6.25) return false; // Point-blank (< 2.5m) still visible inside smoke
+
+    for (const sc of this.smokeClouds) {
+      if (sc.life < 0.8) continue;
+      const cx = sc.position.x;
+      const cz = sc.position.z;
+      const t = THREE.MathUtils.clamp(((cx - from.x) * dx + (cz - from.z) * dz) / segLenSq, 0, 1);
+      const closestX = from.x + dx * t;
+      const closestZ = from.z + dz * t;
+      const distSq = (cx - closestX) * (cx - closestX) + (cz - closestZ) * (cz - closestZ);
+      const effR = sc.radius * 0.92;
+      if (distSq <= effR * effR) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private isPlayerInSmoke(): boolean {
+    for (const sc of this.smokeClouds) {
+      if (sc.life < 0.8) continue;
+      const dx = this.playerPos.x - sc.position.x;
+      const dz = this.playerPos.z - sc.position.z;
+      if (dx * dx + dz * dz <= sc.radius * sc.radius) return true;
+    }
+    return false;
+  }
+
   private removeDeployedGear(index: number): void {
     const g = this.deployedGear[index];
     this.dynamicGroup.remove(g.mesh);
@@ -2157,11 +2605,24 @@ export class FpsEngine {
       _v1.y += enemy.type === 'drone' ? 3.2 : 1.15;
       const d = center.distanceTo(_v1);
       if (d <= radius) {
-        const stunDur = enemy.type === 'mercenary' ? 3.5 : 7.5;
+        const isHuman =
+          enemy.type === 'mercenary' ||
+          enemy.type === 'shield_guard' ||
+          enemy.type === 'elite_sniper';
+        const stunDur = isHuman ? 3.8 : 7.5;
         enemy.empDisabledTimer = Math.max(enemy.empDisabledTimer, stunDur);
+        if (enemy.type === 'shield_guard') {
+          enemy.shieldStaggerTimer = Math.max(enemy.shieldStaggerTimer, 4.4);
+        }
+        if (enemy.type === 'elite_sniper') {
+          enemy.sniperLockTimer = 0;
+          enemy.sniperLockWarned = false;
+          if (enemy.rig.sniperLaser) enemy.rig.sniperLaser.visible = false;
+          if (enemy.rig.sniperGlint) enemy.rig.sniperGlint.visible = false;
+        }
         enemy.discovered = true;
-        const empDmg = enemy.type === 'mercenary' ? 22 : 68;
-        this.damageEnemy(enemy, empDmg, 'emp', false);
+        const empDmg = isHuman ? 28 : 68;
+        this.damageEnemy(enemy, empDmg, 'emp', false, { bypassShield: true });
         affectedCount += 1;
       }
     }
@@ -2410,7 +2871,7 @@ export class FpsEngine {
     this.camera.rotation.x = this.playerPitch;
     this.camera.rotation.z = 0;
 
-    const spec = WEAPON_SPECS[this.activeWeapon];
+    const spec = this.getWeaponStats(this.activeWeapon);
     const targetFov = this.isAiming ? this.baseFov * spec.aimFovRatio : this.baseFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 14, dt);
@@ -2558,7 +3019,7 @@ export class FpsEngine {
   // =========================================================================
   private updateWeapons(dt: number): void {
     const weapon = this.weapons[this.activeWeapon];
-    const spec = WEAPON_SPECS[this.activeWeapon];
+    const spec = this.getWeaponStats(this.activeWeapon);
 
     if (weapon.isReloading) {
       weapon.reloadTimer -= dt * this.killstreakController.getReloadSpeedMultiplier();
@@ -2708,7 +3169,7 @@ export class FpsEngine {
     }
   }
 
-  private fireWeapon(weapon: WeaponRuntime, spec: (typeof WEAPON_SPECS)[WeaponId]): void {
+  private fireWeapon(weapon: WeaponRuntime, spec: ResolvedWeaponStats): void {
     weapon.ammo = Math.max(0, weapon.ammo - 1);
     weapon.lastShotTime = this.simTime;
     this.weaponRecoilOffset = Math.min(0.18, this.weaponRecoilOffset + spec.recoilForce * 0.42);
@@ -2718,17 +3179,33 @@ export class FpsEngine {
       this.playerPitch + spec.recoilForce * (this.isAiming ? 0.03 : 0.052),
     );
     this.stats.shotsFired += 1;
+    this.lastPlayerFireTime = this.simTime;
 
     this.muzzleLight.color.setHex(spec.hexColor);
-    this.muzzleFlashTimer = 0.055;
+    this.muzzleFlashTimer = spec.suppressed ? 0.025 : 0.055;
     this.muzzleFlashMat.color.setHex(spec.hexColor);
     if (!(this.isAiming && spec.hasScopeOverlay)) {
       this.muzzleFlashMesh.visible = true;
       this.muzzleFlashMesh.rotation.z = Math.random() * Math.PI * 2;
-      const fScale = 0.8 + Math.random() * 0.45;
+      const fScale = (0.8 + Math.random() * 0.45) * spec.muzzleFlashScale;
       this.muzzleFlashMesh.scale.set(0.75 * fScale, 0.75 * fScale, 2.2 * fScale);
     }
-    audioEngine.playWeaponShot(spec.id);
+    audioEngine.playWeaponShot(spec.id, spec.suppressed);
+
+    // Gunfire acoustic alert radius (dramatically reduced when Tactical Suppressor is equipped!)
+    const hearSq = spec.alertRadius * spec.alertRadius;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.alerted) continue;
+      if (enemy.position.distanceToSquared(this.playerPos) <= hearSq) {
+        enemy.discovered = true;
+        enemy.alerted = true;
+        enemy.detectTime = this.simTime;
+        enemy.rig.eyeMaterial.color.setHex(0xef4444);
+        enemy.rig.eyeMaterial.emissive.setHex(0xef4444);
+        enemy.rig.alertBadge.visible = true;
+        enemy.state = enemy.type === 'turret' ? 'attack' : 'follow';
+      }
+    }
 
     if (this.isAiming && spec.hasScopeOverlay) {
       _v1.copy(this.camera.position);
@@ -2761,7 +3238,7 @@ export class FpsEngine {
       const dir = baseDir.clone();
       const spreadRad = THREE.MathUtils.degToRad(
         spec.spreadAngleDeg *
-          (this.isAiming ? 0.3 : 1.0) *
+          (this.isAiming ? spec.adsSpreadMult : 1.0) *
           this.killstreakController.getSpreadMultiplier(),
       );
       if (spreadRad > 0) {
@@ -2907,18 +3384,27 @@ export class FpsEngine {
             directEnemyHit || hitRelay || hitBarricade ? 7 : 4,
           );
           if (directEnemyHit) {
-            // Precision headshot multiplier on human Urban Mercenaries!
+            const isHuman =
+              directEnemyHit.type === 'mercenary' ||
+              directEnemyHit.type === 'elite_sniper' ||
+              directEnemyHit.type === 'shield_guard';
+            const headThresh = directEnemyHit.type === 'shield_guard' ? 1.58 : 1.48;
             const isHeadshot =
-              p.fromPlayer &&
-              directEnemyHit.type === 'mercenary' &&
-              hitPoint.y >= directEnemyHit.position.y + 1.48;
+              p.fromPlayer && isHuman && hitPoint.y >= directEnemyHit.position.y + headThresh;
             const finalDmg = isHeadshot ? p.damage * 1.85 : p.damage;
-            this.damageEnemy(directEnemyHit, finalDmg, p.weaponId, isHeadshot);
+            const blocked = this.damageEnemy(directEnemyHit, finalDmg, p.weaponId, isHeadshot, {
+              bypassShield: false,
+              hitOrigin: p.fromPlayer ? this.playerPos : p.position,
+              impactPoint: hitPoint,
+              fromPlayer: p.fromPlayer,
+            });
             if (p.fromPlayer) {
               this.stats.shotsHit += 1;
-              this.hitMarkerAlpha = 1.0;
-              this.hitMarkerHeadshot = isHeadshot;
-              audioEngine.playHitMarker(isHeadshot);
+              if (!blocked) {
+                this.hitMarkerAlpha = 1.0;
+                this.hitMarkerHeadshot = isHeadshot;
+                audioEngine.playHitMarker(isHeadshot);
+              }
             }
           } else if (hitRelay) {
             this.damageRelay(p.damage, p.weaponId);
@@ -2973,7 +3459,10 @@ export class FpsEngine {
       const d = center.distanceTo(_v1);
       if (d <= radius) {
         const falloff = 1 - (d / radius) * 0.52;
-        this.damageEnemy(enemy, maxDamage * falloff, weaponId, false);
+        if (enemy.type === 'shield_guard') {
+          enemy.shieldStaggerTimer = Math.max(enemy.shieldStaggerTimer, 2.8);
+        }
+        this.damageEnemy(enemy, maxDamage * falloff, weaponId, false, { bypassShield: true });
         hitAny = true;
       }
     }
@@ -3223,6 +3712,19 @@ export class FpsEngine {
 
   private getCurrentSectorName(): string {
     return this.level.getSectorName(this.playerPos);
+  }
+
+  private getCurrentCalloutName(): string | undefined {
+    const callouts = this.level.minimapLayout.callouts;
+    if (!callouts || callouts.length === 0) return undefined;
+    const px = this.playerPos.x;
+    const pz = this.playerPos.z;
+    for (const zone of callouts) {
+      if (px >= zone.minX && px <= zone.maxX && pz >= zone.minZ && pz <= zone.maxZ) {
+        return zone.name;
+      }
+    }
+    return undefined;
   }
 
   private getActiveObjectiveWaypoint(): { pos: THREE.Vector3; label: string } | null {
@@ -3499,7 +4001,8 @@ export class FpsEngine {
   // =========================================================================
   // ENEMY AI (Urban Mercenary Human Operators, Quad-Rotor Combat Drones, Turrets)
   // =========================================================================
-  private hasLineOfSight(from: THREE.Vector3, to: THREE.Vector3): boolean {
+  private hasLineOfSight(from: THREE.Vector3, to: THREE.Vector3, checkSmoke = false): boolean {
+    if (checkSmoke && this.isSegmentBlockedBySmoke(from, to)) return false;
     _rayDir.copy(to).sub(from);
     const dist = _rayDir.length();
     if (dist < 0.1) return true;
@@ -3528,6 +4031,7 @@ export class FpsEngine {
 
   private updateEnemies(dt: number): void {
     const cfg = this.level.enemyConfig;
+    const visProfile = this.currentVisibilityProfile;
     const playerTarget = _v3.set(
       this.playerPos.x,
       this.playerPos.y + this.playerEyeHeight * 0.75,
@@ -3546,6 +4050,10 @@ export class FpsEngine {
         }
       }
 
+      if (enemy.shieldStaggerTimer > 0) {
+        enemy.shieldStaggerTimer = Math.max(0, enemy.shieldStaggerTimer - dt);
+      }
+
       if (enemy.empDisabledTimer > 0) {
         enemy.empDisabledTimer = Math.max(0, enemy.empDisabledTimer - dt);
         const flicker = Math.sin(this.simTime * 34 + enemy.bobSeed) > 0;
@@ -3557,8 +4065,41 @@ export class FpsEngine {
           enemy.rig.bodyGroup.rotation.z = Math.sin(this.simTime * 18) * 0.25;
         } else if (enemy.type === 'turret') {
           enemy.rig.aimGroup.rotation.x = THREE.MathUtils.damp(enemy.rig.aimGroup.rotation.x, 0.45, 5, dt);
+        } else if (enemy.type === 'shield_guard' && enemy.rig.shieldGroup) {
+          enemy.rig.shieldGroup.rotation.y = THREE.MathUtils.damp(enemy.rig.shieldGroup.rotation.y, -1.18, 7, dt);
         }
         if (enemy.empDisabledTimer <= 0) {
+          const restored = enemy.alerted ? 0xef4444 : 0xf59e0b;
+          enemy.rig.eyeMaterial.color.setHex(restored);
+          enemy.rig.eyeMaterial.emissive.setHex(restored);
+        }
+        continue;
+      }
+
+      if (enemy.flashBlindedTimer > 0) {
+        enemy.flashBlindedTimer = Math.max(0, enemy.flashBlindedTimer - dt);
+        const strobe = Math.sin(this.simTime * 26 + enemy.bobSeed) > 0;
+        enemy.rig.eyeMaterial.color.setHex(strobe ? 0xfef08a : 0xffffff);
+        enemy.rig.eyeMaterial.emissive.setHex(strobe ? 0xfef08a : 0xffffff);
+        if (enemy.type === 'mercenary' || enemy.type === 'elite_sniper') {
+          enemy.yaw += Math.sin(this.simTime * 6 + enemy.bobSeed) * dt * 2.2;
+          enemy.rig.root.rotation.y = enemy.yaw;
+        } else if (enemy.type === 'shield_guard') {
+          enemy.yaw += Math.sin(this.simTime * 4 + enemy.bobSeed) * dt * 1.4;
+          enemy.rig.root.rotation.y = enemy.yaw;
+          if (enemy.rig.shieldGroup) {
+            enemy.rig.shieldGroup.rotation.y = THREE.MathUtils.damp(enemy.rig.shieldGroup.rotation.y, -1.22, 8, dt);
+          }
+        } else if (enemy.type === 'drone') {
+          if (enemy.rig.rotors) {
+            for (const r of enemy.rig.rotors) r.rotation.y += dt * 32;
+          }
+          enemy.rig.bodyGroup.rotation.z = Math.sin(this.simTime * 9 + enemy.bobSeed) * 0.34;
+          enemy.rig.bodyGroup.rotation.x = Math.cos(this.simTime * 7 + enemy.bobSeed) * 0.22;
+        } else if (enemy.type === 'turret') {
+          enemy.rig.aimGroup.rotation.y += Math.sin(this.simTime * 7 + enemy.bobSeed) * dt * 2.4;
+        }
+        if (enemy.flashBlindedTimer <= 0) {
           const restored = enemy.alerted ? 0xef4444 : 0xf59e0b;
           enemy.rig.eyeMaterial.color.setHex(restored);
           enemy.rig.eyeMaterial.emissive.setHex(restored);
@@ -3573,21 +4114,59 @@ export class FpsEngine {
         }
       }
 
-      const eyeY = enemy.type === 'drone' ? 3.2 : enemy.type === 'mercenary' ? 1.62 : 1.45;
+      const eyeY =
+        enemy.type === 'drone'
+          ? 3.2
+          : enemy.type === 'turret'
+            ? 1.45
+            : 1.62;
       const eyeOrigin = _v1.set(enemy.position.x, enemy.position.y + eyeY, enemy.position.z);
       const distToPlayer = eyeOrigin.distanceTo(playerTarget);
 
-      // Cull distant AI beyond 118m for high FPS across 480m Siberian basin
-      if (distToPlayer > 118) {
+      // Dynamically cull distant AI based on live weather visibility distance (Snipers stay awake farther!)
+      const cullDist = enemy.type === 'elite_sniper' ? Math.max(visProfile.aiCullDistance, 118) : visProfile.aiCullDistance;
+      if (distToPlayer > cullDist) {
         if (enemy.type === 'drone') {
           enemy.rig.bodyGroup.position.y = 3.2 + Math.sin(this.simTime * 3.1 + enemy.bobSeed) * 0.25;
+        } else if (enemy.type === 'elite_sniper') {
+          enemy.sniperLockTimer = 0;
+          if (enemy.rig.sniperLaser) enemy.rig.sniperLaser.visible = false;
+          if (enemy.rig.sniperGlint) enemy.rig.sniperGlint.visible = false;
         }
         continue;
       }
 
-      const detectRange = (enemy.type === 'turret' ? 46 : enemy.type === 'drone' ? 44 : 38) * cfg.detectRangeMult;
-      const attackRange = (enemy.type === 'turret' ? 42 : enemy.type === 'drone' ? 34 : 32) * Math.min(1.22, cfg.detectRangeMult);
-      const hasLos = distToPlayer <= 92 && this.hasLineOfSight(eyeOrigin, playerTarget);
+      const baseDetect =
+        enemy.type === 'elite_sniper'
+          ? 88
+          : enemy.type === 'turret'
+            ? 46
+            : enemy.type === 'drone'
+              ? 44
+              : enemy.type === 'shield_guard'
+                ? 36
+                : 38;
+      const baseAttack =
+        enemy.type === 'elite_sniper'
+          ? 84
+          : enemy.type === 'turret'
+            ? 42
+            : enemy.type === 'drone'
+              ? 34
+              : enemy.type === 'shield_guard'
+                ? 22
+                : 32;
+
+      const detectRange = baseDetect * cfg.detectRangeMult * visProfile.aiDetectVisibilityMult;
+      const attackRange =
+        baseAttack *
+        Math.min(1.22, cfg.detectRangeMult) *
+        Math.max(0.76, visProfile.aiDetectVisibilityMult);
+      const maxVisualRange =
+        enemy.type === 'elite_sniper'
+          ? Math.min(115, visProfile.visibilityMeters * 0.94)
+          : Math.min(92, visProfile.visibilityMeters * 0.85);
+      const hasLos = distToPlayer <= maxVisualRange && this.hasLineOfSight(eyeOrigin, playerTarget, true);
       const canSee = distToPlayer <= detectRange && hasLos;
 
       if (hasLos && !enemy.discovered) {
@@ -3602,7 +4181,7 @@ export class FpsEngine {
         enemy.rig.eyeMaterial.emissive.setHex(0xef4444);
         enemy.rig.alertBadge.visible = true;
         audioEngine.playEnemyAlert(distToPlayer);
-        enemy.state = enemy.type === 'turret' ? 'attack' : 'follow';
+        enemy.state = enemy.type === 'turret' || enemy.type === 'elite_sniper' ? 'attack' : 'follow';
         this.alertNearbyEnemies(enemy.position, enemy.id);
       }
 
@@ -3612,12 +4191,256 @@ export class FpsEngine {
 
       if (enemy.type === 'mercenary') {
         this.updateMercenary(enemy, dt, playerTarget, distToPlayer, attackRange, canSee);
+      } else if (enemy.type === 'shield_guard') {
+        this.updateShieldGuard(enemy, dt, playerTarget, distToPlayer, attackRange, canSee);
+      } else if (enemy.type === 'elite_sniper') {
+        this.updateEliteSniper(enemy, dt, playerTarget, distToPlayer, attackRange, canSee);
       } else if (enemy.type === 'drone') {
         this.updateCombatDrone(enemy, dt, playerTarget, distToPlayer, attackRange, canSee);
       } else {
         this.updateTurret(enemy, dt, playerTarget, distToPlayer, canSee);
       }
     }
+  }
+
+  private updateShieldGuard(
+    enemy: EnemyRuntime,
+    dt: number,
+    playerTarget: THREE.Vector3,
+    distToPlayer: number,
+    attackRange: number,
+    canSee: boolean,
+  ): void {
+    const cfg = this.level.enemyConfig;
+    let moveSpeed = 0;
+
+    // Smoothly raise/close ballistic shield when not staggered
+    if (enemy.rig.shieldGroup) {
+      const targetShieldYaw = enemy.shieldStaggerTimer > 0 ? -1.1 : 0;
+      enemy.rig.shieldGroup.rotation.y = THREE.MathUtils.damp(
+        enemy.rig.shieldGroup.rotation.y,
+        targetShieldYaw,
+        7.5,
+        dt,
+      );
+    }
+
+    if (enemy.state === 'patrol' && enemy.patrolPoints.length > 0) {
+      const target = enemy.patrolPoints[enemy.patrolIndex];
+      const dx = target.x - enemy.position.x;
+      const dz = target.z - enemy.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.75) {
+        enemy.patrolIndex = (enemy.patrolIndex + 1) % enemy.patrolPoints.length;
+      } else {
+        const speed = 1.8 * cfg.flankSpeedMult;
+        const nx = enemy.position.x + (dx / dist) * speed * dt;
+        const nz = enemy.position.z + (dz / dist) * speed * dt;
+        if (this.canGroundEnemyStandAt(nx, enemy.position.y, nz)) {
+          enemy.position.x = nx;
+          enemy.position.z = nz;
+          moveSpeed = speed;
+        } else {
+          enemy.patrolIndex = (enemy.patrolIndex + 1) % enemy.patrolPoints.length;
+        }
+        enemy.yaw = this.lerpAngle(enemy.yaw, Math.atan2(dx, dz), dt * 4.2);
+      }
+    } else if (enemy.alerted) {
+      const dx = playerTarget.x - enemy.position.x;
+      const dz = playerTarget.z - enemy.position.z;
+      const horizDist = Math.max(0.01, Math.hypot(dx, dz));
+      // Deliberate heavy turning rate allows agile players to grapple/sprint flank!
+      const turnRate = enemy.shieldStaggerTimer > 0 ? 1.8 : 4.2;
+      enemy.yaw = this.lerpAngle(enemy.yaw, Math.atan2(dx, dz), dt * turnRate);
+
+      if (enemy.shieldStaggerTimer <= 0 && distToPlayer > 5.2) {
+        const advanceSpeed = 2.25 * cfg.flankSpeedMult;
+        const moveX = (dx / horizDist) * advanceSpeed;
+        const moveZ = (dz / horizDist) * advanceSpeed;
+        const nextX = enemy.position.x + moveX * dt;
+        const nextZ = enemy.position.z + moveZ * dt;
+        if (this.canGroundEnemyStandAt(nextX, enemy.position.y, nextZ)) {
+          enemy.position.x = nextX;
+          enemy.position.z = nextZ;
+          moveSpeed = advanceSpeed;
+        } else if (this.canGroundEnemyStandAt(nextX, enemy.position.y, enemy.position.z)) {
+          enemy.position.x = nextX;
+          moveSpeed = Math.abs(moveX);
+        } else if (this.canGroundEnemyStandAt(enemy.position.x, enemy.position.y, nextZ)) {
+          enemy.position.z = nextZ;
+          moveSpeed = Math.abs(moveZ);
+        }
+      }
+
+      // Close-quarters compact SMG burst around shield edge
+      if (
+        enemy.shieldStaggerTimer <= 0 &&
+        canSee &&
+        distToPlayer <= attackRange &&
+        this.simTime - enemy.detectTime > cfg.reactionDelay
+      ) {
+        if (enemy.burstRemaining <= 0 && this.simTime - enemy.lastFireTime >= 1.85 * cfg.fireCooldownMult) {
+          enemy.burstRemaining = 3;
+          enemy.nextBurstShotTime = this.simTime;
+        }
+        if (enemy.burstRemaining > 0 && this.simTime >= enemy.nextBurstShotTime) {
+          enemy.burstRemaining -= 1;
+          enemy.nextBurstShotTime = this.simTime + 0.14;
+          if (enemy.burstRemaining === 0) enemy.lastFireTime = this.simTime;
+          this.fireEnemyProjectile(enemy, playerTarget, 44, Math.round(5.5 * cfg.damageMult), 'shield_guard');
+        }
+      }
+    }
+
+    if (enemy.rig.leftLeg && enemy.rig.rightLeg) {
+      if (moveSpeed > 0.25) {
+        enemy.walkCycle += dt * moveSpeed * 2.3;
+        const swing = Math.sin(enemy.walkCycle) * 0.42;
+        enemy.rig.leftLeg.rotation.x = swing;
+        enemy.rig.rightLeg.rotation.x = -swing;
+        enemy.rig.bodyGroup.position.y = Math.abs(Math.cos(enemy.walkCycle)) * 0.032;
+      } else {
+        enemy.rig.leftLeg.rotation.x = THREE.MathUtils.damp(enemy.rig.leftLeg.rotation.x, 0, 10, dt);
+        enemy.rig.rightLeg.rotation.x = THREE.MathUtils.damp(enemy.rig.rightLeg.rotation.x, 0, 10, dt);
+        enemy.rig.bodyGroup.position.y = THREE.MathUtils.damp(enemy.rig.bodyGroup.position.y, 0, 10, dt);
+      }
+    }
+
+    enemy.rig.root.position.copy(enemy.position);
+    enemy.rig.root.rotation.y = enemy.yaw;
+  }
+
+  private updateEliteSniper(
+    enemy: EnemyRuntime,
+    dt: number,
+    playerTarget: THREE.Vector3,
+    distToPlayer: number,
+    attackRange: number,
+    canSee: boolean,
+  ): void {
+    const cfg = this.level.enemyConfig;
+    let moveSpeed = 0;
+    const lockDuration = 1.38 * Math.max(0.75, cfg.fireCooldownMult);
+    const shotCooldown = 2.6 * cfg.fireCooldownMult;
+
+    if (!enemy.alerted && enemy.patrolPoints.length > 0) {
+      const target = enemy.patrolPoints[enemy.patrolIndex];
+      const dx = target.x - enemy.position.x;
+      const dz = target.z - enemy.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.7) {
+        enemy.patrolIndex = (enemy.patrolIndex + 1) % enemy.patrolPoints.length;
+      } else {
+        const speed = 1.85;
+        const nx = enemy.position.x + (dx / dist) * speed * dt;
+        const nz = enemy.position.z + (dz / dist) * speed * dt;
+        if (this.canGroundEnemyStandAt(nx, enemy.position.y, nz)) {
+          enemy.position.x = nx;
+          enemy.position.z = nz;
+          moveSpeed = speed;
+        } else {
+          enemy.patrolIndex = (enemy.patrolIndex + 1) % enemy.patrolPoints.length;
+        }
+        enemy.yaw = this.lerpAngle(enemy.yaw, Math.atan2(dx, dz), dt * 4.5);
+      }
+      if (enemy.rig.sniperLaser) enemy.rig.sniperLaser.visible = false;
+      if (enemy.rig.sniperGlint) enemy.rig.sniperGlint.visible = false;
+    } else if (enemy.alerted) {
+      const dx = playerTarget.x - enemy.position.x;
+      const dy = playerTarget.y - (enemy.position.y + 1.44);
+      const dz = playerTarget.z - enemy.position.z;
+      const horizDist = Math.max(0.01, Math.hypot(dx, dz));
+      enemy.yaw = this.lerpAngle(enemy.yaw, Math.atan2(dx, dz), dt * 7.5);
+      const desiredPitch = -Math.atan2(dy, horizDist);
+      enemy.rig.aimGroup.rotation.x = THREE.MathUtils.damp(
+        enemy.rig.aimGroup.rotation.x,
+        THREE.MathUtils.clamp(desiredPitch, -0.65, 0.65),
+        8.5,
+        dt,
+      );
+
+      // Retreat to maintain overwatch distance if player rushes close (< 18m)
+      if (distToPlayer < 18) {
+        const retreatSpeed = 3.2 * cfg.flankSpeedMult;
+        const nx = enemy.position.x - (dx / horizDist) * retreatSpeed * dt;
+        const nz = enemy.position.z - (dz / horizDist) * retreatSpeed * dt;
+        if (this.canGroundEnemyStandAt(nx, enemy.position.y, nz)) {
+          enemy.position.x = nx;
+          enemy.position.z = nz;
+          moveSpeed = retreatSpeed;
+        }
+      }
+
+      const readyToLock =
+        canSee &&
+        distToPlayer <= attackRange &&
+        this.simTime - enemy.detectTime > cfg.reactionDelay &&
+        this.simTime - enemy.lastFireTime >= shotCooldown;
+
+      if (readyToLock) {
+        enemy.sniperLockTimer += dt;
+        const lockRatio = THREE.MathUtils.clamp(enemy.sniperLockTimer / lockDuration, 0, 1);
+
+        if (lockRatio >= 0.42 && !enemy.sniperLockWarned) {
+          enemy.sniperLockWarned = true;
+          audioEngine.playSniperLockWarning();
+        }
+        if (lockRatio >= 0.3) {
+          this.sniperWarningAlpha = Math.max(this.sniperWarningAlpha, 0.35 + lockRatio * 0.65);
+        }
+
+        // Update glowing crimson targeting laser & intensifying scope glint
+        if (enemy.rig.sniperLaser && enemy.rig.sniperLaserMat) {
+          enemy.rig.sniperLaser.visible = true;
+          enemy.rig.sniperLaser.scale.set(1 + lockRatio * 0.7, 1 + lockRatio * 0.7, Math.max(1, distToPlayer - 1.5));
+          enemy.rig.sniperLaserMat.opacity = 0.28 + lockRatio * 0.68;
+        }
+        if (enemy.rig.sniperGlint && enemy.rig.sniperGlintMat) {
+          enemy.rig.sniperGlint.visible = true;
+          const flareScale = 0.65 + lockRatio * 1.9 + Math.sin(this.simTime * 28) * 0.14;
+          enemy.rig.sniperGlint.scale.setScalar(flareScale);
+          enemy.rig.sniperGlint.rotation.z = this.simTime * 5.0;
+          enemy.rig.sniperGlintMat.opacity = 0.35 + lockRatio * 0.65;
+        }
+
+        if (enemy.sniperLockTimer >= lockDuration) {
+          enemy.sniperLockTimer = 0;
+          enemy.sniperLockWarned = false;
+          enemy.lastFireTime = this.simTime;
+          this.fireEnemyProjectile(
+            enemy,
+            playerTarget,
+            112,
+            Math.round(24 * cfg.damageMult),
+            'elite_sniper',
+          );
+          if (enemy.rig.sniperLaser) enemy.rig.sniperLaser.visible = false;
+          if (enemy.rig.sniperGlint) enemy.rig.sniperGlint.visible = false;
+        }
+      } else {
+        enemy.sniperLockTimer = Math.max(0, enemy.sniperLockTimer - dt * 2.5);
+        if (enemy.sniperLockTimer <= 0.05) {
+          enemy.sniperLockWarned = false;
+          if (enemy.rig.sniperLaser) enemy.rig.sniperLaser.visible = false;
+          if (enemy.rig.sniperGlint) enemy.rig.sniperGlint.visible = false;
+        }
+      }
+    }
+
+    if (enemy.rig.leftLeg && enemy.rig.rightLeg) {
+      if (moveSpeed > 0.25) {
+        enemy.walkCycle += dt * moveSpeed * 2.5;
+        const swing = Math.sin(enemy.walkCycle) * 0.48;
+        enemy.rig.leftLeg.rotation.x = swing;
+        enemy.rig.rightLeg.rotation.x = -swing;
+      } else {
+        enemy.rig.leftLeg.rotation.x = THREE.MathUtils.damp(enemy.rig.leftLeg.rotation.x, 0, 10, dt);
+        enemy.rig.rightLeg.rotation.x = THREE.MathUtils.damp(enemy.rig.rightLeg.rotation.x, 0, 10, dt);
+      }
+    }
+
+    enemy.rig.root.position.copy(enemy.position);
+    enemy.rig.root.rotation.y = enemy.yaw;
   }
 
   private updateMercenary(
@@ -3861,16 +4684,30 @@ export class FpsEngine {
     damage: number,
     kind: EnemyType,
   ): void {
-    const muzzleY = kind === 'drone' ? enemy.rig.bodyGroup.position.y - 0.35 : 1.38;
+    const muzzleY = kind === 'drone' ? enemy.rig.bodyGroup.position.y - 0.35 : 1.42;
     const origin = _v2.set(enemy.position.x, enemy.position.y + muzzleY, enemy.position.z);
     const dir = _v1.copy(playerTarget).sub(origin).normalize();
-    const spread = (kind === 'mercenary' ? 0.062 : 0.052) * this.level.enemyConfig.spreadMult;
+    const baseSpread =
+      kind === 'elite_sniper'
+        ? 0.012
+        : kind === 'shield_guard'
+          ? 0.072
+          : kind === 'mercenary'
+            ? 0.062
+            : 0.052;
+    const spread = baseSpread * this.level.enemyConfig.spreadMult;
     dir.x += (Math.random() - 0.5) * spread;
     dir.y += (Math.random() - 0.5) * (spread * 0.75);
     dir.z += (Math.random() - 0.5) * spread;
     dir.normalize();
 
     origin.addScaledVector(dir, 0.9);
+    const boltColor =
+      kind === 'elite_sniper'
+        ? 0xff1e42
+        : kind === 'mercenary' || kind === 'shield_guard'
+          ? 0xfb923c
+          : 0xef4444;
     this.spawnProjectile({
       origin,
       direction: dir,
@@ -3880,14 +4717,15 @@ export class FpsEngine {
       explosionRadius: 0,
       fromPlayer: false,
       sourcePos: enemy.position,
-      color: kind === 'mercenary' ? 0xfb923c : 0xef4444,
+      color: boltColor,
       isGrenade: false,
     });
     this.skyboxManager.triggerWorldMuzzleFlash(
       origin,
-      kind === 'mercenary' ? 0xffa63d : 0xff4433,
+      kind === 'elite_sniper' ? 0xff2244 : kind === 'mercenary' ? 0xffa63d : 0xff4433,
       this.camera.position,
     );
+    this.lastEnemyFireTime = this.simTime;
     audioEngine.playEnemyShot(origin.distanceTo(this.playerPos), kind);
   }
 
@@ -3930,8 +4768,63 @@ export class FpsEngine {
     amount: number,
     weaponId?: WeaponId | TacticalGearId,
     headshot = false,
-  ): void {
-    if (!enemy.alive) return;
+    options?: {
+      bypassShield?: boolean;
+      hitOrigin?: THREE.Vector3;
+      impactPoint?: THREE.Vector3;
+      fromPlayer?: boolean;
+    },
+  ): boolean {
+    if (!enemy.alive) return false;
+
+    // Shield Guard frontal ballistic blocking check!
+    if (
+      enemy.type === 'shield_guard' &&
+      !options?.bypassShield &&
+      !headshot &&
+      enemy.shieldStaggerTimer <= 0 &&
+      enemy.flashBlindedTimer <= 0 &&
+      enemy.empDisabledTimer <= 0 &&
+      options?.hitOrigin
+    ) {
+      const fwdX = Math.sin(enemy.yaw);
+      const fwdZ = Math.cos(enemy.yaw);
+      const toX = options.hitOrigin.x - enemy.position.x;
+      const toZ = options.hitOrigin.z - enemy.position.z;
+      const len = Math.max(0.001, Math.hypot(toX, toZ));
+      const facingDot = (fwdX * toX + fwdZ * toZ) / len;
+      if (facingDot > 0.34) {
+        // Blocked by frontal ballistic steel plate!
+        enemy.discovered = true;
+        if (!enemy.alerted) {
+          enemy.alerted = true;
+          enemy.detectTime = this.simTime;
+          enemy.rig.eyeMaterial.color.setHex(0xef4444);
+          enemy.rig.eyeMaterial.emissive.setHex(0xef4444);
+          enemy.rig.alertBadge.visible = true;
+          enemy.state = 'follow';
+          this.alertNearbyEnemies(enemy.position, enemy.id);
+        }
+        const sparkPos = options.impactPoint ?? enemy.position;
+        this.spawnImpactSparks(sparkPos, 0x38bdf8, 10);
+        audioEngine.playShieldRicochet(enemy.position.distanceTo(this.playerPos));
+        if (options.fromPlayer) {
+          this.shieldBlockedAlpha = 1.0;
+          if (!this.shieldBlockHintShown) {
+            this.shieldBlockHintShown = true;
+            this.addToast(
+              'Ballistic Shield Blocked',
+              'Flank behind, aim for head, or stagger with Flashbang / EMP / Frag',
+              'sky',
+            );
+          }
+        }
+        // Minimal ballistic shock chip so sustained pressure isn't totally wasted
+        enemy.health -= Math.max(1, Math.round(amount * 0.08));
+        if (enemy.health > 0) return true;
+      }
+    }
+
     enemy.health -= amount;
     enemy.hitFlashTimer = 0.14;
     enemy.discovered = true;
@@ -3942,12 +4835,14 @@ export class FpsEngine {
       enemy.rig.eyeMaterial.color.setHex(0xef4444);
       enemy.rig.eyeMaterial.emissive.setHex(0xef4444);
       enemy.rig.alertBadge.visible = true;
-      enemy.state = enemy.type === 'turret' ? 'attack' : 'follow';
+      enemy.state = enemy.type === 'turret' || enemy.type === 'elite_sniper' ? 'attack' : 'follow';
       this.alertNearbyEnemies(enemy.position, enemy.id);
     }
 
     if (enemy.health <= 0) {
       enemy.alive = false;
+      if (enemy.rig.sniperLaser) enemy.rig.sniperLaser.visible = false;
+      if (enemy.rig.sniperGlint) enemy.rig.sniperGlint.visible = false;
       this.dynamicGroup.remove(enemy.rig.root);
       const hitIdx = this.enemyHitMeshes.indexOf(enemy.hitMesh);
       if (hitIdx >= 0) this.enemyHitMeshes.splice(hitIdx, 1);
@@ -3955,8 +4850,12 @@ export class FpsEngine {
       const deathPos = enemy.position.clone();
       deathPos.y += enemy.type === 'drone' ? 3.2 : 1.15;
 
-      if (enemy.type === 'mercenary') {
-        this.spawnImpactSparks(deathPos, headshot ? 0xfacc15 : 0xef4444, 10);
+      if (
+        enemy.type === 'mercenary' ||
+        enemy.type === 'shield_guard' ||
+        enemy.type === 'elite_sniper'
+      ) {
+        this.spawnImpactSparks(deathPos, headshot ? 0xfacc15 : 0xef4444, 12);
       } else {
         this.spawnImpactSparks(deathPos, 0xf97316, 20);
         this.spawnShockwave(deathPos, 2.7, 0xf97316);
@@ -3982,12 +4881,7 @@ export class FpsEngine {
                 ? 'Unstoppable'
                 : undefined;
 
-      const enemyLabel =
-        enemy.type === 'mercenary'
-          ? this.level.enemyNames.mercenary
-          : enemy.type === 'drone'
-            ? this.level.enemyNames.drone
-            : this.level.enemyNames.turret;
+      const enemyLabel = this.getEnemyLabel(enemy.type);
 
       const usedName =
         usedWeapon in WEAPON_SPECS
@@ -4012,6 +4906,10 @@ export class FpsEngine {
       }
 
       this.stats.enemiesKilled += 1;
+      if (headshot) {
+        this.stats.headshots += 1;
+      }
+      this.stats.killsByType[enemy.type] = (this.stats.killsByType[enemy.type] ?? 0) + 1;
 
       const streakRes = this.killstreakController.recordKill();
       if (streakRes.bestStreak > 0) {
@@ -4035,6 +4933,7 @@ export class FpsEngine {
 
       this.checkMissionObjectivesImmediate();
     }
+    return false;
   }
 
   private damagePlayer(amount: number, sourcePos?: THREE.Vector3): void {
@@ -4042,6 +4941,7 @@ export class FpsEngine {
     const scaledDamage = amount * this.killstreakController.getIncomingDamageMultiplier();
     this.health = Math.max(0, this.health - scaledDamage);
     this.damageFlashAlpha = 0.72;
+    this.lastPlayerHurtTime = this.simTime;
     audioEngine.playPlayerHurt();
 
     if (this.grappleActive) this.cancelGrapple(true);
@@ -4088,6 +4988,7 @@ export class FpsEngine {
       elapsedSeconds: this.stats.elapsedSeconds,
       accuracyPct,
       bestKillstreak: this.killstreakController.getBestStreak(),
+      headshots: this.stats.headshots,
     });
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
@@ -4114,7 +5015,7 @@ export class FpsEngine {
         } else if (p.type === 'ammo') {
           for (const id of WEAPON_ORDER) {
             const w = this.weapons[id];
-            if (w.owned) w.reserveAmmo = WEAPON_SPECS[id].maxReserve;
+            if (w.owned) w.reserveAmmo = this.getWeaponStats(id).maxReserve;
           }
           for (const gid of TACTICAL_GEAR_ORDER) {
             const gSlot = this.tacticalGear[gid];
@@ -4138,7 +5039,7 @@ export class FpsEngine {
           );
         } else {
           const wId = p.type;
-          const spec = WEAPON_SPECS[wId];
+          const spec = this.getWeaponStats(wId);
           this.weapons[wId].owned = true;
           this.weapons[wId].ammo = spec.magSize;
           this.weapons[wId].reserveAmmo = spec.startReserve;
@@ -4240,7 +5141,7 @@ export class FpsEngine {
 
     const weaponList: WeaponHudState[] = WEAPON_ORDER.map((id) => {
       const w = this.weapons[id];
-      const spec = WEAPON_SPECS[id];
+      const spec = this.getWeaponStats(id);
       return {
         id,
         name: spec.name,
@@ -4254,6 +5155,9 @@ export class FpsEngine {
         isReloading: w.isReloading,
         reloadProgress: w.isReloading ? Math.max(0, 1 - w.reloadTimer / spec.reloadTime) : 0,
         accentColor: spec.accentColor,
+        attachments: { ...this.weaponAttachments[id] },
+        attachmentTags: [...spec.attachmentTags],
+        suppressed: spec.suppressed,
       };
     });
 
@@ -4347,14 +5251,17 @@ export class FpsEngine {
       };
     });
 
-    const activeSpec = WEAPON_SPECS[this.activeWeapon];
+    const activeSpec = this.getWeaponStats(this.activeWeapon);
     const activeWep = this.weapons[this.activeWeapon];
     const sniperScopeActive = this.isAiming && activeSpec.hasScopeOverlay && !activeWep.isReloading;
 
     const tacticalGearList: TacticalGearSlotHud[] = TACTICAL_GEAR_ORDER.map((id) => {
       const slot = this.tacticalGear[id];
       const spec = TACTICAL_GEAR_SPECS[id];
-      const activeCount = this.deployedGear.filter((g) => g.kind === id).length;
+      const activeCount =
+        id === 'smoke'
+          ? this.smokeClouds.length + this.deployedGear.filter((g) => g.kind === 'smoke').length
+          : this.deployedGear.filter((g) => g.kind === id).length;
       const ratio =
         slot.charges >= spec.maxCharges
           ? 1
@@ -4474,6 +5381,12 @@ export class FpsEngine {
       },
       selectedGear: this.selectedGear,
       tacticalGear: tacticalGearList,
+      backpack: this.tacticalBackpack.getHudState(this.selectedGear),
+      weather: this.weatherManager.getHudState(),
+      flashGlareAlpha: this.flashGlareAlpha,
+      inSmokeScreen: this.isPlayerInSmoke(),
+      sniperWarningAlpha: this.sniperWarningAlpha,
+      shieldBlockedAlpha: this.shieldBlockedAlpha,
       activeWeapon: this.activeWeapon,
       weapons: weaponList,
       weaponInspect: {
@@ -4516,6 +5429,7 @@ export class FpsEngine {
       routeSummary: this.level.routeSummary,
       forceProfile: this.level.forceProfile,
       sectorName: this.getCurrentSectorName(),
+      currentCallout: this.getCurrentCalloutName(),
       checkpointReached: this.checkpointIndex,
       objectives,
       relayHealthRatio:
@@ -4534,7 +5448,10 @@ export class FpsEngine {
       totalEnemies: this.stats.totalEnemies,
       timeOfDayLabel: this.skyboxManager.getTimeOfDayLabel(),
       isNight: this.skyboxManager.isNight(),
-      stats: { ...this.stats },
+      stats: {
+        ...this.stats,
+        killsByType: { ...this.stats.killsByType },
+      },
       toasts: this.toasts.map(({ id, title, subtitle, accent }) => ({ id, title, subtitle, accent })),
     });
   }
@@ -4544,6 +5461,7 @@ export class FpsEngine {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     audioEngine.stopAllLoops();
+    this.adaptiveAudio.dispose();
 
     window.removeEventListener('resize', this.handleResizeBound);
     window.removeEventListener('keydown', this.handleKeyDownBound);
@@ -4564,14 +5482,17 @@ export class FpsEngine {
     this.grenadeGeom.dispose();
     this.sparkGeom.dispose();
     this.shockwaveGeom.dispose();
+    this.smokePuffGeom.dispose();
     this.grappleCableMesh.geometry.dispose();
     (this.grappleCableMesh.material as THREE.Material).dispose();
     this.grappleClawMesh.geometry.dispose();
     (this.grappleClawMesh.material as THREE.Material).dispose();
-    if (this.snowPoints) {
-      this.snowPoints.geometry.dispose();
-      (this.snowPoints.material as THREE.Material).dispose();
+    for (const sc of this.smokeClouds) {
+      this.dynamicGroup.remove(sc.group);
+      sc.material.dispose();
     }
+    this.smokeClouds = [];
+    this.weatherManager.dispose();
     this.disposeLevelGroup(this.level.group);
     this.skyboxManager.dispose();
     this.muzzleFlashMesh.geometry.dispose();

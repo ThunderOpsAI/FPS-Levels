@@ -1,4 +1,4 @@
-import type { TacticalPingKind, WeaponId } from './types';
+import type { EnemyType, TacticalPingKind, WeaponId } from './types';
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -36,6 +36,14 @@ class AudioEngine {
     return this.muted;
   }
 
+  public getContext(): AudioContext | null {
+    return this.ctx;
+  }
+
+  public getNoiseBuffer(): AudioBuffer | null {
+    return this.noiseBuffer;
+  }
+
   private createNoiseBuffer(ctx: AudioContext): AudioBuffer {
     const length = ctx.sampleRate * 1.6;
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
@@ -46,7 +54,11 @@ class AudioEngine {
     return buffer;
   }
 
-  public playWeaponShot(weaponId: WeaponId): void {
+  public playWeaponShot(weaponId: WeaponId, suppressed = false): void {
+    if (suppressed && weaponId !== 'm32') {
+      this.playSuppressedShot(weaponId);
+      return;
+    }
     switch (weaponId) {
       case 'm4a1':
         this.playRifleShot();
@@ -66,6 +78,48 @@ class AudioEngine {
       case 'm32':
         this.playGrenadeLauncherShot();
         break;
+    }
+  }
+
+  private playSuppressedShot(weaponId: WeaponId): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const isHeavy = weaponId === 'm24' || weaponId === 'm870';
+
+    // Tight pneumatic muffled baffle puff
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isHeavy ? 1150 : 1750, now);
+    filter.frequency.exponentialRampToValueAtTime(380, now + (isHeavy ? 0.11 : 0.065));
+    filter.Q.value = 1.6;
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(isHeavy ? 0.24 : 0.18, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.12 : 0.075));
+    noise.connect(filter).connect(nGain).connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.13);
+
+    // Subtle mechanical action thump
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isHeavy ? 210 : 320, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.055);
+    const oGain = this.ctx.createGain();
+    oGain.gain.setValueAtTime(isHeavy ? 0.22 : 0.15, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(oGain).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.065);
+
+    if (weaponId === 'm870') {
+      this.scheduleClick(now + 0.24, 680, 0.07);
+      this.scheduleClick(now + 0.34, 920, 0.07);
+    } else if (weaponId === 'm24') {
+      this.scheduleClick(now + 0.38, 1080, 0.065);
+      this.scheduleClick(now + 0.52, 820, 0.07);
     }
   }
 
@@ -358,21 +412,50 @@ class AudioEngine {
     });
   }
 
-  public playEnemyShot(distance: number, kind: 'mercenary' | 'drone' | 'turret'): void {
+  public playEnemyShot(distance: number, kind: EnemyType): void {
     if (!this.ctx || !this.masterGain) return;
-    const atten = Math.max(0.05, 1 - distance / 75);
+    const maxRange = kind === 'elite_sniper' ? 120 : 75;
+    const atten = Math.max(0.08, 1 - distance / maxRange);
     const now = this.ctx.currentTime;
 
-    if (kind === 'mercenary' && this.noiseBuffer) {
-      // Realistic enemy AK/rifle crack in the distance
+    if (kind === 'elite_sniper' && this.noiseBuffer) {
+      // Sharp high-velocity .338 sniper crack + resonant shock
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(3800, now);
+      filter.frequency.exponentialRampToValueAtTime(220, now + 0.34);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.56 * atten, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      noise.connect(filter).connect(gain).connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.38);
+
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(195, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+      const oGain = this.ctx.createGain();
+      oGain.gain.setValueAtTime(0.36 * atten, now);
+      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(oGain).connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.25);
+      return;
+    }
+
+    if ((kind === 'mercenary' || kind === 'shield_guard') && this.noiseBuffer) {
+      // Realistic enemy AK/rifle or Shield Guard compact SMG crack
       const noise = this.ctx.createBufferSource();
       noise.buffer = this.noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1400, now);
-      filter.frequency.exponentialRampToValueAtTime(320, now + 0.11);
+      filter.frequency.setValueAtTime(kind === 'shield_guard' ? 1850 : 1400, now);
+      filter.frequency.exponentialRampToValueAtTime(340, now + 0.11);
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.32 * atten, now);
+      gain.gain.setValueAtTime((kind === 'shield_guard' ? 0.28 : 0.32) * atten, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
       noise.connect(filter).connect(gain).connect(this.masterGain);
       noise.start(now);
@@ -392,6 +475,60 @@ class AudioEngine {
     osc.connect(gain).connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.12);
+  }
+
+  public playShieldRicochet(distance: number): void {
+    if (!this.ctx || !this.masterGain) return;
+    const atten = Math.max(0.18, 1 - distance / 55);
+    const now = this.ctx.currentTime;
+
+    // Metallic steel armor plate ping + whiz ricochet
+    const ping = this.ctx.createOscillator();
+    ping.type = 'triangle';
+    const startFreq = 1850 + Math.random() * 650;
+    ping.frequency.setValueAtTime(startFreq, now);
+    ping.frequency.exponentialRampToValueAtTime(startFreq * 0.42, now + 0.13);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.3 * atten, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    ping.connect(g).connect(this.masterGain);
+    ping.start(now);
+    ping.stop(now + 0.16);
+
+    // Secondary clang overtone
+    const clang = this.ctx.createOscillator();
+    clang.type = 'sine';
+    clang.frequency.setValueAtTime(640, now);
+    clang.frequency.exponentialRampToValueAtTime(290, now + 0.09);
+    const g2 = this.ctx.createGain();
+    g2.gain.setValueAtTime(0.24 * atten, now);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    clang.connect(g2).connect(this.masterGain);
+    clang.start(now);
+    clang.stop(now + 0.11);
+  }
+
+  public playSniperLockWarning(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1680, now);
+    osc.frequency.setValueAtTime(2120, now + 0.07);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(g).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  public playAttachmentEquip(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.scheduleClick(now, 920, 0.14);
+    this.scheduleClick(now + 0.065, 1480, 0.17);
   }
 
   public playEnemyAlert(distance: number): void {
@@ -560,6 +697,104 @@ class AudioEngine {
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.24);
+  }
+
+  public playBackpackSwap(): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    // Crisp tactical pouch velcro/zip slide + dual latch clicks
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1150, now);
+    filter.frequency.exponentialRampToValueAtTime(2350, now + 0.09);
+    filter.Q.value = 1.9;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    noise.connect(filter).connect(g).connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.12);
+
+    this.scheduleClick(now + 0.03, 1620, 0.14);
+    this.scheduleClick(now + 0.09, 2140, 0.12);
+  }
+
+  public playFlashbangDetonate(distance: number): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const atten = Math.max(0.24, 1 - distance / 68);
+    const now = this.ctx.currentTime;
+
+    // Sharp concussive high-SPL magnesium flash crack
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1450, now);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.7 * atten, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    noise.connect(filter).connect(nGain).connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.3);
+
+    // Subtle metallic stun overtone ping (pleasant & tactical, never ear-piercing)
+    const ring = this.ctx.createOscillator();
+    ring.type = 'sine';
+    ring.frequency.setValueAtTime(2680, now);
+    ring.frequency.exponentialRampToValueAtTime(2220, now + 0.52);
+    const rGain = this.ctx.createGain();
+    rGain.gain.setValueAtTime(0.14 * atten, now);
+    rGain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+    ring.connect(rGain).connect(this.masterGain);
+    ring.start(now);
+    ring.stop(now + 0.58);
+  }
+
+  public playSmokeDeploy(distance: number): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const atten = Math.max(0.2, 1 - distance / 62);
+    const now = this.ctx.currentTime;
+
+    // Canister igniter pop
+    this.scheduleClick(now, 840, 0.22 * atten);
+
+    // Pressurized billowing thermal smoke hiss
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, now + 0.03);
+    filter.frequency.exponentialRampToValueAtTime(620, now + 0.95);
+    filter.Q.value = 0.7;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.32 * atten, now + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    noise.connect(filter).connect(g).connect(this.masterGain);
+    noise.start(now + 0.02);
+    noise.stop(now + 1.1);
+  }
+
+  public playWeatherShift(): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.exponentialRampToValueAtTime(190, now + 0.45);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    noise.connect(filter).connect(g).connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.5);
   }
 
   public playWeaponInspectStart(): void {

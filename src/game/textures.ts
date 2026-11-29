@@ -34,6 +34,18 @@ export interface LevelTextures {
   frozenIce: THREE.CanvasTexture;
   arcticBunker: THREE.CanvasTexture;
   arcticHangar: THREE.CanvasTexture;
+  // Enhanced surface variation & Level 3 desert citadel textures
+  plazaStone: THREE.CanvasTexture;
+  cautionStripe: THREE.CanvasTexture;
+  desertSand: THREE.CanvasTexture;
+  sandstoneWall: THREE.CanvasTexture;
+  canyonCliff: THREE.CanvasTexture;
+  desertRoad: THREE.CanvasTexture;
+  desertRoadEW: THREE.CanvasTexture;
+  damConcrete: THREE.CanvasTexture;
+  solarPanel: THREE.CanvasTexture;
+  citadelTile: THREE.CanvasTexture;
+  ochrePlaster: THREE.CanvasTexture;
 }
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -883,6 +895,264 @@ function createArcticHangarTexture(anisotropy: number): THREE.CanvasTexture {
   return finalizeTexture(canvas, anisotropy);
 }
 
+function createPlazaStoneTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#7d7a72';
+  ctx.fillRect(0, 0, 512, 512);
+  const blockW = 64;
+  const blockH = 64;
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const alt = (row + col) % 2 === 0;
+      const tone = alt ? 128 : 114;
+      const jitter = Math.floor((Math.random() - 0.5) * 14);
+      ctx.fillStyle = `rgb(${tone + jitter + 4},${tone + jitter},${tone + jitter - 5})`;
+      ctx.fillRect(col * blockW + 2, row * blockH + 2, blockW - 4, blockH - 4);
+    }
+  }
+  ctx.strokeStyle = 'rgba(34, 32, 30, 0.55)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 512; i += 64) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 512);
+    ctx.moveTo(0, i);
+    ctx.lineTo(512, i);
+    ctx.stroke();
+  }
+  addGrain(ctx, 512, 512, 3000, 0.075);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createCautionStripeTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#18181b';
+  for (let i = -256; i < 512; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 24, 0);
+    ctx.lineTo(i + 24 - 256, 256);
+    ctx.lineTo(i - 256, 256);
+    ctx.closePath();
+    ctx.fill();
+  }
+  addGrain(ctx, 256, 256, 1200, 0.08);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createDesertSandTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#c8a373';
+  ctx.fillRect(0, 0, 512, 512);
+  // Wind-rippled sand dunes & warm ochre mineral pockets
+  for (let y = 0; y < 512; y += 16) {
+    const wave = Math.sin(y * 0.08) * 14;
+    const grad = ctx.createLinearGradient(0, y, 0, y + 16);
+    grad.addColorStop(0, 'rgba(232, 200, 152, 0.28)');
+    grad.addColorStop(0.55, 'rgba(164, 122, 74, 0.14)');
+    grad.addColorStop(1, 'rgba(128, 92, 54, 0.24)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, y + wave * 0.15, 512, 16);
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 38 + Math.random() * 84;
+    const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+    g.addColorStop(0, i % 2 === 0 ? 'rgba(182, 134, 82, 0.34)' : 'rgba(238, 208, 162, 0.3)');
+    g.addColorStop(1, 'rgba(200, 163, 115, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  addGrain(ctx, 512, 512, 4800, 0.09);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createSandstoneWallTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#b98f61';
+  ctx.fillRect(0, 0, 512, 512);
+  const rowH = 48;
+  for (let row = 0; row < 11; row++) {
+    const offset = (row % 2) * 56;
+    for (let x = -64; x < 576; x += 112) {
+      const shade = 0.88 + Math.random() * 0.22;
+      const r = Math.min(255, Math.round(186 * shade));
+      const g = Math.min(255, Math.round(142 * shade));
+      const b = Math.min(255, Math.round(95 * shade));
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(x + offset + 2, row * rowH + 2, 108, rowH - 4);
+      ctx.strokeStyle = 'rgba(72, 48, 28, 0.42)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + offset + 2, row * rowH + 2, 108, rowH - 4);
+    }
+  }
+  // Sun-bleached horizontal sandstone relief band
+  ctx.fillStyle = 'rgba(232, 202, 158, 0.36)';
+  ctx.fillRect(0, 344, 512, 24);
+  ctx.fillStyle = 'rgba(92, 54, 28, 0.42)';
+  ctx.fillRect(0, 368, 512, 8);
+  addGrain(ctx, 512, 512, 3600, 0.085);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createCanyonCliffTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#9c6642';
+  ctx.fillRect(0, 0, 512, 512);
+  const bands = ['#a97149', '#8a5434', '#bf8859', '#7d4a2d', '#b47a4e', '#945d3b'];
+  for (let y = 0; y < 512; y += 24) {
+    ctx.fillStyle = bands[(y / 24) % bands.length];
+    ctx.fillRect(0, y, 512, 23);
+    ctx.fillStyle = 'rgba(42, 20, 10, 0.28)';
+    ctx.fillRect(0, y + 22, 512, 2);
+  }
+  // Vertical erosion fissures
+  ctx.strokeStyle = 'rgba(48, 24, 12, 0.38)';
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 12; i++) {
+    let x = 24 + i * 42;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    for (let y = 64; y <= 512; y += 64) {
+      x += (Math.random() - 0.5) * 18;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  addGrain(ctx, 512, 512, 5200, 0.12);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createDesertRoadTexture(anisotropy: number, horizontal = false): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#53493e';
+  ctx.fillRect(0, 0, 512, 512);
+  addGrain(ctx, 512, 512, 4000, 0.09);
+
+  if (horizontal) {
+    ctx.save();
+    ctx.translate(256, 256);
+    ctx.rotate(Math.PI / 2);
+    ctx.translate(-256, -256);
+  }
+
+  // Windblown sand encroaching over road shoulders
+  const leftSand = ctx.createLinearGradient(0, 0, 88, 0);
+  leftSand.addColorStop(0, 'rgba(202, 165, 118, 0.92)');
+  leftSand.addColorStop(1, 'rgba(202, 165, 118, 0)');
+  ctx.fillStyle = leftSand;
+  ctx.fillRect(0, 0, 88, 512);
+
+  const rightSand = ctx.createLinearGradient(424, 0, 512, 0);
+  rightSand.addColorStop(0, 'rgba(202, 165, 118, 0)');
+  rightSand.addColorStop(1, 'rgba(202, 165, 118, 0.92)');
+  ctx.fillStyle = rightSand;
+  ctx.fillRect(424, 0, 88, 512);
+
+  // Armored convoy tire tracks
+  ctx.fillStyle = 'rgba(34, 28, 22, 0.34)';
+  ctx.fillRect(108, 0, 72, 512);
+  ctx.fillRect(332, 0, 72, 512);
+
+  // Sun-faded amber highway center dashes
+  ctx.fillStyle = 'rgba(230, 168, 58, 0.68)';
+  ctx.fillRect(249, 28, 14, 164);
+  ctx.fillRect(249, 294, 14, 164);
+
+  if (horizontal) {
+    ctx.restore();
+  }
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createDamConcreteTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#9b9182';
+  ctx.fillRect(0, 0, 512, 512);
+  addGrain(ctx, 512, 512, 3600, 0.08);
+  // Tall vertical poured-concrete spillway monolith joints
+  ctx.strokeStyle = 'rgba(38, 34, 28, 0.5)';
+  ctx.lineWidth = 4;
+  for (let x = 128; x < 512; x += 128) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 512);
+    ctx.stroke();
+  }
+  // Horizontal formwork tiers
+  ctx.lineWidth = 2;
+  for (let y = 64; y < 512; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(512, y);
+    ctx.stroke();
+  }
+  // Water mineral staining near lower dam base
+  const stain = ctx.createLinearGradient(0, 340, 0, 512);
+  stain.addColorStop(0, 'rgba(42, 46, 40, 0)');
+  stain.addColorStop(1, 'rgba(38, 44, 36, 0.52)');
+  ctx.fillStyle = stain;
+  ctx.fillRect(0, 340, 512, 172);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createSolarPanelTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#0f2544';
+  ctx.fillRect(0, 0, 256, 256);
+  // Photovoltaic cell grid with silvery busbars
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#122e56' : '#0d2342';
+      ctx.fillRect(col * 64 + 3, row * 64 + 3, 58, 58);
+      ctx.fillStyle = 'rgba(148, 197, 255, 0.22)';
+      ctx.fillRect(col * 64 + 20, row * 64 + 3, 2, 58);
+      ctx.fillRect(col * 64 + 42, row * 64 + 3, 2, 58);
+    }
+  }
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 252);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createCitadelTileTexture(anisotropy: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#b49670';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const warm = (row + col) % 2 === 0;
+      ctx.fillStyle = warm ? '#c1a279' : '#a78762';
+      ctx.fillRect(col * 64 + 2, row * 64 + 2, 60, 60);
+    }
+  }
+  // Geometric inlaid terracotta diamond border motif
+  ctx.strokeStyle = 'rgba(138, 66, 36, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(16, 16, 480, 480);
+  addGrain(ctx, 512, 512, 2800, 0.08);
+  return finalizeTexture(canvas, anisotropy);
+}
+
+function createOchrePlasterFacadeTexture(anisotropy: number): THREE.CanvasTexture {
+  return createBuildingFacadeTexture(
+    {
+      wallHex: '#c69a68',
+      trimHex: '#8d643d',
+      groundHex: '#7d5a3b',
+      brickLines: false,
+      windowCols: 4,
+      windowRows: 3,
+      warmLitChance: 0.26,
+    },
+    anisotropy,
+  );
+}
+
 export function createLevelTextures(maxAnisotropy: number): LevelTextures {
   return {
     asphalt: createAsphaltTexture(maxAnisotropy, false),
@@ -951,5 +1221,16 @@ export function createLevelTextures(maxAnisotropy: number): LevelTextures {
     frozenIce: createFrozenIceTexture(maxAnisotropy),
     arcticBunker: createArcticBunkerTexture(maxAnisotropy),
     arcticHangar: createArcticHangarTexture(maxAnisotropy),
+    plazaStone: createPlazaStoneTexture(maxAnisotropy),
+    cautionStripe: createCautionStripeTexture(maxAnisotropy),
+    desertSand: createDesertSandTexture(maxAnisotropy),
+    sandstoneWall: createSandstoneWallTexture(maxAnisotropy),
+    canyonCliff: createCanyonCliffTexture(maxAnisotropy),
+    desertRoad: createDesertRoadTexture(maxAnisotropy, false),
+    desertRoadEW: createDesertRoadTexture(maxAnisotropy, true),
+    damConcrete: createDamConcreteTexture(maxAnisotropy),
+    solarPanel: createSolarPanelTexture(maxAnisotropy),
+    citadelTile: createCitadelTileTexture(maxAnisotropy),
+    ochrePlaster: createOchrePlasterFacadeTexture(maxAnisotropy),
   };
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SearchlightRig } from './level';
+import type { LevelTheme } from './types';
 
 export type TimeOfDayPresetId = 'dawn' | 'day' | 'dusk' | 'night';
 
@@ -46,6 +47,10 @@ const _hemiNightGnd = new THREE.Color(0x0d1321);
 const _cloudDayColor = new THREE.Color(0xf8fafc);
 const _cloudTwilightColor = new THREE.Color(0xfda477);
 const _cloudNightColor = new THREE.Color(0x1e293b);
+
+const _desertHorizonTint = new THREE.Color(0xe6ba83);
+const _desertFogTint = new THREE.Color(0xcfa06e);
+const _desertGndTint = new THREE.Color(0xa67c52);
 
 const _tmpZenith = new THREE.Color();
 const _tmpHorizon = new THREE.Color();
@@ -186,7 +191,7 @@ export class DynamicSkyboxManager {
   private timeOfDayHours: number;
   private transitionTargetHours: number | null = null;
   private nightFactor = 0.25;
-  private theme: 'urban' | 'arctic' = 'urban';
+  private theme: LevelTheme = 'urban';
   private sunDirVec = new THREE.Vector3(0.45, 0.72, 0.52).normalize();
 
   constructor(
@@ -282,8 +287,21 @@ export class DynamicSkyboxManager {
     this.sources = sources;
   }
 
-  public setTheme(theme: 'urban' | 'arctic'): void {
+  public setTheme(theme: LevelTheme): void {
     this.theme = theme;
+  }
+
+  public getFogColor(target: THREE.Color): THREE.Color {
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      return target.copy(this.scene.fog.color);
+    }
+    return target.copy(_tmpFog);
+  }
+
+  public syncSkyDomeToCameraFar(cameraFar: number): void {
+    // Keep sky dome comfortably inside camera.far so dynamic visibility contractions never clip the sky
+    const targetRadius = Math.max(180, Math.min(680, cameraFar * 0.86));
+    this.skyDome.scale.setScalar(targetRadius / 680);
   }
 
   public getNightFactor(): number {
@@ -362,6 +380,7 @@ export class DynamicSkyboxManager {
     focusPos: THREE.Vector3,
     cameraPos: THREE.Vector3,
     advanceClock: boolean,
+    weatherFogDensity?: number,
   ): void {
     if (this.transitionTargetHours !== null && dt > 0) {
       // Shortest forward wrap-around interpolation along the 24h clock
@@ -400,6 +419,9 @@ export class DynamicSkyboxManager {
     // Update sky shader uniforms
     _tmpZenith.copy(_dayZenith).lerp(twZenith, twilightWeight).lerp(_nightZenith, nightFactor);
     _tmpHorizon.copy(_dayHorizon).lerp(twHorizon, twilightWeight).lerp(_nightHorizon, nightFactor);
+    if (this.theme === 'desert') {
+      _tmpHorizon.lerp(_desertHorizonTint, 0.42 * (1 - nightFactor * 0.75));
+    }
     _tmpSunCol.copy(_sunDayColor).lerp(twSun, twilightWeight);
     _tmpCloudCol
       .copy(_cloudDayColor)
@@ -415,15 +437,21 @@ export class DynamicSkyboxManager {
     this.skyUniforms.uTime.value = simTime;
     this.skyDome.position.copy(cameraPos);
 
-    // Horizon-matched atmospheric distance fog (crisp snowstorm haze in Siberian Arctic)
+    // Horizon-matched atmospheric distance fog
     _tmpFog.copy(_dayFog).lerp(twFog, twilightWeight).lerp(_nightFog, nightFactor);
     if (this.theme === 'arctic') {
       _tmpFog.lerp(nightFactor > 0.5 ? _nightHorizon : _hemiDaySky, 0.34);
+    } else if (this.theme === 'desert') {
+      _tmpFog.lerp(nightFactor > 0.5 ? _nightFog : _desertFogTint, 0.48 * (1 - nightFactor * 0.65));
     }
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.copy(_tmpFog);
-      const baseDensity = this.theme === 'arctic' ? 0.0029 : 0.0032;
-      this.scene.fog.density = baseDensity + twilightWeight * 0.001 + nightFactor * 0.0016;
+      if (typeof weatherFogDensity === 'number' && Number.isFinite(weatherFogDensity)) {
+        this.scene.fog.density = weatherFogDensity;
+      } else {
+        const baseDensity = this.theme === 'arctic' ? 0.0029 : this.theme === 'desert' ? 0.0026 : 0.0032;
+        this.scene.fog.density = baseDensity + twilightWeight * 0.001 + nightFactor * 0.0016;
+      }
     }
 
     // Subtle auto-exposure compensation between bright midday and dramatic night ops
@@ -434,10 +462,12 @@ export class DynamicSkyboxManager {
     _tmpHemiGnd.copy(_hemiDayGnd).lerp(_hemiNightGnd, nightFactor);
     if (this.theme === 'arctic') {
       _tmpHemiGnd.lerp(_hemiDaySky, 0.45 * (1 - nightFactor * 0.6));
+    } else if (this.theme === 'desert') {
+      _tmpHemiGnd.lerp(_desertGndTint, 0.55 * (1 - nightFactor * 0.7));
     }
     this.hemiLight.color.copy(_tmpHemiSky);
     this.hemiLight.groundColor.copy(_tmpHemiGnd);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(1.04, 0.44, nightFactor);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.theme === 'desert' ? 1.12 : 1.04, 0.44, nightFactor);
     this.rimLight.intensity = THREE.MathUtils.lerp(0.46, 0.24, nightFactor);
 
     // Directional Sun / Moon light with shadow frustum anchored around player/camera focus

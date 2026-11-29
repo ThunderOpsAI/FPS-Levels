@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crosshair, Flame } from 'lucide-react';
+import { Crosshair, Flame, Shield } from 'lucide-react';
 import {
   TACTICAL_GEAR_SPECS,
   WEAPON_SPECS,
@@ -77,15 +77,21 @@ export const CombatFeed: React.FC<CombatFeedProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Crosshair
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        entry.enemyType === 'objective'
-                          ? 'text-amber-400'
-                          : entry.headshot
-                            ? 'text-yellow-400'
-                            : 'text-rose-400'
-                      }`}
-                    />
+                    {entry.enemyType === 'shield_guard' ? (
+                      <Shield className="w-3.5 h-3.5 shrink-0 text-sky-400" />
+                    ) : (
+                      <Crosshair
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          entry.enemyType === 'objective'
+                            ? 'text-amber-400'
+                            : entry.enemyType === 'elite_sniper'
+                              ? 'text-rose-500'
+                              : entry.headshot
+                                ? 'text-yellow-400'
+                                : 'text-rose-400'
+                        }`}
+                      />
+                    )}
                     <span className="font-display font-bold text-white truncate">
                       {entry.enemyLabel}
                     </span>

@@ -6,6 +6,7 @@ import {
 } from './models';
 import type { LevelTextures } from './textures';
 import type {
+  MapCalloutZone,
   MinimapRect,
   TacticalMapMarker,
 } from './types';
@@ -297,6 +298,242 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
     magnet.position.set(x, y + 0.25, z);
     group.add(magnet);
     grappleMeshes.push(magnet);
+  };
+
+  /**
+   * Reusable Level 2 vertical-traversal generator: builds an elevated steel catwalk deck
+   * with structural support columns, balanced gapped waist-high parapet cover (so ground
+   * units can fairly counter-fire), climbable stair-ramps with hazard tread ribs, and
+   * optional grapple flanks.
+   */
+  interface CatwalkRampSpec {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    axis: 'x' | 'z';
+    lowCoord: number;
+    highCoord: number;
+    yLow: number;
+    yHigh: number;
+  }
+
+  const addClimbableStairRamp = (spec: CatwalkRampSpec) => {
+    addRamp(
+      spec.minX,
+      spec.maxX,
+      spec.minZ,
+      spec.maxZ,
+      spec.axis,
+      spec.lowCoord,
+      spec.highCoord,
+      spec.yLow,
+      spec.yHigh,
+    );
+    const span = Math.abs(spec.highCoord - spec.lowCoord);
+    const rise = spec.yHigh - spec.yLow;
+    const slopeLen = Math.hypot(span, rise);
+    const angle = Math.atan2(rise, span);
+    const cx = (spec.minX + spec.maxX) / 2;
+    const cz = (spec.minZ + spec.maxZ) / 2;
+    const cy = (spec.yLow + spec.yHigh) / 2;
+    const width = spec.maxX - spec.minX;
+    const depth = spec.maxZ - spec.minZ;
+
+    // Non-solid steel safety side stringers so climbable stairs read unmistakably at a distance
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(
+        spec.axis === 'z'
+          ? new THREE.BoxGeometry(0.12, 0.12, slopeLen)
+          : new THREE.BoxGeometry(slopeLen, 0.12, 0.12),
+        hazardOrangeMat,
+      );
+      if (spec.axis === 'z') {
+        rail.position.set(cx + side * (width / 2 - 0.12), cy + 0.88, cz);
+        rail.rotation.x = spec.highCoord > spec.lowCoord ? -angle : angle;
+      } else {
+        rail.position.set(cx, cy + 0.88, cz + side * (depth / 2 - 0.12));
+        rail.rotation.z = spec.highCoord > spec.lowCoord ? angle : -angle;
+      }
+      group.add(rail);
+    }
+
+    // Visual stair-step cleats along the incline (non-solid so movement stays silky smooth)
+    const stepCount = Math.max(4, Math.min(10, Math.round(span / 1.4)));
+    for (let i = 1; i < stepCount; i++) {
+      const t = i / stepCount;
+      const coord = THREE.MathUtils.lerp(spec.lowCoord, spec.highCoord, t);
+      const sy = THREE.MathUtils.lerp(spec.yLow, spec.yHigh, t) + 0.04;
+      const stepStrip = new THREE.Mesh(
+        spec.axis === 'z'
+          ? new THREE.BoxGeometry(width - 0.35, 0.06, 0.18)
+          : new THREE.BoxGeometry(0.18, 0.06, depth - 0.35),
+        hazardOrangeMat,
+      );
+      stepStrip.position.set(
+        spec.axis === 'x' ? coord : cx,
+        sy,
+        spec.axis === 'z' ? coord : cz,
+      );
+      group.add(stepStrip);
+    }
+  };
+
+  const addGappedParapet = (
+    edgeAxis: 'x' | 'z',
+    fixedCoord: number,
+    spanMin: number,
+    spanMax: number,
+    deckTopY: number,
+    segments = 3,
+    gapWidth = 3.6,
+  ) => {
+    const totalLen = spanMax - spanMin;
+    const totalGaps = Math.max(0, segments - 1) * gapWidth;
+    const segLen = (totalLen - totalGaps) / segments;
+    if (segLen < 1.8) return;
+    for (let i = 0; i < segments; i++) {
+      const s0 = spanMin + i * (segLen + gapWidth);
+      const mid = s0 + segLen / 2;
+      // Waist-high (1.08m) armored parapet leaves clear counter-fire windows between bays
+      if (edgeAxis === 'x') {
+        addBox(mid, deckTopY + 0.54, fixedCoord, segLen, 1.08, 0.34, barrierMat, { mapKind: 'cover' });
+      } else {
+        addBox(fixedCoord, deckTopY + 0.54, mid, 0.34, 1.08, segLen, barrierMat, { mapKind: 'cover' });
+      }
+      // Subtle safety-orange top lip marking climbable/flankable combat cover
+      const cap = new THREE.Mesh(
+        edgeAxis === 'x'
+          ? new THREE.BoxGeometry(segLen, 0.08, 0.38)
+          : new THREE.BoxGeometry(0.38, 0.08, segLen),
+        hazardOrangeMat,
+      );
+      cap.position.set(
+        edgeAxis === 'x' ? mid : fixedCoord,
+        deckTopY + 1.12,
+        edgeAxis === 'z' ? mid : fixedCoord,
+      );
+      group.add(cap);
+    }
+  };
+
+  const addClimbableCatwalk = (cfg: {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    deckY: number;
+    thickness?: number;
+    supportCols?: [number, number][];
+    parapets?: {
+      side: 'N' | 'S' | 'E' | 'W';
+      segments?: number;
+      gapWidth?: number;
+      inset?: number;
+    }[];
+    ramps?: CatwalkRampSpec[];
+    grapplePoints?: [number, number, number][];
+  }) => {
+    const thick = cfg.thickness ?? 0.48;
+    const cx = (cfg.minX + cfg.maxX) / 2;
+    const cz = (cfg.minZ + cfg.maxZ) / 2;
+    const w = cfg.maxX - cfg.minX;
+    const d = cfg.maxZ - cfg.minZ;
+    const deckTopY = cfg.deckY + thick / 2;
+
+    addBox(cx, cfg.deckY, cz, w, thick, d, catwalkMat, { mapKind: 'elevated' });
+
+    // Structural steel support stanchions (positioned cleanly outside traffic lanes)
+    if (cfg.supportCols) {
+      const colH = Math.max(0.5, cfg.deckY - thick / 2);
+      for (const [sx, sz] of cfg.supportCols) {
+        addBox(sx, colH / 2, sz, 0.58, colH, 0.58, steelTrimMat);
+      }
+    }
+
+    // Balanced gapped waist-high cover along overlooking combat edges
+    if (cfg.parapets) {
+      for (const p of cfg.parapets) {
+        const inset = p.inset ?? 1.2;
+        if (p.side === 'N') {
+          addGappedParapet('x', cfg.minZ + 0.2, cfg.minX + inset, cfg.maxX - inset, deckTopY, p.segments ?? 3, p.gapWidth ?? 3.6);
+        } else if (p.side === 'S') {
+          addGappedParapet('x', cfg.maxZ - 0.2, cfg.minX + inset, cfg.maxX - inset, deckTopY, p.segments ?? 3, p.gapWidth ?? 3.6);
+        } else if (p.side === 'W') {
+          addGappedParapet('z', cfg.minX + 0.2, cfg.minZ + inset, cfg.maxZ - inset, deckTopY, p.segments ?? 3, p.gapWidth ?? 3.6);
+        } else {
+          addGappedParapet('z', cfg.maxX - 0.2, cfg.minZ + inset, cfg.maxZ - inset, deckTopY, p.segments ?? 3, p.gapWidth ?? 3.6);
+        }
+      }
+    }
+
+    if (cfg.ramps) {
+      for (const r of cfg.ramps) addClimbableStairRamp(r);
+    }
+    if (cfg.grapplePoints) {
+      for (const [gx, gy, gz] of cfg.grapplePoints) addGrappleAnchor(gx, gy, gz);
+    }
+  };
+
+  /**
+   * Reusable Level 2 generator for cantilevered accessible rooftop balconies with angled
+   * steel knee-braces anchored back into the parent bunker wall, gapped parapet cover,
+   * and climbable access / grapple flanks.
+   */
+  const addAccessibleRooftopBalcony = (cfg: {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    deckY: number;
+    thickness?: number;
+    facing: 'N' | 'S' | 'E' | 'W';
+    parapetSegments?: number;
+    gapWidth?: number;
+    grapplePoint?: [number, number, number];
+  }) => {
+    const thick = cfg.thickness ?? 0.5;
+    const cx = (cfg.minX + cfg.maxX) / 2;
+    const cz = (cfg.minZ + cfg.maxZ) / 2;
+    const w = cfg.maxX - cfg.minX;
+    const d = cfg.maxZ - cfg.minZ;
+    const deckTopY = cfg.deckY + thick / 2;
+
+    addBox(cx, cfg.deckY, cz, w, thick, d, catwalkMat, { mapKind: 'elevated' });
+
+    // Angled steel knee-braces underneath the cantilevered balcony (non-solid architectural trusses)
+    const braceCount = Math.max(2, Math.min(5, Math.round((cfg.facing === 'N' || cfg.facing === 'S' ? w : d) / 7)));
+    for (let i = 0; i < braceCount; i++) {
+      const t = braceCount === 1 ? 0.5 : (i + 0.5) / braceCount;
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.7, 0.28), steelTrimMat);
+      if (cfg.facing === 'N' || cfg.facing === 'S') {
+        const bx = THREE.MathUtils.lerp(cfg.minX + 1.4, cfg.maxX - 1.4, t);
+        brace.position.set(bx, cfg.deckY - 1.25, cz);
+        brace.rotation.x = cfg.facing === 'N' ? 0.62 : -0.62;
+      } else {
+        const bz = THREE.MathUtils.lerp(cfg.minZ + 1.4, cfg.maxZ - 1.4, t);
+        brace.position.set(cx, cfg.deckY - 1.25, bz);
+        brace.rotation.z = cfg.facing === 'W' ? -0.62 : 0.62;
+      }
+      group.add(brace);
+    }
+
+    // Gapped waist-high combat parapet along outer overlooking edge
+    const segs = cfg.parapetSegments ?? 3;
+    const gap = cfg.gapWidth ?? 3.4;
+    if (cfg.facing === 'N') {
+      addGappedParapet('x', cfg.minZ + 0.2, cfg.minX + 1.0, cfg.maxX - 1.0, deckTopY, segs, gap);
+    } else if (cfg.facing === 'S') {
+      addGappedParapet('x', cfg.maxZ - 0.2, cfg.minX + 1.0, cfg.maxX - 1.0, deckTopY, segs, gap);
+    } else if (cfg.facing === 'W') {
+      addGappedParapet('z', cfg.minX + 0.2, cfg.minZ + 1.0, cfg.maxZ - 1.0, deckTopY, segs, gap);
+    } else {
+      addGappedParapet('z', cfg.maxX - 0.2, cfg.minZ + 1.0, cfg.maxZ - 1.0, deckTopY, segs, gap);
+    }
+
+    if (cfg.grapplePoint) {
+      addGrappleAnchor(cfg.grapplePoint[0], cfg.grapplePoint[1], cfg.grapplePoint[2]);
+    }
   };
 
   const addSandbagEmplacement = (x: number, z: number, w: number, d: number, y = 0) => {
@@ -726,7 +963,7 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
     addStreetLamp(82, lz, -1, 0);
   }
   for (const lx of [118, 144, 170]) {
-    addStreetLamp(lx, -164, 0, 1);
+    addStreetLamp(lx, -162.8, 0, 1);
     addStreetLamp(lx, -138, 0, -1);
   }
 
@@ -756,6 +993,93 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   addGrappleAnchor(-145.5, 4.85, 162);
   addCrateStack(-132, 0, 160);
   addSandbagEmplacement(-138, 154, 1.3, 4.5);
+
+  // MULTI-LEVEL TRAVERSAL 1A: Guardhouse West Rooftop Balcony & North Alley Climbable Stair
+  // Projects flush off the Guardhouse roof (y = 4.5, top 4.75) with gapped cover & foot-climbable north flank
+  addAccessibleRooftopBalcony({
+    minX: -149.2,
+    maxX: -146.0,
+    minZ: 148,
+    maxZ: 168,
+    deckY: 4.5,
+    thickness: 0.5,
+    facing: 'W',
+    parapetSegments: 3,
+    gapWidth: 3.2,
+    grapplePoint: [-149.0, 5.05, 154],
+  });
+  addClimbableCatwalk({
+    minX: -131.5,
+    maxX: -126.5,
+    minZ: 140.6,
+    maxZ: 145.8,
+    deckY: 4.5,
+    thickness: 0.5,
+    supportCols: [[-131.0, 141.1], [-127.0, 141.1]],
+    parapets: [{ side: 'N', segments: 1, inset: 0.8 }],
+    ramps: [
+      {
+        minX: -126.5,
+        maxX: -117.5,
+        minZ: 140.8,
+        maxZ: 145.2,
+        axis: 'x',
+        lowCoord: -117.5,
+        highCoord: -126.5,
+        yLow: 0.0,
+        yHigh: 4.75,
+      },
+    ],
+  });
+
+  // MULTI-LEVEL TRAVERSAL 1B: Timber Gate Overhead Catwalk Bridge (4.36m clearance over Road 1)
+  // Connects West Pine Trail to elevated highway overwatch with dual ramps & road grapple anchors
+  addClimbableCatwalk({
+    minX: -177.5,
+    maxX: -147.2,
+    minZ: 102.4,
+    maxZ: 107.2,
+    deckY: 4.6,
+    thickness: 0.48,
+    supportCols: [
+      [-176.2, 102.9],
+      [-176.2, 106.7],
+      [-148.0, 102.9],
+      [-148.0, 106.7],
+    ],
+    parapets: [
+      { side: 'S', segments: 3, gapWidth: 4.2, inset: 2.2 },
+      { side: 'N', segments: 3, gapWidth: 4.2, inset: 2.2 },
+    ],
+    ramps: [
+      {
+        minX: -180.8,
+        maxX: -176.8,
+        minZ: 107.2,
+        maxZ: 118.2,
+        axis: 'z',
+        lowCoord: 118.2,
+        highCoord: 107.2,
+        yLow: 0.0,
+        yHigh: 4.84,
+      },
+      {
+        minX: -180.8,
+        maxX: -176.8,
+        minZ: 91.4,
+        maxZ: 102.4,
+        axis: 'z',
+        lowCoord: 91.4,
+        highCoord: 102.4,
+        yLow: 0.0,
+        yHigh: 4.84,
+      },
+    ],
+    grapplePoints: [
+      [-160, 5.15, 107.2],
+      [-160, 5.15, 102.4],
+    ],
+  });
 
   // Road 1 Convoy Ambush, Barricades, Watchtower & Timber Gate Checkpoint
   addMilitaryTruck(-165, 192, 0.12, true);
@@ -835,13 +1159,76 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   addBox(46, 2.3, 98.4, 8, 4.6, 0.8, arcticBunkerMat, { mapKind: 'wall' });
   addBox(64, 2.3, 98.4, 12, 4.6, 0.8, arcticBunkerMat, { mapKind: 'wall' });
   addBox(82, 2.3, 98.4, 8, 4.6, 0.8, arcticBunkerMat, { mapKind: 'wall' });
-  // Parapet cover on barracks roof overlooking Radar Core!
-  addBox(54, 5.4, 98.5, 14, 1.15, 0.45, barrierMat);
-  addBox(76, 5.4, 98.5, 14, 1.15, 0.45, barrierMat);
-  // Exterior ramp on East side of barracks up to roof balcony
+  // Exterior ramps on BOTH East & West sides of barracks up to roof balcony (balanced dual-flank!)
   addRamp(86.2, 92.2, 99, 114, 'z', 114, 99, 0.0, 4.6);
+  addClimbableStairRamp({
+    minX: 36.2,
+    maxX: 41.8,
+    minZ: 99,
+    maxZ: 114,
+    axis: 'z',
+    lowCoord: 114,
+    highCoord: 99,
+    yLow: 0.0,
+    yHigh: 4.85,
+  });
   addGrappleAnchor(64, 5.0, 98.6);
   addCrateStack(64, 0, 108);
+
+  // MULTI-LEVEL TRAVERSAL 2A: Cantilevered Barracks North Accessible Rooftop Balcony overlooking Radar Core
+  addAccessibleRooftopBalcony({
+    minX: 46,
+    maxX: 82,
+    minZ: 94.4,
+    maxZ: 97.8,
+    deckY: 4.6,
+    thickness: 0.5,
+    facing: 'N',
+    parapetSegments: 3,
+    gapWidth: 4.4,
+    grapplePoint: [64, 5.15, 94.5],
+  });
+
+  // MULTI-LEVEL TRAVERSAL 2B: East Radome Perimeter Climbable Catwalk (dual-ramp gallery opposing West Catwalk)
+  addClimbableCatwalk({
+    minX: 103.6,
+    maxX: 109.2,
+    minZ: 36,
+    maxZ: 82,
+    deckY: 4.5,
+    thickness: 0.48,
+    supportCols: [
+      [104.2, 38],
+      [104.2, 59],
+      [104.2, 80],
+    ],
+    parapets: [{ side: 'W', segments: 4, gapWidth: 3.8, inset: 2.0 }],
+    ramps: [
+      {
+        minX: 104.2,
+        maxX: 108.8,
+        minZ: 82,
+        maxZ: 93.5,
+        axis: 'z',
+        lowCoord: 93.5,
+        highCoord: 82,
+        yLow: 0.0,
+        yHigh: 4.74,
+      },
+      {
+        minX: 104.2,
+        maxX: 108.8,
+        minZ: 24.5,
+        maxZ: 36,
+        axis: 'z',
+        lowCoord: 24.5,
+        highCoord: 36,
+        yLow: 0.0,
+        yHigh: 4.74,
+      },
+    ],
+    grapplePoints: [[103.8, 5.05, 59]],
+  });
 
   // Elevated West Perimeter Catwalk inside Radar Compound (y = 4.4)
   addBox(44, 4.2, 34, 8.5, 0.45, 26, catwalkMat, { mapKind: 'elevated' });
@@ -909,11 +1296,130 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   addBox(53.6, 4.6, -72, 0.8, 9.2, 8, arcticHangarMat, { mapKind: 'wall' });
   addGrappleAnchor(53.5, 9.6, -108);
   addGrappleAnchor(53.5, 9.6, -82);
-  // Hangar interior elevated West mezzanine (y = 4.6) + Ramp
+  // Hangar interior elevated West mezzanine (y = 4.6) + Dual North/South Ramps
   addBox(3, 4.4, -96, 15, 0.48, 46, catwalkMat, { mapKind: 'elevated' });
   addBox(10.3, 5.2, -104, 0.38, 1.15, 22, steelTrimMat);
   addRamp(10.6, 16.0, -90, -76, 'z', -76, -90, 0.0, 4.6);
+  addClimbableStairRamp({
+    minX: 10.6,
+    maxX: 15.8,
+    minZ: -119,
+    maxZ: -106,
+    axis: 'z',
+    lowCoord: -119,
+    highCoord: -106,
+    yLow: 0.0,
+    yHigh: 4.64,
+  });
   addGrappleAnchor(10.4, 4.9, -108);
+
+  // MULTI-LEVEL TRAVERSAL 3A: Tank Hangar East Exterior Road-3 Catwalk Balcony (y = 4.6, dual ramps)
+  // Stanchions sit strictly on solid pier segments so both armored bay entrances stay wide open underneath
+  addClimbableCatwalk({
+    minX: 54.0,
+    maxX: 57.6,
+    minZ: -114,
+    maxZ: -76,
+    deckY: 4.6,
+    thickness: 0.48,
+    supportCols: [
+      [57.2, -113.5],
+      [57.2, -94.0],
+      [57.2, -76.5],
+    ],
+    parapets: [{ side: 'E', segments: 3, gapWidth: 4.0, inset: 2.0 }],
+    ramps: [
+      {
+        minX: 54.2,
+        maxX: 57.4,
+        minZ: -76,
+        maxZ: -64.5,
+        axis: 'z',
+        lowCoord: -64.5,
+        highCoord: -76,
+        yLow: 0.0,
+        yHigh: 4.84,
+      },
+      {
+        minX: 54.2,
+        maxX: 57.4,
+        minZ: -125.5,
+        maxZ: -114,
+        axis: 'z',
+        lowCoord: -125.5,
+        highCoord: -114,
+        yLow: 0.0,
+        yHigh: 4.84,
+      },
+    ],
+    grapplePoints: [[57.4, 5.15, -95]],
+  });
+
+  // MULTI-LEVEL TRAVERSAL 3B: Tank Hangar Accessible Rooftop Balconies (y = 9.55m) + 2-Tier Switchback Stair
+  // Grants on-foot 3-tier vertical access (ground -> 4.8m landing -> 9.55m rooftop balconies) with open headroom
+  addAccessibleRooftopBalcony({
+    minX: -4,
+    maxX: 18,
+    minZ: -67.8,
+    maxZ: -64.2,
+    deckY: 9.3,
+    thickness: 0.5,
+    facing: 'S',
+    parapetSegments: 2,
+    gapWidth: 3.6,
+    grapplePoint: [7, 9.85, -64.3],
+  });
+  addAccessibleRooftopBalcony({
+    minX: 16,
+    maxX: 44,
+    minZ: -127.8,
+    maxZ: -124.2,
+    deckY: 9.3,
+    thickness: 0.5,
+    facing: 'N',
+    parapetSegments: 3,
+    gapWidth: 3.8,
+    grapplePoint: [30, 9.85, -127.7],
+  });
+  addClimbableCatwalk({
+    minX: 30,
+    maxX: 35,
+    minZ: -67.6,
+    maxZ: -60.0,
+    deckY: 4.56,
+    thickness: 0.48,
+    supportCols: [
+      [30.4, -60.4],
+      [34.6, -60.4],
+      [30.4, -67.2],
+    ],
+    parapets: [{ side: 'W', segments: 1, inset: 0.9 }],
+    ramps: [
+      {
+        minX: 35,
+        maxX: 47,
+        minZ: -63.8,
+        maxZ: -60.0,
+        axis: 'x',
+        lowCoord: 47,
+        highCoord: 35,
+        yLow: 0.0,
+        yHigh: 4.8,
+      },
+      {
+        minX: 18,
+        maxX: 30,
+        minZ: -67.6,
+        maxZ: -64.2,
+        axis: 'x',
+        lowCoord: 30,
+        highCoord: 18,
+        yLow: 4.8,
+        yHigh: 9.55,
+      },
+    ],
+  });
+
   // Hangar interior armored APCs & shipping containers
   addArmoredVehicle(26, -104, Math.PI / 2);
   addArmoredVehicle(32, -82, Math.PI / 2 - 0.15);
@@ -968,6 +1474,48 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   addSandbagEmplacement(172, -154, 1.4, 6.2);
   addDestructibleBarricade('s2-bar-r4b', 178, -146, Math.PI / 2, 4.6);
   addSearchlightTower('sl-s2-airfield', 168, 12.2, -174, Math.PI * 0.2, 1.0, 0.46, 0.48, 0.9);
+
+  // MULTI-LEVEL TRAVERSAL 4: Airfield Access Road North Facade Climbable Catwalk (y = 4.6m)
+  // Bridges Silo Courtyard to Glacier Airfield Tarmac above Road 4 armor choke points
+  addClimbableCatwalk({
+    minX: 120,
+    maxX: 166,
+    minZ: -167.8,
+    maxZ: -164.0,
+    deckY: 4.6,
+    thickness: 0.48,
+    supportCols: [
+      [122, -164.5],
+      [143, -164.5],
+      [164, -164.5],
+    ],
+    parapets: [{ side: 'S', segments: 4, gapWidth: 3.8, inset: 2.0 }],
+    ramps: [
+      {
+        minX: 108.5,
+        maxX: 120,
+        minZ: -167.6,
+        maxZ: -164.2,
+        axis: 'x',
+        lowCoord: 108.5,
+        highCoord: 120,
+        yLow: 0.0,
+        yHigh: 4.84,
+      },
+      {
+        minX: 166,
+        maxX: 177.5,
+        minZ: -167.6,
+        maxZ: -164.2,
+        axis: 'x',
+        lowCoord: 177.5,
+        highCoord: 166,
+        yLow: 0.0,
+        yHigh: 4.84,
+      },
+    ],
+    grapplePoints: [[143, 5.15, -164.1]],
+  });
 
   // --- SECTOR 4: GLACIER AIRFIELD HELIPAD LZ (x: 184..242, z: -214..-126) ---
   // Airfield Control Tower on South-East corner of tarmac
@@ -1068,6 +1616,289 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   }
 
   // =========================================================================
+  // 3B. SIBERIAN ENVIRONMENTAL STORYTELLING, LANDMARKS & WAYFINDING
+  // =========================================================================
+  const cautionStripeMat = makeMat(textures.cautionStripe, 4, 1, 0.78, 0.14);
+  const arcticCyanGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 2.3,
+    roughness: 0.2,
+  });
+  const hangarAmberGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 2.0,
+    roughness: 0.22,
+  });
+  const friendlyTransponderMat = new THREE.MeshStandardMaterial({
+    color: 0x34d399,
+    emissive: 0x10b981,
+    emissiveIntensity: 2.4,
+    roughness: 0.2,
+  });
+  const planeFuselageMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.52, metalness: 0.35 });
+  const planeTrimMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.56, metalness: 0.22 });
+  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.5, metalness: 0.42 });
+  const rustHullMat = new THREE.MeshStandardMaterial({ color: 0x5c3324, roughness: 0.82, metalness: 0.32 });
+
+  // 1) Insertion Drop-Sled, Transponder Beacon & Warming Barrel Brazier (Tundra Pass South)
+  const dropSled = new THREE.Group();
+  dropSled.position.set(-167.2, 0, 219.5);
+  dropSled.rotation.y = 0.25;
+  const sledBed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 3.8), armorHullMat);
+  sledBed.position.y = 0.42;
+  dropSled.add(sledBed);
+  for (const sx of [-0.95, 0.95]) {
+    const ski = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 4.4), steelTrimMat);
+    ski.position.set(sx, 0.08, 0);
+    dropSled.add(ski);
+  }
+  const sledCargo = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.95, 2.2), crateWoodMat);
+  sledCargo.position.set(0, 1.1, 0.2);
+  dropSled.add(sledCargo);
+  const beaconPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 4.2, 6), steelTrimMat);
+  beaconPole.position.set(0.75, 2.3, -1.4);
+  dropSled.add(beaconPole);
+  const beaconTip = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), friendlyTransponderMat);
+  beaconTip.position.set(0.75, 4.5, -1.4);
+  dropSled.add(beaconTip);
+  group.add(dropSled);
+
+  // Glowing warming fire-drums at outpost checkpoints (non-blocking, tucked beside walls/roads)
+  for (const [bx, bz] of [[-151.2, 216], [-146.5, 162], [-152, 81], [56, 95], [100, -142]]) {
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.96, 10), wreckedHullMat);
+    drum.position.set(bx, 0.48, bz);
+    group.add(drum);
+    const coals = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 10), emberGlowMat);
+    coals.position.set(bx, 0.94, bz);
+    group.add(coals);
+  }
+
+  // 2) Instanced Arctic Orange Snow-Depth Guide Poles lining roads & pine trail (blizzard wayfinding!)
+  const guideStakeCoords: [number, number][] = [
+    [-171.5, 218], [-171.5, 198], [-171.5, 178], [-171.5, 158], [-171.5, 138], [-171.5, 118], [-171.5, 98],
+    [-148.5, 218], [-148.5, 198], [-148.5, 178], [-148.5, 138], [-148.5, 118], [-148.5, 98],
+    [-195.5, 186], [-195.5, 162], [-195.5, 134], [-195.5, 112],
+    [-142, 58.5], [-122, 58.5], [-30, 58.5], [-6, 58.5], [18, 58.5],
+    [-142, 81.5], [-122, 81.5], [-30, 81.5], [-6, 81.5], [18, 81.5],
+    [58.5, 10], [58.5, -14], [58.5, -62], [58.5, -94], [58.5, -126],
+    [81.5, 10], [81.5, -14], [81.5, -62], [81.5, -94], [81.5, -126],
+    [114, -162.6], [136, -162.6], [158, -162.6], [178, -162.6],
+    [114, -138.5], [136, -138.5], [158, -138.5], [178, -138.5],
+  ];
+  const stakeMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.06, 0.07, 1.65, 6),
+    hazardOrangeMat,
+    guideStakeCoords.length,
+  );
+  const stakeReflector = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.16, 0.24, 0.16),
+    lampGlowMat,
+    guideStakeCoords.length,
+  );
+  const propDummy = new THREE.Object3D();
+  guideStakeCoords.forEach(([gx, gz], idx) => {
+    propDummy.position.set(gx, 0.82, gz);
+    propDummy.rotation.set(0, 0, 0);
+    propDummy.scale.set(1, 1, 1);
+    propDummy.updateMatrix();
+    stakeMesh.setMatrixAt(idx, propDummy.matrix);
+    propDummy.position.set(gx, 1.56, gz);
+    propDummy.updateMatrix();
+    stakeReflector.setMatrixAt(idx, propDummy.matrix);
+  });
+  stakeMesh.instanceMatrix.needsUpdate = true;
+  stakeReflector.instanceMatrix.needsUpdate = true;
+  stakeMesh.computeBoundingSphere();
+  stakeReflector.computeBoundingSphere();
+  group.add(stakeMesh, stakeReflector);
+
+  // Instanced Glacial Frost Boulders & Ice Pressure Ridges along riverbanks & snow shoulders
+  const boulderCoords: [number, number, number][] = [];
+  for (let i = 0; i < 42; i++) {
+    const bx = i < 20 ? (i % 2 === 0 ? -97.5 : -52.5) + (rand() - 0.5) * 4 : -205 + rand() * 440;
+    const bz = i < 20 ? -200 + i * 21 : -220 + rand() * 430;
+    if (i < 20 && bz > 52 && bz < 92) continue; // Keep bridge approaches clear
+    if (i >= 20 && !isClearForTree(bx, bz)) continue;
+    boulderCoords.push([bx, bz, 0.9 + rand() * 1.6]);
+  }
+  if (boulderCoords.length > 0) {
+    const boulderInst = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(1.4, 0),
+      mountainRockMat,
+      boulderCoords.length,
+    );
+    boulderCoords.forEach(([bx, bz, sc], idx) => {
+      propDummy.position.set(bx, 0.55 * sc, bz);
+      propDummy.rotation.set(rand() * 1.2, rand() * Math.PI * 2, rand() * 0.8);
+      propDummy.scale.set(sc * 1.25, sc * 0.72, sc);
+      propDummy.updateMatrix();
+      boulderInst.setMatrixAt(idx, propDummy.matrix);
+    });
+    boulderInst.instanceMatrix.needsUpdate = true;
+    boulderInst.computeBoundingSphere();
+    group.add(boulderInst);
+  }
+
+  // 3) Timber Gate Raised Boom Arm & Guardhouse Interior Command Console
+  const boomArm = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.18, 0.18), cautionStripeMat);
+  boomArm.position.set(-164.5, 4.4, 82);
+  boomArm.rotation.z = 0.78; // Raised steeply above road clearance
+  group.add(boomArm);
+
+  const guardConsole = new THREE.Group();
+  guardConsole.position.set(-126.2, 0, 158);
+  const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 5.2), bunkerDarkMat);
+  consoleDesk.position.y = 0.5;
+  guardConsole.add(consoleDesk);
+  const consoleScreen = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.75, 4.2), arcticCyanGlowMat);
+  consoleScreen.position.set(-0.62, 1.38, 0);
+  guardConsole.add(consoleScreen);
+  group.add(guardConsole);
+
+  // 4) Frozen-In Soviet Icebreaker Tugboat Wreck on Yenisei River South of Bridge (iconic landmark!)
+  const frozenTug = new THREE.Group();
+  frozenTug.position.set(-74, 0.1, 124);
+  frozenTug.rotation.set(0.08, 0.42, -0.14);
+  const tugHull = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.1, 19.5), rustHullMat);
+  tugHull.position.y = 1.2;
+  tugHull.castShadow = true;
+  frozenTug.add(tugHull);
+  const tugSnow = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.3, 18.6), snowCapMat);
+  tugSnow.position.y = 2.85;
+  frozenTug.add(tugSnow);
+  const tugCabin = new THREE.Mesh(new THREE.BoxGeometry(5.0, 4.4, 6.2), arcticBunkerMat);
+  tugCabin.position.set(0, 4.9, -2.5);
+  frozenTug.add(tugCabin);
+  const tugStack = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 4.2, 10), hazardOrangeMat);
+  tugStack.position.set(0, 6.4, 2.8);
+  frozenTug.add(tugStack);
+  const tugBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), beaconRedMat);
+  tugBeacon.position.set(0, 8.2, -2.5);
+  frozenTug.add(tugBeacon);
+  group.add(frozenTug);
+
+  // Red navigation beacons atop Frozen Yenisei Bridge truss arches
+  for (const ax of [-96, -75, -54]) {
+    const bridgeBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), beaconRedMat);
+    bridgeBeacon.position.set(ax, 9.9, 70);
+    group.add(bridgeBeacon);
+  }
+
+  // 5) Severny-9 Radar Compound Heated Cryo-Conduits & Weather Mast
+  for (const cz of [44, 68]) {
+    const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 36, 10), pipeCyanMat);
+    conduit.rotation.z = Math.PI / 2;
+    conduit.position.set(92, 6.8, cz);
+    group.add(conduit);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.4, 10), arcticCyanGlowMat);
+    ring.rotation.z = Math.PI / 2;
+    ring.position.set(82, 6.8, cz);
+    group.add(ring);
+  }
+  const weatherMast = new THREE.Group();
+  weatherMast.position.set(38.5, 0, 20.5);
+  const wPole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 9.5, 8), steelTrimMat);
+  wPole.position.y = 4.75;
+  weatherMast.add(wPole);
+  const wCross = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.14), hazardOrangeMat);
+  wCross.position.y = 8.4;
+  weatherMast.add(wCross);
+  const wTip = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), beaconRedMat);
+  wTip.position.y = 9.7;
+  weatherMast.add(wTip);
+  group.add(weatherMast);
+
+  // 6) Armored Tank Hangar Interior Bridge Crane, Warm Bay Lights & Caution Thresholds
+  const hangarCrane = new THREE.Group();
+  hangarCrane.position.set(24, 7.65, -94);
+  const craneGirder1 = new THREE.Mesh(new THREE.BoxGeometry(56, 0.85, 0.85), craneYellowMat);
+  craneGirder1.position.z = -1.6;
+  hangarCrane.add(craneGirder1);
+  const craneGirder2 = craneGirder1.clone();
+  craneGirder2.position.z = 1.6;
+  hangarCrane.add(craneGirder2);
+  const hoistBox = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 3.6), steelTrimMat);
+  hoistBox.position.set(6, -0.5, 0);
+  hangarCrane.add(hoistBox);
+  group.add(hangarCrane);
+
+  for (const [lx, lz] of [[16, -110], [38, -110], [16, -96], [38, -96], [16, -82], [38, -82]]) {
+    const bayLamp = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.8), hangarAmberGlowMat);
+    bayLamp.position.set(lx, 8.75, lz);
+    group.add(bayLamp);
+  }
+  for (const hz of [-107, -82]) {
+    const bayApron = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 10.5), cautionStripeMat);
+    bayApron.rotation.x = -Math.PI / 2;
+    bayApron.position.set(55.4, 0.06, hz);
+    group.add(bayApron);
+  }
+
+  // Cryo-Fuel Storage elevated interconnect pipe bridge & Missile Silo hydraulic actuator rams
+  for (const tx of [104, 126]) {
+    const cryoLink = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 28, 10), pipeCyanMat);
+    cryoLink.rotation.x = Math.PI / 2;
+    cryoLink.position.set(tx, 9.2, -90);
+    group.add(cryoLink);
+  }
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    const rx = 68 + Math.cos(ang) * 9.8;
+    const rz = -166 + Math.sin(ang) * 9.8;
+    const siloStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), hangarAmberGlowMat);
+    siloStrobe.position.set(rx, 1.15, rz);
+    group.add(siloStrobe);
+  }
+
+  // 7) Glacier Airfield Parked Arctic Transport Aircraft & Illuminated Runway Approach Lights
+  const arcticPlane = new THREE.Group();
+  arcticPlane.position.set(222, 0, -206);
+  arcticPlane.rotation.y = -0.35;
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.5, 20, 14), planeFuselageMat);
+  fuselage.rotation.x = Math.PI / 2;
+  fuselage.position.y = 2.6;
+  fuselage.castShadow = true;
+  arcticPlane.add(fuselage);
+  const noseCone = new THREE.Mesh(new THREE.ConeGeometry(1.72, 3.2, 12), planeTrimMat);
+  noseCone.rotation.x = Math.PI / 2;
+  noseCone.position.set(0, 2.55, 11.4);
+  arcticPlane.add(noseCone);
+  const wings = new THREE.Mesh(new THREE.BoxGeometry(24.5, 0.45, 3.6), planeFuselageMat);
+  wings.position.set(0, 3.85, 1.0);
+  wings.castShadow = true;
+  arcticPlane.add(wings);
+  const wingStripe = new THREE.Mesh(new THREE.BoxGeometry(24.6, 0.48, 0.9), planeTrimMat);
+  wingStripe.position.set(0, 3.87, 1.0);
+  arcticPlane.add(wingStripe);
+  for (const ex of [-5.2, 5.2]) {
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.62, 3.4, 10), steelTrimMat);
+    engine.rotation.x = Math.PI / 2;
+    engine.position.set(ex, 3.3, 2.4);
+    arcticPlane.add(engine);
+  }
+  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 3.6), planeTrimMat);
+  tailFin.position.set(0, 5.6, -8.5);
+  arcticPlane.add(tailFin);
+  const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.3, 2.2), planeFuselageMat);
+  tailPlane.position.set(0, 7.6, -8.8);
+  arcticPlane.add(tailPlane);
+  group.add(arcticPlane);
+
+  // Illuminated Runway Edge Approach Lights leading onto Glacier Helipad LZ
+  for (const lx of [186, 196, 206, 222, 234]) {
+    for (const lz of [-185.5, -158.5]) {
+      const rPost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.72, 6), steelTrimMat);
+      rPost.position.set(lx, 0.36, lz);
+      group.add(rPost);
+      const rLight = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), arcticCyanGlowMat);
+      rLight.position.set(lx, 0.8, lz);
+      group.add(rLight);
+    }
+  }
+
+  // =========================================================================
   // 4. HARDER VETERAN ENEMY ROSTER (48 HOSTILES: 28 Mercs, 12 Drones, 8 Turrets)
   // =========================================================================
   const enemySpawns: EnemySpawnDef[] = [
@@ -1091,13 +1922,13 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       type: 'mercenary',
       sector: 1,
       position: new THREE.Vector3(-135, 0, 156), // Inside Guardhouse Bunker A
-      patrolPoints: [new THREE.Vector3(-139, 0, 152), new THREE.Vector3(-130, 0, 162)],
+      patrolPoints: [new THREE.Vector3(-141, 0, 152), new THREE.Vector3(-130, 0, 162)],
     },
     {
-      id: 'l2-s1-merc-4',
-      type: 'mercenary',
+      id: 'l2-s1-sniper-1',
+      type: 'elite_sniper',
       sector: 1,
-      position: new THREE.Vector3(-135, 4.75, 156), // Guardhouse Roof Marksman!
+      position: new THREE.Vector3(-135, 4.75, 156), // Guardhouse Roof Elite Sniper!
       patrolPoints: [new THREE.Vector3(-140, 4.75, 154), new THREE.Vector3(-130, 4.75, 162)],
     },
     {
@@ -1122,15 +1953,15 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(-166, 0, 102), new THREE.Vector3(-156, 0, 88)],
     },
     {
-      id: 'l2-s1-merc-8',
-      type: 'mercenary',
+      id: 'l2-s1-sniper-2',
+      type: 'elite_sniper',
       sector: 1,
-      position: new THREE.Vector3(-144, 6.85, 108), // Timber Gate Watchtower Sniper!
-      patrolPoints: [new THREE.Vector3(-145, 6.85, 108), new THREE.Vector3(-143, 6.85, 108)],
+      position: new THREE.Vector3(-144, 11.0, 108), // Timber Gate Bunker Roof Elite Sniper!
+      patrolPoints: [new THREE.Vector3(-145, 11.0, 108), new THREE.Vector3(-143, 11.0, 108)],
     },
     {
-      id: 'l2-s1-merc-9',
-      type: 'mercenary',
+      id: 'l2-s1-shield-1',
+      type: 'shield_guard',
       sector: 1,
       position: new THREE.Vector3(-158, 0, 70),
       patrolPoints: [new THREE.Vector3(-165, 0, 70), new THREE.Vector3(-146, 0, 70)],
@@ -1187,10 +2018,10 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(-90, 2.8, 72), new THREE.Vector3(-76, 2.8, 66)],
     },
     {
-      id: 'l2-s2-merc-2',
-      type: 'mercenary',
+      id: 'l2-s2-shield-1',
+      type: 'shield_guard',
       sector: 2,
-      position: new THREE.Vector3(-56, 2.8, 70), // Bridge Deck East
+      position: new THREE.Vector3(-56, 2.8, 70), // Bridge Deck East Shield Guard
       patrolPoints: [new THREE.Vector3(-64, 2.8, 68), new THREE.Vector3(-52, 2.8, 73)],
     },
     {
@@ -1208,10 +2039,10 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(-16, 0, 72), new THREE.Vector3(14, 0, 70)],
     },
     {
-      id: 'l2-s2-merc-5',
-      type: 'mercenary',
+      id: 'l2-s2-shield-2',
+      type: 'shield_guard',
       sector: 2,
-      position: new THREE.Vector3(56, 0, 62), // Radar Compound West
+      position: new THREE.Vector3(56, 0, 62), // Radar Compound West Shield Guard
       patrolPoints: [new THREE.Vector3(52, 0, 74), new THREE.Vector3(58, 0, 44)],
     },
     {
@@ -1222,25 +2053,25 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(88, 0, 66), new THREE.Vector3(88, 0, 36)],
     },
     {
-      id: 'l2-s2-merc-7',
-      type: 'mercenary',
+      id: 'l2-s2-sniper-1',
+      type: 'elite_sniper',
       sector: 2,
-      position: new THREE.Vector3(64, 4.85, 104), // Command Barracks Roof!
+      position: new THREE.Vector3(64, 4.85, 104), // Command Barracks Roof Sniper!
       patrolPoints: [new THREE.Vector3(50, 4.85, 104), new THREE.Vector3(78, 4.85, 104)],
     },
     {
-      id: 'l2-s2-merc-8',
-      type: 'mercenary',
+      id: 'l2-s2-sniper-2',
+      type: 'elite_sniper',
       sector: 2,
-      position: new THREE.Vector3(44, 4.45, 34), // Elevated West Catwalk
+      position: new THREE.Vector3(44, 4.45, 34), // Elevated West Catwalk Sniper
       patrolPoints: [new THREE.Vector3(44, 4.45, 24), new THREE.Vector3(44, 4.45, 44)],
     },
     {
       id: 'l2-s2-drone-1',
       type: 'drone',
       sector: 2,
-      position: new THREE.Vector3(-74, 0, 70),
-      patrolPoints: [new THREE.Vector3(-96, 0, 68), new THREE.Vector3(-52, 0, 72)],
+      position: new THREE.Vector3(-74, 2.8, 70),
+      patrolPoints: [new THREE.Vector3(-96, 2.8, 68), new THREE.Vector3(-52, 2.8, 72)],
     },
     {
       id: 'l2-s2-drone-2',
@@ -1273,10 +2104,10 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
 
     // --- SECTOR 3: Cryo-Refinery Overpass, Armored Tank Hangar, Silo Yard & Airfield Road (20) ---
     {
-      id: 'l2-s3-merc-1',
-      type: 'mercenary',
+      id: 'l2-s3-sniper-1',
+      type: 'elite_sniper',
       sector: 3,
-      position: new THREE.Vector3(70, 4.9, -44), // Pipeline Overpass Center
+      position: new THREE.Vector3(70, 4.9, -44), // Pipeline Overpass Elite Sniper
       patrolPoints: [new THREE.Vector3(52, 4.9, -44), new THREE.Vector3(88, 4.9, -44)],
     },
     {
@@ -1287,25 +2118,25 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(64, 0, -20), new THREE.Vector3(76, 0, -34)],
     },
     {
-      id: 'l2-s3-merc-3',
-      type: 'mercenary',
+      id: 'l2-s3-shield-1',
+      type: 'shield_guard',
       sector: 3,
-      position: new THREE.Vector3(40, 0, -86), // Inside Armored Tank Hangar
+      position: new THREE.Vector3(40, 0, -86), // Inside Armored Tank Hangar Shield Guard
       patrolPoints: [new THREE.Vector3(34, 0, -76), new THREE.Vector3(44, 0, -104)],
     },
     {
-      id: 'l2-s3-merc-4',
-      type: 'mercenary',
+      id: 'l2-s3-sniper-2',
+      type: 'elite_sniper',
       sector: 3,
-      position: new THREE.Vector3(4, 4.65, -96), // Tank Hangar Mezzanine Marksman!
+      position: new THREE.Vector3(4, 4.65, -96), // Tank Hangar Mezzanine Elite Sniper!
       patrolPoints: [new THREE.Vector3(4, 4.65, -112), new THREE.Vector3(4, 4.65, -80)],
     },
     {
       id: 'l2-s3-merc-5',
       type: 'mercenary',
       sector: 3,
-      position: new THREE.Vector3(96, 0, -90), // Cryo-Fuel Tank Yard
-      patrolPoints: [new THREE.Vector3(90, 0, -72), new THREE.Vector3(114, 0, -92)],
+      position: new THREE.Vector3(97.5, 0, -90), // Cryo-Fuel Tank Yard
+      patrolPoints: [new THREE.Vector3(90, 0, -72), new THREE.Vector3(109, 0, -90)],
     },
     {
       id: 'l2-s3-merc-6',
@@ -1315,10 +2146,10 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(64, 0, -86), new THREE.Vector3(76, 0, -110)],
     },
     {
-      id: 'l2-s3-merc-7',
-      type: 'mercenary',
+      id: 'l2-s3-shield-2',
+      type: 'shield_guard',
       sector: 3,
-      position: new THREE.Vector3(58, 0, -148), // Missile Silo Courtyard West
+      position: new THREE.Vector3(58, 0, -148), // Missile Silo Courtyard Shield Guard
       patrolPoints: [new THREE.Vector3(46, 0, -148), new THREE.Vector3(62, 0, -142)],
     },
     {
@@ -1336,10 +2167,10 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(116, 0, -152), new THREE.Vector3(138, 0, -148)],
     },
     {
-      id: 'l2-s3-merc-10',
-      type: 'mercenary',
+      id: 'l2-s3-shield-3',
+      type: 'shield_guard',
       sector: 3,
-      position: new THREE.Vector3(164, 0, -152), // Airfield Access Road East
+      position: new THREE.Vector3(164, 0, -152), // Airfield Access Road Shield Guard
       patrolPoints: [new THREE.Vector3(154, 0, -154), new THREE.Vector3(174, 0, -148)],
     },
     {
@@ -1360,8 +2191,8 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       id: 'l2-s3-drone-2',
       type: 'drone',
       sector: 3,
-      position: new THREE.Vector3(114, 0, -90),
-      patrolPoints: [new THREE.Vector3(94, 0, -76), new THREE.Vector3(122, 0, -104)],
+      position: new THREE.Vector3(108, 0, -86),
+      patrolPoints: [new THREE.Vector3(94, 0, -76), new THREE.Vector3(108, 0, -96)],
     },
     {
       id: 'l2-s3-drone-3',
@@ -1382,7 +2213,7 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       type: 'drone',
       sector: 3,
       position: new THREE.Vector3(208, 0, -168),
-      patrolPoints: [new THREE.Vector3(192, 0, -156), new THREE.Vector3(222, 0, -186)],
+      patrolPoints: [new THREE.Vector3(192, 0, -162), new THREE.Vector3(222, 0, -186)],
     },
     {
       id: 'l2-s3-turret-1',
@@ -1423,13 +2254,13 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
     { id: 'l2-pk-health-1', type: 'health', position: new THREE.Vector3(-134, 0, 154) },
     { id: 'l2-pk-mp7', type: 'mp7', position: new THREE.Vector3(-135, 4.75, 162) }, // Guardhouse Roof!
     { id: 'l2-pk-health-trail', type: 'health', position: new THREE.Vector3(-189, 0, 166) },
-    { id: 'l2-pk-jetpack', type: 'jetpack', position: new THREE.Vector3(-156, 0, 74) },
+    { id: 'l2-pk-jetpack', type: 'jetpack', position: new THREE.Vector3(-156, 0, 76.2) },
     { id: 'l2-pk-ammo-gate', type: 'ammo', position: new THREE.Vector3(-166, 0, 62) },
 
     // Sector 2 — Frozen River, Bridge & Severny-9 Radar Compound
     { id: 'l2-pk-health-river', type: 'health', position: new THREE.Vector3(-76, 0, 44) },
     { id: 'l2-pk-ammo-bridge', type: 'ammo', position: new THREE.Vector3(-75, 2.8, 66) },
-    { id: 'l2-pk-m870', type: 'm870', position: new THREE.Vector3(64, 0, 108) }, // Command Barracks Interior!
+    { id: 'l2-pk-m870', type: 'm870', position: new THREE.Vector3(68, 0, 108) }, // Command Barracks Interior!
     { id: 'l2-pk-health-barracks', type: 'health', position: new THREE.Vector3(64, 4.85, 102) },
     { id: 'l2-pk-ammo-plaza', type: 'ammo', position: new THREE.Vector3(44, 4.45, 30) },
     { id: 'l2-pk-health-plaza', type: 'health', position: new THREE.Vector3(96, 0, 64) },
@@ -1479,6 +2310,105 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
     { id: 'l2-m-lz', label: 'OBJ 4 · GLACIER AIRFIELD LZ', x: 214, z: -172, kind: 'extract' },
   ];
 
+  const callouts: MapCalloutZone[] = [
+    {
+      id: 'l2-insert',
+      name: 'Tundra Insertion Pass',
+      minX: -206,
+      maxX: -140,
+      minZ: 174,
+      maxZ: 236,
+      centerX: -162,
+      centerZ: 204,
+      tacticalTip: 'Follow orange snow-guide stakes or peel West onto the Pine Trail.',
+      threatLevel: 'low',
+    },
+    {
+      id: 'l2-guardhouse',
+      name: 'Guardhouse & Catwalk Pass',
+      minX: -206,
+      maxX: -120,
+      minZ: 96,
+      maxZ: 174,
+      centerX: -160,
+      centerZ: 144,
+      tacticalTip: 'Climb the Guardhouse north stair to the West Balcony or cross the Timber Gate Catwalk.',
+      threatLevel: 'medium',
+    },
+    {
+      id: 'l2-gate',
+      name: 'Timber Gate Checkpoint',
+      minX: -186,
+      maxX: -108,
+      minZ: 50,
+      maxZ: 96,
+      centerX: -158,
+      centerZ: 72,
+      tacticalTip: 'Watchtower sniper & Shield Guard lock down the 90° East turn.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l2-bridge',
+      name: 'Frozen Yenisei Bridge',
+      minX: -108,
+      maxX: 34,
+      minZ: 34,
+      maxZ: 108,
+      centerX: -72,
+      centerZ: 70,
+      tacticalTip: 'Cross the steel deck or flank across the frozen river ice below.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l2-radar',
+      name: 'Severny-9 Radar Compound',
+      minX: 34,
+      maxX: 120,
+      minZ: 14,
+      maxZ: 120,
+      centerX: 72,
+      centerZ: 58,
+      tacticalTip: 'Flank the Radar Core via the dual-ramp Barracks Balcony or East Radome Catwalk.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l2-hangar',
+      name: 'Pipeline Overpass & Tank Hangar',
+      minX: -10,
+      maxX: 86,
+      minZ: -128,
+      maxZ: 14,
+      centerX: 46,
+      centerZ: -74,
+      tacticalTip: 'Climb the Hangar switchback stairs to the Rooftop Balcony or flank along the East Catwalk.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l2-silo',
+      name: 'Cryo-Refinery & Silo Yard',
+      minX: 28,
+      maxX: 180,
+      minZ: -194,
+      maxZ: -128,
+      centerX: 92,
+      centerZ: -156,
+      tacticalTip: 'Bypass Airfield Road armor using the North Hangar Catwalk into Glacier Tarmac.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l2-lz',
+      name: 'Glacier Airfield LZ',
+      minX: 180,
+      maxX: 256,
+      minZ: -220,
+      maxZ: -116,
+      centerX: 214,
+      centerZ: -172,
+      tacticalTip: 'Follow cyan runway edge strobes to the Helipad extraction zone.',
+      threatLevel: 'high',
+    },
+  ];
+
   return {
     missionId: 'mission_02',
     missionCode: 'MISSION 02',
@@ -1525,8 +2455,8 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
     },
     routeSummary: '950m Arctic Basin · 2x Map Scale · Veteran AI · 2 Checkpoints',
     forceProfile: {
-      infantryTitle: '28 Arctic Mercenaries',
-      infantrySub: 'Armored veteran squads · 30m comms',
+      infantryTitle: '16 Mercs · 6 Shield Guards · 6 Snipers',
+      infantrySub: 'Armored breachers & long-range laser locks',
       airTitle: '12 Combat Drones',
       airSub: 'Fast glacier & bridge interceptors',
       fortTitle: '8 Armored Turrets',
@@ -1580,6 +2510,8 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       mercenary: 'Arctic Mercenary',
       drone: 'Arctic Drone',
       turret: 'Armored Turret',
+      shield_guard: 'Arctic Shield Guard',
+      elite_sniper: 'Siberian Elite Sniper',
       relay: 'Severny-9 Radar Core',
     },
     group,
@@ -1607,6 +2539,9 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       rects: minimapRects,
       ramps: minimapRamps,
       tacticalMarkers,
+      callouts,
+      alliedSpawn: { x: -160, z: 212, label: 'ALLIED TUNDRA INSERTION' },
+      hostileSpawn: { x: 214, z: -172, label: 'HOSTILE AIRFIELD GARRISON' },
     },
   };
 }

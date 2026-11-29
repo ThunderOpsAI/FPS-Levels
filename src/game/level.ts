@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import {
+  createBroadcastRadioTower,
+  createCivicMemorialStatue,
+  createUrbanRuinsLandmark,
+} from './landmarks';
+import {
   createDefenseRelayModel,
   createExtractionBeaconModel,
   createGrappleAnchorPylon,
@@ -9,6 +14,8 @@ import {
 import type { LevelTextures } from './textures';
 import type {
   EnemyType,
+  LevelTheme,
+  MapCalloutZone,
   MinimapLayout,
   MinimapRect,
   MissionId,
@@ -142,7 +149,7 @@ export interface StoryLevelData {
   missionLocation: string;
   missionNarrative: string;
   difficultyLabel: string;
-  theme: 'urban' | 'arctic';
+  theme: LevelTheme;
   initialTimeOfDay: number;
   relayMaxHp: number;
   enemyConfig: EnemyDifficultyConfig;
@@ -164,6 +171,8 @@ export interface StoryLevelData {
     mercenary: string;
     drone: string;
     turret: string;
+    shield_guard: string;
+    elite_sniper: string;
     relay: string;
   };
   group: THREE.Group;
@@ -222,7 +231,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   // Ground & Street materials
   const concreteFloorMat = makeMat(textures.concreteFloor, 46, 46, 0.88, 0.05);
   const sidewalkMat = makeMat(textures.sidewalk, 4, 4, 0.86, 0.04);
-  const plazaTileMat = makeMat(textures.sidewalk, 10, 10, 0.84, 0.06);
+  const plazaTileMat = makeMat(textures.plazaStone, 12, 13, 0.84, 0.06);
+  const cautionMat = makeMat(textures.cautionStripe, 4, 1, 0.78, 0.14);
   const concreteWallMat = makeMat(textures.concreteWall, 2, 1, 0.84, 0.08);
   const bunkerDarkMat = makeMat(textures.bunkerDark, 1, 1, 0.78, 0.16);
   const warehouseMat = makeMat(textures.warehouseSiding, 3, 1, 0.65, 0.38);
@@ -1309,6 +1319,399 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   addSearchlightTower('sl-port', 98, 6.6, -108.2, 0.65, 0.85, 0.52, 0.42, 4.1); // Sweeps Extraction Helipad LZ
 
   // =========================================================================
+  // 5B. ENVIRONMENTAL STORYTELLING, LANDMARKS & SURFACE VARIATION
+  // =========================================================================
+  const friendlyGreenGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x34d399,
+    emissive: 0x10b981,
+    emissiveIntensity: 2.2,
+    roughness: 0.2,
+  });
+  const neonCafeMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.85,
+    roughness: 0.25,
+  });
+  const signGreenMat = new THREE.MeshStandardMaterial({
+    color: 0x14532d,
+    roughness: 0.55,
+    metalness: 0.22,
+  });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
+  const scorchMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1918,
+    roughness: 0.96,
+    transparent: true,
+    opacity: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const canvasTentMat = new THREE.MeshStandardMaterial({ color: 0x575d47, roughness: 0.9, side: THREE.DoubleSide });
+  const forkliftYellowMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.48, metalness: 0.36 });
+  const shipHullMat = new THREE.MeshStandardMaterial({ color: 0x263544, roughness: 0.68, metalness: 0.38 });
+  const shipRedMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.72, metalness: 0.24 });
+
+  // 1) Insertion Forward Staging Canopy, Radio Mast & Glowing Road Flares (Korsak Blvd South)
+  const stagingTent = new THREE.Group();
+  stagingTent.position.set(-63.4, 0.16, 131.5);
+  for (const [px, pz] of [[-1.1, -2.1], [1.1, -2.1], [-1.1, 2.1], [1.1, 2.1]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), steelTrimMat);
+    leg.position.set(px, 1.3, pz);
+    stagingTent.add(leg);
+  }
+  const tentRoof = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 4.6), canvasTentMat);
+  tentRoof.position.set(0, 2.65, 0);
+  tentRoof.rotation.z = -0.08;
+  stagingTent.add(tentRoof);
+  const radioMast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 6.2, 6), steelTrimMat);
+  radioMast.position.set(0.8, 3.1, -1.8);
+  stagingTent.add(radioMast);
+  const radioTip = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), friendlyGreenGlowMat);
+  radioTip.position.set(0.8, 6.3, -1.8);
+  stagingTent.add(radioTip);
+  group.add(stagingTent);
+
+  // Road flares near insertion convoy & scorch marks beneath wrecked vehicles
+  for (const [fx, fz] of [[-76.8, 121.5], [-67.2, 121.5], [-74.5, 117.2], [31.5, -24.5]]) {
+    const flareBody = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.32, 6), beaconRedMat);
+    flareBody.rotation.z = Math.PI / 2;
+    flareBody.position.set(fx, 0.07, fz);
+    group.add(flareBody);
+    const flareTip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), emberGlowMat);
+    flareTip.position.set(fx + 0.18, 0.1, fz);
+    group.add(flareTip);
+  }
+  const scorchGeom = new THREE.CircleGeometry(3.2, 14);
+  for (const [sx, sz] of [[-76.5, 110], [-77.2, 95], [-58, 59], [-34, 58], [46, 58], [38.2, -30], [58, -74], [88, -66]]) {
+    const scorch = new THREE.Mesh(scorchGeom, scorchMat);
+    scorch.rotation.x = -Math.PI / 2;
+    scorch.position.set(sx, 0.055, sz);
+    group.add(scorch);
+  }
+
+  // 2) Corner Café Sidewalk Seating, Neon Fascia & Market Street Bus Shelter (all non-blocking)
+  const cafeSign = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 5.4), neonCafeMat);
+  cafeSign.position.set(-81.9, 4.18, 93);
+  group.add(cafeSign);
+  for (const tz of [87.4, 98.4]) {
+    const cafeTable = new THREE.Group();
+    cafeTable.position.set(-80.4, 0.16, tz);
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.24, 0.78, 8), steelTrimMat);
+    pedestal.position.y = 0.39;
+    cafeTable.add(pedestal);
+    const tabletop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.07, 12), plasterFacadeMat);
+    tabletop.position.y = 0.8;
+    cafeTable.add(tabletop);
+    const umbrellaPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.35, 6), steelTrimMat);
+    umbrellaPole.position.y = 1.2;
+    cafeTable.add(umbrellaPole);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.42, 8), awningRedMat);
+    canopy.position.y = 2.42;
+    cafeTable.add(canopy);
+    group.add(cafeTable);
+  }
+
+  // Market Street Sidewalk Bus Stop Shelter (tucked flush on south curb, non-blocking)
+  const busStop = new THREE.Group();
+  busStop.position.set(-46.5, 0.16, 62.7);
+  const stopBack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 0.12), glassDarkMat);
+  stopBack.position.set(0, 1.25, 0.55);
+  busStop.add(stopBack);
+  const stopRoof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 1.5), steelTrimMat);
+  stopRoof.position.set(0, 2.52, 0);
+  busStop.add(stopRoof);
+  const stopBench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.45), crateWoodMat);
+  stopBench.position.set(0, 0.52, 0.22);
+  busStop.add(stopBench);
+  const stopAd = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.8, 1.05), neonCafeMat);
+  stopAd.position.set(2.2, 1.25, 0.05);
+  busStop.add(stopAd);
+  group.add(busStop);
+
+  // 3) Overhead Urban Utility Cables spanning streetlamps along Korsak Blvd, Market St & Station Rd
+  const addPowerWire = (x1: number, z1: number, x2: number, z2: number, y = 7.35) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 5), cableMat);
+    wire.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+    wire.rotation.z = Math.PI / 2;
+    wire.rotation.y = -Math.atan2(dz, dx);
+    group.add(wire);
+  };
+  for (const lz of [122, 104, 84, 68]) addPowerWire(-80.2, lz, -63.8, lz);
+  for (const lx of [-50, -30, -10, 8]) addPowerWire(lx, 45.6, lx, 62.4);
+  for (const lz of [14, -24, -44, -60]) addPowerWire(25.6, lz, 42.4, lz);
+  for (const lx of [56, 76, 94]) addPowerWire(lx, -78.4, lx, -61.6);
+
+  // 4) Instanced Urban Bollards along sidewalks & Civic Plaza Trees inside existing 4 planter boxes
+  const bollardCoords: [number, number][] = [
+    [-79.2, 128], [-79.2, 114], [-79.2, 100], [-79.2, 74],
+    [-64.8, 128], [-64.8, 114], [-64.8, 74],
+    [-56, 46.6], [-42, 46.6], [-24, 46.6], [-4, 46.6], [12, 46.6],
+    [-56, 61.4], [-38, 61.4], [2, 61.4], [14, 61.4],
+    [26.6, 20], [26.6, 6], [26.6, -24], [26.6, -48],
+    [41.4, 20], [41.4, 6], [41.4, -24], [41.4, -48],
+    [48, -77.4], [66, -77.4], [84, -77.4],
+    [48, -62.6], [66, -62.6], [84, -62.6],
+  ];
+  const bollardMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.12, 0.14, 0.85, 8),
+    steelTrimMat,
+    bollardCoords.length,
+  );
+  const bollardDummy = new THREE.Object3D();
+  bollardCoords.forEach(([bx, bz], i) => {
+    bollardDummy.position.set(bx, 0.56, bz);
+    bollardDummy.rotation.set(0, 0, 0);
+    bollardDummy.scale.set(1, 1, 1);
+    bollardDummy.updateMatrix();
+    bollardMesh.setMatrixAt(i, bollardDummy.matrix);
+  });
+  bollardMesh.instanceMatrix.needsUpdate = true;
+  bollardMesh.computeBoundingSphere();
+  group.add(bollardMesh);
+
+  // Urban Civic Plaza Trees emerging cleanly out of the 4 corner concrete planter beds
+  const urbanTreeSpots: [number, number, number][] = [
+    [20, 62, 1.1],
+    [48, 62, 1.05],
+    [20, 30, 1.15],
+    [48, 30, 1.0],
+    [-80.6, 114, 0.82],
+    [-63.4, 108, 0.85],
+    [18, 46, 0.92],
+  ];
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3a2d, roughness: 0.92 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x3b5836, roughness: 0.86 });
+  const treeTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.3, 3.2, 7), trunkMat, urbanTreeSpots.length);
+  const treeCrowns = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(2.15, 1), canopyMat, urbanTreeSpots.length);
+  const treeColor = new THREE.Color();
+  urbanTreeSpots.forEach(([tx, tz, sc], idx) => {
+    const baseY = idx < 4 ? 1.25 : 0.16;
+    bollardDummy.position.set(tx, baseY + 1.5 * sc, tz);
+    bollardDummy.rotation.set(0, idx * 1.1, 0);
+    bollardDummy.scale.set(sc, sc, sc);
+    bollardDummy.updateMatrix();
+    treeTrunks.setMatrixAt(idx, bollardDummy.matrix);
+
+    bollardDummy.position.set(tx, baseY + 3.6 * sc, tz);
+    bollardDummy.scale.set(sc * 1.1, sc * 0.86, sc * 1.1);
+    bollardDummy.updateMatrix();
+    treeCrowns.setMatrixAt(idx, bollardDummy.matrix);
+    treeColor.setHSL(0.28 + (idx % 3) * 0.025, 0.28, 0.24 + (idx % 2) * 0.04);
+    treeCrowns.setColorAt(idx, treeColor);
+  });
+  treeTrunks.instanceMatrix.needsUpdate = true;
+  treeCrowns.instanceMatrix.needsUpdate = true;
+  if (treeCrowns.instanceColor) treeCrowns.instanceColor.needsUpdate = true;
+  treeTrunks.computeBoundingSphere();
+  treeCrowns.computeBoundingSphere();
+  group.add(treeTrunks, treeCrowns);
+
+  // Civic Plaza Memorial Stone Ring & Downed Recon Drone Wreckage (non-blocking storytelling)
+  const plazaRing = new THREE.Mesh(
+    new THREE.RingGeometry(4.2, 5.1, 24),
+    cautionMat,
+  );
+  plazaRing.rotation.x = -Math.PI / 2;
+  plazaRing.position.set(34, 0.06, 46);
+  group.add(plazaRing);
+
+  const downedDrone = new THREE.Group();
+  downedDrone.position.set(20.5, 0.18, 41.5);
+  downedDrone.rotation.set(0.22, 0.65, -0.35);
+  const droneChassis = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 1.1), wreckedHullMat);
+  downedDrone.add(droneChassis);
+  const droneSpark = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), emberGlowMat);
+  droneSpark.position.set(0.25, 0.18, 0.1);
+  downedDrone.add(droneSpark);
+  group.add(downedDrone);
+
+  // 5) Station Rd Highway Gantry Signboard, Overhead Pipe Bridge & Warehouse Interior Details
+  const highwaySign = new THREE.Group();
+  highwaySign.position.set(34, 6.55, -6.15);
+  const signPanel = new THREE.Mesh(new THREE.BoxGeometry(11.4, 2.2, 0.22), signGreenMat);
+  highwaySign.add(signPanel);
+  const signTrim = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.4, 0.12), steelTrimMat);
+  signTrim.position.z = -0.1;
+  highwaySign.add(signTrim);
+  const signStripe = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.24, 0.26), lampGlowMat);
+  signStripe.position.set(0, -0.58, 0.02);
+  highwaySign.add(signStripe);
+  group.add(highwaySign);
+
+  // Overhead industrial pipe bridge spanning Station Road between Warehouse & Fuel Refinery
+  for (const pz of [-34, -36.4]) {
+    const pipeSpan = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 32, 10), tankMat);
+    pipeSpan.rotation.z = Math.PI / 2;
+    pipeSpan.position.set(38, 7.1, pz);
+    group.add(pipeSpan);
+  }
+  const pipeTruss = new THREE.Mesh(new THREE.BoxGeometry(31, 0.35, 3.2), steelTrimMat);
+  pipeTruss.position.set(38, 6.5, -35.2);
+  group.add(pipeTruss);
+
+  // Caution-striped loading bay aprons outside Freight Warehouse & Port Gate
+  for (const lz of [-46, -32]) {
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 7.4), cautionMat);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(25.4, 0.055, lz);
+    group.add(apron);
+  }
+  const portGateApron = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 14.0), cautionMat);
+  portGateApron.rotation.x = -Math.PI / 2;
+  portGateApron.position.set(94, 0.055, -70);
+  group.add(portGateApron);
+
+  // Freight Warehouse interior ceiling sodium bay lamps, forklift prop & extra rooftop grapple link
+  for (const [lx, lz] of [[4, -48], [14, -48], [4, -32], [14, -32]]) {
+    const lampFixture = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 0.7), lampGlowMat);
+    lampFixture.position.set(lx, 7.75, lz);
+    group.add(lampFixture);
+  }
+  const forklift = new THREE.Group();
+  forklift.position.set(-4.5, 0, -27.2);
+  forklift.rotation.y = 0.4;
+  const flBody = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.05, 2.2), forkliftYellowMat);
+  flBody.position.y = 0.72;
+  forklift.add(flBody);
+  const flCage = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.1, 1.3), steelTrimMat);
+  flCage.position.set(0, 1.7, -0.2);
+  forklift.add(flCage);
+  const flMast = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.4, 0.18), truckDarkMat);
+  flMast.position.set(0, 1.25, 1.2);
+  forklift.add(flMast);
+  group.add(forklift);
+  addGrappleAnchor(14, 8.55, -24.5);
+
+  // 6) Waterfront Port Landmark: Ship-to-Shore Gantry Crane, Moored Cargo Barge & LZ Approach Strobes
+  const portCrane = new THREE.Group();
+  portCrane.position.set(139.2, 0, -96);
+  for (const [lx, lz] of [[-1.2, -9], [1.2, -9], [-1.2, 9], [1.2, 9]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(1.1, 19.5, 1.1), craneYellowMat);
+    leg.position.set(lx, 9.75, lz);
+    leg.castShadow = true;
+    portCrane.add(leg);
+  }
+  const craneCross = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.6, 20.5), craneYellowMat);
+  craneCross.position.set(0, 19.2, 0);
+  portCrane.add(craneCross);
+  const craneBoom = new THREE.Mesh(new THREE.BoxGeometry(36, 1.4, 3.2), craneYellowMat);
+  craneBoom.position.set(10, 20.6, 0);
+  portCrane.add(craneBoom);
+  const craneCab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 2.8), bunkerDarkMat);
+  craneCab.position.set(8, 18.0, 0);
+  portCrane.add(craneCab);
+  const craneBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), beaconRedMat);
+  craneBeacon.position.set(27, 21.6, 0);
+  portCrane.add(craneBeacon);
+  group.add(portCrane);
+
+  // Moored Coastal Cargo Barge floating just beyond the East seawall
+  const cargoShip = new THREE.Group();
+  cargoShip.position.set(158, -0.1, -86);
+  const hullLower = new THREE.Mesh(new THREE.BoxGeometry(13.5, 2.4, 46), shipRedMat);
+  hullLower.position.y = 0.8;
+  cargoShip.add(hullLower);
+  const hullUpper = new THREE.Mesh(new THREE.BoxGeometry(14.0, 3.0, 48), shipHullMat);
+  hullUpper.position.y = 3.2;
+  cargoShip.add(hullUpper);
+  const bridgeHouse = new THREE.Mesh(new THREE.BoxGeometry(11.5, 7.6, 10.5), concreteWallMat);
+  bridgeHouse.position.set(0, 8.2, -16);
+  cargoShip.add(bridgeHouse);
+  const bridgeGlow = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.3, 0.3), neonCafeMat);
+  bridgeGlow.position.set(0, 10.6, -10.6);
+  cargoShip.add(bridgeGlow);
+  const deckStack1 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.2, 11.5), containerRustMat);
+  deckStack1.position.set(0, 6.2, 2);
+  cargoShip.add(deckStack1);
+  const deckStack2 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.2, 11.5), containerNavyMat);
+  deckStack2.position.set(0, 6.2, 15);
+  cargoShip.add(deckStack2);
+  const shipMast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 7.5, 8), steelTrimMat);
+  shipMast.position.set(0, 15.6, -16);
+  cargoShip.add(shipMast);
+  const shipBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), beaconRedMat);
+  shipBeacon.position.set(0, 19.5, -16);
+  cargoShip.add(shipBeacon);
+  group.add(cargoShip);
+
+  // Waterfront Helipad Corner Approach Strobe Posts
+  for (const [sx, sz] of [[104.5, -84.5], [123.5, -84.5], [104.5, -103.5], [123.5, -103.5]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.75, 6), steelTrimMat);
+    post.position.set(sx, 0.38, sz);
+    group.add(post);
+    const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), friendlyGreenGlowMat);
+    strobe.position.set(sx, 0.82, sz);
+    group.add(strobe);
+  }
+
+  // =========================================================================
+  // 5C. HIGH-FIDELITY URBAN NAVIGATION LANDMARKS (RADIO TOWER, STATUE & RUINS)
+  // =========================================================================
+  // 1) Korsak Central Broadcast Radio Tower crowning Central Civic Tower (-10, 19, 15 -> 59.5m skyline apex)
+  const centralRadioTower = createBroadcastRadioTower({
+    height: 34,
+    baseWidth: 5.0,
+    topWidth: 1.2,
+    guyWireSpread: 8.5,
+  });
+  centralRadioTower.position.set(-10, 19, 15);
+  group.add(centralRadioTower);
+
+  // 2) Heroic Civic Memorial Statue anchoring Civic Memorial Plaza south-center axis (34, 0, 63.2)
+  const civicStatue = createCivicMemorialStatue(concreteWallMat, plasterFacadeMat);
+  civicStatue.group.position.set(34, 0, 63.2);
+  civicStatue.group.rotation.y = Math.PI; // Faces North toward Plaza Defense Relay & Station Rd
+  group.add(civicStatue.group);
+  const statueSpan = civicStatue.baseHalfExtent * 2;
+  addBox(34, 1.65, 63.2, statueSpan, 3.3, statueSpan, new THREE.MeshBasicMaterial({ visible: false }), {
+    castShadow: false,
+    receiveShadow: false,
+    grappleable: false,
+    mapKind: 'cover',
+  }).visible = false;
+
+  // 3) War-Torn Collapsed Korsak Clock-Tower & Ruined Arched Colonnade framing Market St Junction
+  // Flush against Municipal Bank's south wall (z = 44), facing +Z straight down Korsak Boulevard
+  const clockTowerRuins = createUrbanRuinsLandmark({
+    masonryMat: concreteWallMat,
+    trimMat: plasterFacadeMat,
+    brickMat: brickFacadeMat,
+    steelMat: steelTrimMat,
+    emberMat: emberGlowMat,
+  });
+  clockTowerRuins.position.set(-73, 0, 44.5);
+  group.add(clockTowerRuins);
+  addBox(-73, 7.0, 44.3, 14.4, 14.0, 2.5, new THREE.MeshBasicMaterial({ visible: false }), {
+    castShadow: false,
+    receiveShadow: false,
+    grappleable: false,
+    mapKind: 'wall',
+  }).visible = false;
+
+  // 4) Secondary Ruined Triumphal Arcade Remnant framing the Civic Plaza -> Station Rd transition
+  const stationRuins = createUrbanRuinsLandmark({
+    masonryMat: concreteWallMat,
+    trimMat: plasterFacadeMat,
+    brickMat: brickFacadeMat,
+    steelMat: steelTrimMat,
+    emberMat: emberGlowMat,
+  });
+  stationRuins.scale.setScalar(0.72);
+  stationRuins.position.set(17.8, 0, 14.0);
+  stationRuins.rotation.y = Math.PI / 2; // Faces East onto Station Road apron
+  group.add(stationRuins);
+  addBox(17.6, 5.2, 14.0, 2.1, 10.4, 10.4, new THREE.MeshBasicMaterial({ visible: false }), {
+    castShadow: false,
+    receiveShadow: false,
+    grappleable: false,
+    mapKind: 'wall',
+  }).visible = false;
+
+  // =========================================================================
   // 6. ENEMY SPAWNS — 34 TOTAL (20 Urban Mercenaries, 8 Combat Drones, 6 Turrets)
   // =========================================================================
   const enemySpawns: EnemySpawnDef[] = [
@@ -1342,8 +1745,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(-45, 0, 85), new THREE.Vector3(-45, 0, 68)],
     },
     {
-      id: 's1-merc-5',
-      type: 'mercenary',
+      id: 's1-shield-1',
+      type: 'shield_guard',
       sector: 1,
       position: new THREE.Vector3(-72.0, 0, 61),
       patrolPoints: [new THREE.Vector3(-76, 0, 61), new THREE.Vector3(-68, 0, 61)],
@@ -1360,7 +1763,7 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       type: 'drone',
       sector: 1,
       position: new THREE.Vector3(-72, 0, 82),
-      patrolPoints: [new THREE.Vector3(-75, 0, 92), new THREE.Vector3(-69, 0, 70)],
+      patrolPoints: [new THREE.Vector3(-75, 0, 92), new THREE.Vector3(-72, 0, 70)],
     },
     {
       id: 's1-drone-2',
@@ -1393,8 +1796,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(-38, 0, 52), new THREE.Vector3(-24, 0, 55)],
     },
     {
-      id: 's2-merc-2',
-      type: 'mercenary',
+      id: 's2-sniper-1',
+      type: 'elite_sniper',
       sector: 2,
       position: new THREE.Vector3(-14, 4.65, 67.5),
       patrolPoints: [new THREE.Vector3(-19, 4.65, 67.5), new THREE.Vector3(-9, 4.65, 67.5)],
@@ -1414,8 +1817,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(-18, 0, 29), new THREE.Vector3(6, 0, 29)],
     },
     {
-      id: 's2-merc-5',
-      type: 'mercenary',
+      id: 's2-shield-1',
+      type: 'shield_guard',
       sector: 2,
       position: new THREE.Vector3(24, 0, 52),
       patrolPoints: [new THREE.Vector3(20, 0, 54), new THREE.Vector3(28, 0, 42)],
@@ -1446,7 +1849,7 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       type: 'drone',
       sector: 2,
       position: new THREE.Vector3(34, 0, 34),
-      patrolPoints: [new THREE.Vector3(24, 0, 34), new THREE.Vector3(46, 0, 34)],
+      patrolPoints: [new THREE.Vector3(26, 0, 34), new THREE.Vector3(44, 0, 34)],
     },
     {
       id: 's2-turret-1',
@@ -1458,8 +1861,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
 
     // --- SECTOR 3: Station Rd Overpass, Freight Warehouse, Fuel Yard & Harbor Drive (14) ---
     {
-      id: 's3-merc-1',
-      type: 'mercenary',
+      id: 's3-sniper-1',
+      type: 'elite_sniper',
       sector: 3,
       position: new THREE.Vector3(34, 4.65, -12),
       patrolPoints: [new THREE.Vector3(26, 4.65, -12), new THREE.Vector3(42, 4.65, -12)],
@@ -1479,8 +1882,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(16, 0, -48), new THREE.Vector3(16, 0, -34)],
     },
     {
-      id: 's3-merc-4',
-      type: 'mercenary',
+      id: 's3-sniper-2',
+      type: 'elite_sniper',
       sector: 3,
       position: new THREE.Vector3(-5.5, 4.45, -40),
       patrolPoints: [new THREE.Vector3(-5.5, 4.45, -49), new THREE.Vector3(-5.5, 4.45, -34)],
@@ -1493,8 +1896,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(56, 0, -32), new THREE.Vector3(58, 0, -44)],
     },
     {
-      id: 's3-merc-6',
-      type: 'mercenary',
+      id: 's3-shield-1',
+      type: 'shield_guard',
       sector: 3,
       position: new THREE.Vector3(34, 0, -64),
       patrolPoints: [new THREE.Vector3(30, 0, -64), new THREE.Vector3(39, 0, -64)],
@@ -1507,8 +1910,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       patrolPoints: [new THREE.Vector3(54, 0, -70), new THREE.Vector3(68, 0, -72)],
     },
     {
-      id: 's3-merc-8',
-      type: 'mercenary',
+      id: 's3-shield-2',
+      type: 'shield_guard',
       sector: 3,
       position: new THREE.Vector3(84, 0, -70),
       patrolPoints: [new THREE.Vector3(80, 0, -72), new THREE.Vector3(90, 0, -72)],
@@ -1570,7 +1973,7 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     { id: 'pk-mp7', type: 'mp7', position: new THREE.Vector3(-58, 0, 51) },
 
     // District 2 — Market Street, Auto-Shop & Civic Plaza
-    { id: 'pk-ammo-d2a', type: 'ammo', position: new THREE.Vector3(-36, 0, 59) },
+    { id: 'pk-ammo-d2a', type: 'ammo', position: new THREE.Vector3(-38, 0, 59) },
     { id: 'pk-m870', type: 'm870', position: new THREE.Vector3(-14, 0, 72) }, // Inside Auto-Shop Garage!
     { id: 'pk-health-garage', type: 'health', position: new THREE.Vector3(-18, 4.65, 67) }, // Auto-Shop 2nd Floor!
     { id: 'pk-ammo-alley2', type: 'ammo', position: new THREE.Vector3(-16, 0, 29) },
@@ -1585,7 +1988,7 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     { id: 'pk-health-wh', type: 'health', position: new THREE.Vector3(4, 0, -48) },
     { id: 'pk-ammo-wh', type: 'ammo', position: new THREE.Vector3(16, 0, -32) },
     { id: 'pk-health-fuel', type: 'health', position: new THREE.Vector3(56, 0, -38) },
-    { id: 'pk-ammo-fuel', type: 'ammo', position: new THREE.Vector3(58, 0, -28) },
+    { id: 'pk-ammo-fuel', type: 'ammo', position: new THREE.Vector3(60, 0, -28) },
     { id: 'pk-health-harbor', type: 'health', position: new THREE.Vector3(48, 0, -74) },
     { id: 'pk-ammo-harbor', type: 'ammo', position: new THREE.Vector3(74, 0, -65) },
   ];
@@ -1619,6 +2022,93 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     { id: 'm-overpass', label: 'OVERPASS (M32)', x: 34, z: -12, kind: 'supply' },
     { id: 'm-harbor', label: 'OBJ 3 · HARBOR TURN (TURN E)', x: 34, z: -70, kind: 'objective' },
     { id: 'm-lz', label: 'OBJ 4 · WATERFRONT LZ', x: 114, z: -94, kind: 'extract' },
+  ];
+
+  const callouts: MapCalloutZone[] = [
+    {
+      id: 'l1-insert',
+      name: 'Korsak South Staging',
+      minX: -84,
+      maxX: -60,
+      minZ: 108,
+      maxZ: 140,
+      centerX: -72,
+      centerZ: 124,
+      tacticalTip: 'Advance behind convoy wrecks or peel West into the Corner Café.',
+      threatLevel: 'low',
+    },
+    {
+      id: 'l1-cafe',
+      name: 'Corner Café & Old Town',
+      minX: -102,
+      maxX: -40,
+      minZ: 64,
+      maxZ: 108,
+      centerX: -72,
+      centerZ: 88,
+      tacticalTip: 'Use the Café roof or shatter the East alley barricade to flank.',
+      threatLevel: 'medium',
+    },
+    {
+      id: 'l1-junction',
+      name: 'Clock-Tower Junction',
+      minX: -84,
+      maxX: -40,
+      minZ: 42,
+      maxZ: 64,
+      centerX: -66,
+      centerZ: 54,
+      tacticalTip: 'Push toward the ruined Clock-Tower facade; Shield Guard & turrets anchor the East turn.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l1-autoshop',
+      name: 'Broadcast Tower Strip',
+      minX: -40,
+      maxX: 16,
+      minZ: 24,
+      maxZ: 82,
+      centerX: -14,
+      centerZ: 54,
+      tacticalTip: 'Orient off the red-and-white Broadcast Tower; North alley bypasses Market St fire.',
+      threatLevel: 'medium',
+    },
+    {
+      id: 'l1-plaza',
+      name: 'Civic Memorial Plaza',
+      minX: 16,
+      maxX: 56,
+      minZ: 24,
+      maxZ: 70,
+      centerX: 35,
+      centerZ: 47,
+      tacticalTip: 'Use the Memorial Statue plinth and corner planters for cover while shattering the Relay.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l1-station',
+      name: 'Overpass & Freight Yard',
+      minX: -14,
+      maxX: 86,
+      minZ: -63,
+      maxZ: 24,
+      centerX: 34,
+      centerZ: -28,
+      tacticalTip: 'Seize the Overpass M32 or Warehouse M24 to dominate Station Rd.',
+      threatLevel: 'high',
+    },
+    {
+      id: 'l1-port',
+      name: 'Harbor Drive & Port LZ',
+      minX: 24,
+      maxX: 144,
+      minZ: -124,
+      maxZ: -60,
+      centerX: 102,
+      centerZ: -86,
+      tacticalTip: 'Break through the Port Gantry Shield Guard to reach the Helipad.',
+      threatLevel: 'high',
+    },
   ];
 
   return {
@@ -1667,8 +2157,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     },
     routeSummary: '475m Urban Route · 3 Intersections · 2 Checkpoints',
     forceProfile: {
-      infantryTitle: '20 Urban Mercenaries',
-      infantrySub: 'Street, alley & rooftop squads',
+      infantryTitle: '13 Mercs · 4 Shield Guards · 3 Snipers',
+      infantrySub: 'Ballistic breachers & laser overwatch',
       airTitle: '8 Combat Drones',
       airSub: 'Quad-rotor street patrols',
       fortTitle: '6 Sentry Turrets',
@@ -1721,6 +2211,8 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       mercenary: 'Urban Mercenary',
       drone: 'Combat Drone',
       turret: 'Sentry Turret',
+      shield_guard: 'Shield Guard',
+      elite_sniper: 'Elite Sniper',
       relay: 'Defense Relay Core',
     },
     group,
@@ -1748,6 +2240,9 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       rects: minimapRects,
       ramps: minimapRamps,
       tacticalMarkers,
+      callouts,
+      alliedSpawn: { x: -72, z: 126, label: 'ALLIED INSERTION' },
+      hostileSpawn: { x: 114, z: -94, label: 'HOSTILE PORT GARRISON' },
     },
   };
 }

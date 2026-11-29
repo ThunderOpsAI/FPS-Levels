@@ -1,6 +1,8 @@
 import React from 'react';
 import {
+  AlertTriangle,
   Anchor,
+  CloudFog,
   Crosshair,
   Eye,
   Flame,
@@ -9,10 +11,13 @@ import {
   Moon,
   Pause,
   Radio,
+  Shield,
+  Snowflake,
   Sun,
   Users,
   Volume2,
   VolumeX,
+  Wind,
 } from 'lucide-react';
 import type { HudSnapshot, KillstreakId, TacticalGearId } from '../game/types';
 import { CombatFeed } from './CombatFeed';
@@ -29,8 +34,11 @@ interface GameHudProps {
   onPause: () => void;
   onRequestLock: () => void;
   onCycleTimeOfDay: () => void;
+  onCycleWeather: () => void;
   onSelectGear: (id: TacticalGearId) => void;
   onDeployGear: () => void;
+  onSwapBackpack: () => void;
+  onDeployBackpack: () => void;
   onToggleInspect: () => void;
   onTriggerPing: () => void;
   onActivateKillstreak: (id: KillstreakId) => void;
@@ -60,8 +68,11 @@ export const GameHud: React.FC<GameHudProps> = ({
   onPause,
   onRequestLock,
   onCycleTimeOfDay,
+  onCycleWeather,
   onSelectGear,
   onDeployGear,
+  onSwapBackpack,
+  onDeployBackpack,
   onToggleInspect,
   onTriggerPing,
   onActivateKillstreak,
@@ -128,7 +139,13 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Damage flashes */}
+      {/* Damage flashes & subtle Flashbang glare */}
+      {hud.flashGlareAlpha > 0.01 && (
+        <div
+          className="fixed inset-0 bg-amber-50"
+          style={{ opacity: Math.min(0.62, hud.flashGlareAlpha) }}
+        />
+      )}
       {hud.damageFlashAlpha > 0.01 && (
         <div
           className="fixed inset-0"
@@ -204,6 +221,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           missionCode={hud.missionCode}
           missionTitle={hud.missionTitle}
           sectorName={hud.sectorName}
+          currentCallout={hud.currentCallout}
           objectives={hud.objectives}
           relayHealthRatio={hud.relayHealthRatio}
         />
@@ -335,6 +353,16 @@ export const GameHud: React.FC<GameHudProps> = ({
           })}
         </div>
 
+        {hud.sniperWarningAlpha > 0.08 && (
+          <div
+            className="w-full bg-rose-950/92 border border-rose-500 rounded-lg px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-mono-tabular font-bold text-rose-200 tracking-wide"
+            style={{ opacity: Math.min(1, hud.sniperWarningAlpha) }}
+          >
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>SNIPER LASER LOCK — TAKE COVER OR DEPLOY SMOKE</span>
+          </div>
+        )}
+
         {hud.radioComms && (
           <div
             className="w-full bg-slate-950/90 border border-amber-500/60 rounded-lg px-3.5 py-2 text-xs text-slate-100"
@@ -352,6 +380,39 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* TOP-RIGHT: Controls, Radar & Combat Feed */}
       <div className="fixed top-4 right-4 flex flex-col items-end gap-2.5">
         <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCycleWeather}
+            title="Cycle Global Weather & Visibility [U]"
+            aria-label="Cycle weather condition"
+            className="h-9 px-2.5 flex items-center gap-1.5 rounded-lg bg-slate-950/88 border border-slate-700/80 text-slate-200 hover:border-sky-400/75 hover:text-white transition-colors text-[11px] font-mono-tabular whitespace-nowrap"
+          >
+            {hud.weather.presetId === 'siberian_blizzard' ? (
+              <Wind className="w-3.5 h-3.5 text-sky-300" />
+            ) : hud.weather.presetId === 'sandstorm' ? (
+              <Wind className="w-3.5 h-3.5 text-orange-400" />
+            ) : hud.weather.presetId === 'arctic_snow' ? (
+              <Snowflake className="w-3.5 h-3.5 text-sky-300" />
+            ) : hud.weather.presetId === 'desert_haze' ? (
+              <Sun className="w-3.5 h-3.5 text-orange-300" />
+            ) : hud.weather.presetId === 'coastal_fog' ? (
+              <CloudFog className="w-3.5 h-3.5 text-slate-300" />
+            ) : (
+              <Sun className="w-3.5 h-3.5 text-amber-300" />
+            )}
+            <span>{hud.weather.label}</span>
+            <span className="text-slate-500">·</span>
+            <span
+              className={
+                hud.weather.presetId === 'sandstorm' || hud.weather.presetId === 'desert_haze'
+                  ? 'text-orange-300'
+                  : 'text-sky-300'
+              }
+            >
+              {hud.weather.visibilityMeters}m
+            </span>
+            <span className="text-[10px] text-slate-400">[U]</span>
+          </button>
           <button
             type="button"
             onClick={onCycleTimeOfDay}
@@ -472,6 +533,20 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
 
         <div className="mt-1 flex flex-col items-center gap-1">
+          {hud.shieldBlockedAlpha > 0.08 && (
+            <div
+              className="px-2.5 py-0.5 rounded bg-slate-950/92 border border-sky-400/80 text-[11px] font-mono-tabular font-bold text-sky-300 flex items-center gap-1.5"
+              style={{ opacity: Math.min(1, hud.shieldBlockedAlpha) }}
+            >
+              <Shield className="w-3 h-3 text-sky-400" />
+              <span>SHIELD BLOCKED · FLANK OR FLASH / FRAG</span>
+            </div>
+          )}
+          {hud.inSmokeScreen && (
+            <div className="px-2.5 py-0.5 rounded bg-slate-950/88 border border-slate-500/70 text-[11px] font-mono-tabular font-bold text-slate-200">
+              CONCEALED IN SMOKE · ENEMY LOS BLOCKED
+            </div>
+          )}
           {hud.grapple.active ? (
             <div className="px-2.5 py-0.5 rounded bg-slate-950/85 border border-amber-500/70 text-[11px] font-mono-tabular font-bold text-amber-300">
               GRAPPLE ACTIVE · SPACE TO VAULT
@@ -601,7 +676,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       </div>
 
-      {/* BOTTOM-CENTER: Tactical Gear Switcher & Pointer-Lock Prompt */}
+      {/* BOTTOM-CENTER: Tactical Backpack, Utility Belt & Pointer-Lock Prompt */}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">
         {!hud.pointerLocked && (
           <button
@@ -609,15 +684,18 @@ export const GameHud: React.FC<GameHudProps> = ({
             onClick={onRequestLock}
             className="pointer-events-auto bg-slate-950/90 border border-slate-700/80 hover:border-amber-400/75 rounded-lg px-4 py-1.5 text-xs text-slate-200 hover:text-white transition-colors whitespace-nowrap"
           >
-            Click to lock mouse aim · WASD Move · E Grapple · G Gear · V Ping · B Streak · I Inspect
+            Click to lock mouse aim · WASD Move · E Grapple · G Gear · {hud.backpack.swapHotkeyLabel} Swap Pack · U Weather · V Ping · B Streak
           </button>
         )}
 
         <TacticalGear
           items={hud.tacticalGear}
           selectedId={hud.selectedGear}
+          backpack={hud.backpack}
           onSelectGear={onSelectGear}
           onDeployGear={onDeployGear}
+          onSwapBackpack={onSwapBackpack}
+          onDeployBackpack={onDeployBackpack}
         />
       </div>
 
@@ -686,8 +764,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {activeWeaponData.name}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 font-mono-tabular mt-0.5">
-                {activeWeaponData.caliber}
+              <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-400 font-mono-tabular mt-0.5">
+                <span>{activeWeaponData.caliber}</span>
+                {activeWeaponData.attachmentTags.length > 0 && (
+                  <>
+                    <span className="text-slate-600">·</span>
+                    <span className="text-sky-300 font-bold">
+                      {activeWeaponData.attachmentTags.join(' · ')}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
