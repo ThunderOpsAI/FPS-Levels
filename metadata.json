@@ -1,5 +1,5 @@
 {
-  "name": "FPS Microgame",
-  "description": "A 3D first-person shooter arena ported to WebGL with Three.js, featuring Blaster, Shotgun, and Charged Disc Launcher weapons, Jetpack flight, HoverBot and Turret AI enemies, compass navigation, and combat objectives.",
+  "name": "FPS Levels",
+  "description": "A Call of Duty-style 3D first-person tactical campaign game in Three.js featuring linear Story Mode missions, 6 realistic firearms, Grappling Hook traversal, Jetpack flight, HoverBot and Turret enemies, and destructible objectives.",
   "requestFramePermissions": []
 }

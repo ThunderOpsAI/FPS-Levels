@@ -1,6 +1,12 @@
 import React from 'react';
 import { Crosshair, Flame } from 'lucide-react';
-import type { CombatFeedEntry } from '../game/types';
+import {
+  TACTICAL_GEAR_SPECS,
+  WEAPON_SPECS,
+  type CombatFeedEntry,
+  type TacticalGearId,
+  type WeaponId,
+} from '../game/types';
 
 interface CombatFeedProps {
   entries: CombatFeedEntry[];
@@ -31,10 +37,9 @@ export const CombatFeed: React.FC<CombatFeedProps> = ({
   if (!showCombo && entries.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-2 w-64">
-      {/* Active Rapid-Kill Combo Counter */}
+    <div className="flex flex-col gap-2 w-60">
       {showCombo && (
-        <div className="bg-slate-950/92 border border-amber-500/80 rounded-lg px-3.5 py-2.5">
+        <div className="bg-slate-950/92 border border-amber-500/80 rounded-lg px-3.5 py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-amber-400">
               <Flame className="w-4 h-4 shrink-0" />
@@ -55,33 +60,41 @@ export const CombatFeed: React.FC<CombatFeedProps> = ({
         </div>
       )}
 
-      {/* Scrolling Combat Kill Feed */}
       {entries.length > 0 && (
         <div
-          className="pointer-events-auto max-h-44 overflow-y-auto flex flex-col gap-1.5 pr-0.5"
+          className="pointer-events-auto max-h-40 overflow-y-auto flex flex-col gap-1.5 pr-0.5"
           aria-label="Combat feed"
         >
           {entries.map((entry) => {
-            const weaponColor =
-              entry.weaponId === 'shotgun'
-                ? 'text-emerald-400'
-                : entry.weaponId === 'launcher'
-                  ? 'text-orange-400'
-                  : 'text-sky-400';
-
+            const accent =
+              entry.weaponId in WEAPON_SPECS
+                ? WEAPON_SPECS[entry.weaponId as WeaponId].accentColor
+                : TACTICAL_GEAR_SPECS[entry.weaponId as TacticalGearId]?.accentColor ?? '#eab308';
             return (
               <div
                 key={entry.id}
-                className="bg-slate-950/84 border border-slate-700/80 rounded-md px-3 py-2 text-xs text-slate-200"
+                className="bg-slate-950/86 border border-slate-700/80 rounded-md px-3 py-1.5 text-xs text-slate-200"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Crosshair className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <Crosshair
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        entry.enemyType === 'objective'
+                          ? 'text-amber-400'
+                          : entry.headshot
+                            ? 'text-yellow-400'
+                            : 'text-rose-400'
+                      }`}
+                    />
                     <span className="font-display font-bold text-white truncate">
                       {entry.enemyLabel}
                     </span>
                   </div>
-                  {entry.comboCount >= 2 ? (
+                  {entry.headshot ? (
+                    <span className="font-mono-tabular text-[10px] font-bold text-yellow-400 whitespace-nowrap">
+                      HEADSHOT
+                    </span>
+                  ) : entry.comboCount >= 2 ? (
                     <span className="font-mono-tabular text-[11px] font-bold text-amber-400 whitespace-nowrap">
                       {entry.comboCount}x {entry.comboLabel}
                     </span>
@@ -92,8 +105,10 @@ export const CombatFeed: React.FC<CombatFeedProps> = ({
                   )}
                 </div>
                 <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-400">
-                  <span>Defeated via</span>
-                  <span className={`font-medium ${weaponColor}`}>{entry.weaponName}</span>
+                  <span>{entry.enemyType === 'objective' ? 'Destroyed via' : 'Eliminated via'}</span>
+                  <span className="font-medium" style={{ color: accent }}>
+                    {entry.weaponName}
+                  </span>
                 </div>
               </div>
             );
