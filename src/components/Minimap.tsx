@@ -3,21 +3,11 @@ import type {
   LevelTheme,
   MinimapEnemy,
   MinimapLayout,
+  MinimapPingMarker,
   SquadMemberHud,
-  TacticalPingHud,
 } from '../game/types';
 
-export interface MinimapPingMarker {
-  id: number;
-  kind: TacticalPingHud['kind'];
-  label: string;
-  worldX: number;
-  worldZ: number;
-  distance: number;
-  opacity: number;
-  pulsePhase: number;
-  remainingRatio: number;
-}
+export type { MinimapPingMarker };
 
 interface MinimapProps {
   layout: MinimapLayout;
@@ -25,7 +15,7 @@ interface MinimapProps {
   playerYawDeg: number;
   enemies: MinimapEnemy[];
   squadMembers: SquadMemberHud[];
-  tacticalPings: MinimapPingMarker[];
+  tacticalPings?: MinimapPingMarker[];
   objective: { x: number; z: number; label: string } | null;
   remainingEnemies: number;
   uavActive: boolean;
@@ -46,6 +36,7 @@ export const Minimap: React.FC<MinimapProps> = ({
   uavSweepAngleDeg,
   levelTheme,
 }) => {
+  const activePings = layout.activePings ?? tacticalPings ?? [];
   const mapSize = 158;
   const viewSpan = uavActive
     ? levelTheme === 'desert'
@@ -304,7 +295,7 @@ export const Minimap: React.FC<MinimapProps> = ({
             );
           })}
 
-          {tacticalPings.map((ping) => {
+          {activePings.map((ping) => {
             if (ping.opacity <= 0.02) return null;
             const rawX = toMapX(ping.worldX);
             const rawY = toMapY(ping.worldZ);

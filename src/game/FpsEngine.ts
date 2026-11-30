@@ -227,6 +227,8 @@ interface TacticalPingRuntime {
   beacon: TacticalPingBeaconRig;
   createdAt: number;
   expiresAt: number;
+  triggeredAtMs: number;
+  minimapExpiresAtMs: number;
   duration: number;
   squadAck: string;
 }
@@ -1860,6 +1862,9 @@ export class FpsEngine {
   }): void {
     audioEngine.playTacticalPing(opts.kind);
 
+    const nowMs = Date.now();
+    const minimapDurationMs = 5000;
+
     // Refresh existing ping if marking the same enemy, pickup, or objective
     const existing = this.tacticalPings.find(
       (p) =>
@@ -1871,6 +1876,8 @@ export class FpsEngine {
       existing.position.copy(opts.position);
       existing.createdAt = this.simTime;
       existing.expiresAt = this.simTime + opts.duration;
+      existing.triggeredAtMs = nowMs;
+      existing.minimapExpiresAtMs = nowMs + minimapDurationMs;
       existing.duration = opts.duration;
       return;
     }
@@ -1903,6 +1910,8 @@ export class FpsEngine {
       beacon,
       createdAt: this.simTime,
       expiresAt: this.simTime + opts.duration,
+      triggeredAtMs: nowMs,
+      minimapExpiresAtMs: nowMs + minimapDurationMs,
       duration: opts.duration,
       squadAck: opts.squadAck,
     });
@@ -5806,6 +5815,8 @@ export class FpsEngine {
         distance: Math.round(dist),
         ttlRatio: Math.max(0, Math.min(1, (ping.expiresAt - this.simTime) / ping.duration)),
         squadAck: ping.squadAck,
+        createdAt: ping.triggeredAtMs,
+        expiresAt: ping.minimapExpiresAtMs,
       };
     });
 

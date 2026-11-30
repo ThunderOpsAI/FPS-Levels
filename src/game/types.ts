@@ -435,6 +435,22 @@ export interface TacticalPingHud {
   distance: number;
   ttlRatio: number;
   squadAck: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface MinimapPingMarker {
+  id: number;
+  kind: TacticalPingKind;
+  label: string;
+  worldX: number;
+  worldZ: number;
+  distance: number;
+  createdAt: number;
+  expiresAt: number;
+  opacity: number;
+  pulsePhase: number;
+  remainingRatio: number;
 }
 
 export interface SquadMemberHud {
@@ -538,6 +554,7 @@ export interface MinimapLayout {
   rects: MinimapRect[];
   ramps: { minX: number; maxX: number; minZ: number; maxZ: number }[];
   tacticalMarkers: TacticalMapMarker[];
+  activePings?: MinimapPingMarker[];
   callouts?: MapCalloutZone[];
   alliedSpawn?: { x: number; z: number; label: string };
   hostileSpawn?: { x: number; z: number; label: string };

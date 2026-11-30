@@ -5,6 +5,31 @@ import {
   createUrbanRuinsLandmark,
 } from './landmarks';
 import {
+  createCityBlockDetails,
+  createDetailedBusStop,
+  createDetailedCafeSet,
+  createDetailedCargoShip,
+  createDetailedCivilianCar,
+  createDetailedCoastalRadar,
+  createDetailedDownedDrone,
+  createDetailedDumpster,
+  createDetailedFireHydrant,
+  createDetailedForklift,
+  createDetailedHighwayGantrySign,
+  createDetailedJerseyBarrier,
+  createDetailedMilitaryTruck,
+  createDetailedPortCrane,
+  createDetailedSandbagCrest,
+  createDetailedStagingCanopy,
+  createDetailedStorageTank,
+  createDetailedStreetLamp,
+  createDetailedTrafficLight,
+  createDetailedUrbanBoxTruck,
+  createDetailedWatchtowerFrame,
+  createSkylineBlockCrown,
+  createUrbanStorefrontSign,
+} from './levelProps';
+import {
   createDefenseRelayModel,
   createExtractionBeaconModel,
   createGrappleAnchorPylon,
@@ -261,13 +286,9 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
 
   // Urban prop materials
   const barrierMat = new THREE.MeshStandardMaterial({ color: 0x7b8187, roughness: 0.88, metalness: 0.08 });
-  const truckBodyMat = new THREE.MeshStandardMaterial({ color: 0x454f3d, roughness: 0.72, metalness: 0.28 });
-  const wreckedHullMat = new THREE.MeshStandardMaterial({ color: 0x2d2926, roughness: 0.85, metalness: 0.35 });
-  const truckDarkMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.65, metalness: 0.45 });
   const steelTrimMat = new THREE.MeshStandardMaterial({ color: 0x333b45, roughness: 0.44, metalness: 0.72 });
   const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.52, metalness: 0.45 });
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d3b52, roughness: 0.22, metalness: 0.65 });
-  const glassDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.85 });
   const awningRedMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.85, metalness: 0.05 });
   const awningGreenMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.85, metalness: 0.05 });
   const lampGlowMat = new THREE.MeshStandardMaterial({
@@ -295,13 +316,6 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     new THREE.MeshStandardMaterial({ color: 0xb0842c, roughness: 0.48, metalness: 0.35 }), // Taxi yellow
     new THREE.MeshStandardMaterial({ color: 0x353b35, roughness: 0.45, metalness: 0.42 }), // Olive SUV
   ];
-
-  // Shared geometries for repeated props
-  const wheelGeom = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 10);
-  const truckWheelGeom = new THREE.CylinderGeometry(0.56, 0.56, 0.44, 10);
-  const lampPoleGeom = new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8);
-  const lampArmGeom = new THREE.BoxGeometry(1.8, 0.14, 0.14);
-  const lampHeadGeom = new THREE.BoxGeometry(0.7, 0.18, 0.36);
 
   // =========================================================================
   // LEVEL BUILDING HELPERS
@@ -402,56 +416,23 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
       mapKind: opts.decorativeOnly ? undefined : 'building',
     });
 
-    // Modular Multi-Story Architectural Details: floor slab ledges, storefront trim, upper setback penthouse, water tower & HVAC
+    // High-detail modular architectural trim: framed parapets, pilasters, awnings, drainpipes, HVAC & trestle water towers
     if (!opts.decorativeOnly) {
-      // Concrete roofline parapet cornice
-      const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.65, 0.55, d + 0.65), barrierMat);
-      cornice.position.set(cx, height + 0.22, cz);
-      group.add(cornice);
-
-      // Ground-floor architectural belt course (separating storefronts from upper stories)
-      const beltCourse = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.36, d + 0.45), barrierMat);
-      beltCourse.position.set(cx, 3.85, cz);
-      group.add(beltCourse);
-
-      // Mid-story projecting concrete ledge / balcony trim on tall buildings
-      if (height >= 14) {
-        const midLedge = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.3, d + 0.5), barrierMat);
-        midLedge.position.set(cx, height * 0.58, cz);
-        group.add(midLedge);
-      }
-
-      // Stepped upper mechanical penthouse + rooftop HVAC / water tower / antenna mast
-      if (w >= 12 && d >= 12) {
-        const phW = Math.min(w * 0.52, 11);
-        const phD = Math.min(d * 0.48, 10);
-        const phH = style === 'office' ? 3.4 : 2.5;
-        const penthouse = new THREE.Mesh(
-          new THREE.BoxGeometry(phW, phH, phD),
-          style === 'office' ? bunkerDarkMat : concreteWallMat,
-        );
-        penthouse.position.set(cx + w * 0.1, height + phH / 2, cz - d * 0.1);
-        penthouse.castShadow = true;
-        group.add(penthouse);
-
-        const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 2.2), steelTrimMat);
-        hvac.position.set(cx - w * 0.2, height + 0.9, cz + d * 0.16);
-        group.add(hvac);
-
-        // Industrial cylindrical water tank or comms mast on select blocks
-        if (style === 'brick' || style === 'plaster') {
-          const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.4, 10), crateWoodMat);
-          tank.position.set(cx - w * 0.22, height + 2.3, cz - d * 0.18);
-          group.add(tank);
-          const tankRoof = new THREE.Mesh(new THREE.ConeGeometry(1.55, 0.85, 10), steelTrimMat);
-          tankRoof.position.set(cx - w * 0.22, height + 3.9, cz - d * 0.18);
-          group.add(tankRoof);
-        } else if (style === 'office') {
-          const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 5.2, 6), steelTrimMat);
-          spire.position.set(cx + w * 0.1, height + phH + 2.6, cz - d * 0.1);
-          group.add(spire);
-        }
-      }
+      group.add(
+        createCityBlockDetails({
+          cx,
+          cz,
+          w,
+          d,
+          height,
+          style,
+          trimMat: barrierMat,
+          penthouseMat: style === 'office' ? bunkerDarkMat : concreteWallMat,
+          woodMat: crateWoodMat,
+          awningMat: style === 'brick' ? awningRedMat : awningGreenMat,
+          beaconMat: beaconRedMat,
+        }),
+      );
     }
   };
 
@@ -561,6 +542,9 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
 
   const addSandbagEmplacement = (x: number, z: number, w: number, d: number, y = 0) => {
     addBox(x, y + 0.65, z, w, 1.3, d, sandbagMat, { mapKind: 'cover' });
+    const crest = createDetailedSandbagCrest(w, d, sandbagMat);
+    crest.position.set(x, y + 1.3, z);
+    group.add(crest);
   };
 
   const addCrateStack = (x: number, y: number, z: number) => {
@@ -579,33 +563,10 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
 
   // Modular commercial alley dumpster (tactical crouch/peek cover + climbable top)
   const addAlleyDumpster = (x: number, z: number, rotY = 0, blueVariant = false) => {
-    const dGroup = new THREE.Group();
+    const bodyMat = blueVariant ? dumpsterBlueMat : dumpsterGreenMat;
+    const dGroup = createDetailedDumpster(bodyMat);
     dGroup.position.set(x, 0, z);
     dGroup.rotation.y = rotY;
-    const bodyMat = blueVariant ? dumpsterBlueMat : dumpsterGreenMat;
-
-    const bin = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.24, 1.45), bodyMat);
-    bin.position.set(0, 0.68, 0);
-    bin.castShadow = true;
-    bin.receiveShadow = true;
-    dGroup.add(bin);
-
-    // Slanted dark rubber twin lids
-    const lidL = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.12, 1.52), truckDarkMat);
-    lidL.position.set(-0.58, 1.34, 0);
-    lidL.rotation.x = 0.08;
-    dGroup.add(lidL);
-    const lidR = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.12, 1.52), truckDarkMat);
-    lidR.position.set(0.58, 1.34, 0);
-    lidR.rotation.x = 0.08;
-    dGroup.add(lidR);
-
-    // Steel side fork pockets
-    for (const sx of [-1.22, 1.22]) {
-      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.62), steelTrimMat);
-      pocket.position.set(sx, 0.68, 0);
-      dGroup.add(pocket);
-    }
     group.add(dGroup);
 
     const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
@@ -764,62 +725,28 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   };
 
   const addStreetLamp = (x: number, z: number, armDirX: number, armDirZ: number) => {
-    const lampGroup = new THREE.Group();
+    const lampGroup = createDetailedStreetLamp({
+      height: 7.6,
+      armDirX,
+      armDirZ,
+      poleMat: steelTrimMat,
+      glowMat: lampGlowMat,
+    });
     lampGroup.position.set(x, 0, z);
-    const pole = new THREE.Mesh(lampPoleGeom, steelTrimMat);
-    pole.position.y = 3.8;
-    lampGroup.add(pole);
-
-    const angle = Math.atan2(armDirX, armDirZ);
-    const arm = new THREE.Mesh(lampArmGeom, steelTrimMat);
-    arm.rotation.y = angle + Math.PI / 2;
-    arm.position.set(armDirX * 0.85, 7.5, armDirZ * 0.85);
-    lampGroup.add(arm);
-
-    const head = new THREE.Mesh(lampHeadGeom, lampGlowMat);
-    head.rotation.y = angle + Math.PI / 2;
-    head.position.set(armDirX * 1.65, 7.36, armDirZ * 1.65);
-    lampGroup.add(head);
-
     group.add(lampGroup);
     streetLamps.push(new THREE.Vector3(x + armDirX * 1.65, 7.0, z + armDirZ * 1.65));
   };
 
   const addCivilianCar = (x: number, z: number, rotY: number, colorIdx: number, wrecked = false) => {
-    const car = new THREE.Group();
+    const variant: 'sedan' | 'suv' | 'taxi' =
+      colorIdx % 5 === 3 ? 'taxi' : colorIdx % 5 === 4 ? 'suv' : 'sedan';
+    const car = createDetailedCivilianCar({
+      bodyMat: carPalette[colorIdx % carPalette.length],
+      variant,
+      wrecked,
+    });
     car.position.set(x, 0, z);
     car.rotation.y = rotY;
-    const mat = wrecked ? wreckedHullMat : carPalette[colorIdx % carPalette.length];
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.82, 4.45), mat);
-    body.position.set(0, 0.72, 0);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    car.add(body);
-
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.66, 2.25), mat);
-    cabin.position.set(0, 1.42, 0.15);
-    cabin.castShadow = true;
-    car.add(cabin);
-
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.56, 2.3), glassDarkMat);
-    windshield.position.set(0, 1.4, 0.15);
-    car.add(windshield);
-
-    if (wrecked) {
-      const ember = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.24, 1.0), emberGlowMat);
-      ember.position.set(0, 1.18, -1.4);
-      car.add(ember);
-    }
-
-    for (const wx of [-1.02, 1.02]) {
-      for (const wz of [-1.35, 1.35]) {
-        const wheel = new THREE.Mesh(wheelGeom, truckDarkMat);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(wx, 0.42, wz);
-        car.add(wheel);
-      }
-    }
     group.add(car);
 
     const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
@@ -833,40 +760,9 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   };
 
   const addMilitaryTruck = (x: number, z: number, rotY = 0, wrecked = false) => {
-    const truck = new THREE.Group();
+    const truck = createDetailedMilitaryTruck({ theme: 'urban', wrecked });
     truck.position.set(x, 0, z);
     truck.rotation.y = rotY;
-    const mat = wrecked ? wreckedHullMat : truckBodyMat;
-
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.9, 4.8), mat);
-    bed.position.set(0, 1.8, 0.9);
-    bed.castShadow = true;
-    bed.receiveShadow = true;
-    truck.add(bed);
-
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.55, 2.1), mat);
-    cab.position.set(0, 1.55, -2.5);
-    cab.castShadow = true;
-    truck.add(cab);
-
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 0.14), glassDarkMat);
-    glass.position.set(0, 1.9, -3.55);
-    truck.add(glass);
-
-    if (wrecked) {
-      const ember = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 1.2), emberGlowMat);
-      ember.position.set(0, 2.38, -2.5);
-      truck.add(ember);
-    }
-
-    for (const wx of [-1.3, 1.3]) {
-      for (const wz of [-2.4, 0.8, 2.3]) {
-        const wheel = new THREE.Mesh(truckWheelGeom, truckDarkMat);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(wx, 0.56, wz);
-        truck.add(wheel);
-      }
-    }
     group.add(truck);
 
     const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
@@ -879,19 +775,49 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     }).visible = false;
   };
 
-  const addFuelTank = (x: number, z: number, radius = 3.4, height = 6.6) => {
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 18), tankMat);
-    cyl.position.set(x, height / 2, z);
-    cyl.castShadow = true;
-    cyl.receiveShadow = true;
-    group.add(cyl);
+  const addUrbanBoxTruck = (
+    x: number,
+    z: number,
+    rotY = 0,
+    wrecked = false,
+    livery: 'white' | 'blue' = 'white',
+  ) => {
+    const truck = createDetailedUrbanBoxTruck({ wrecked, livery });
+    truck.position.set(x, 0, z);
+    truck.rotation.y = rotY;
+    group.add(truck);
 
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      steelTrimMat,
-    );
-    dome.position.set(x, height, z);
-    group.add(dome);
+    const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
+    const bw = isTurned ? 7.0 : 3.0;
+    const bd = isTurned ? 3.0 : 7.0;
+    addBox(x, 1.4, z, bw, 2.8, bd, new THREE.MeshBasicMaterial({ visible: false }), {
+      castShadow: false,
+      receiveShadow: false,
+      mapKind: 'cover',
+    }).visible = false;
+  };
+
+  const addJerseyBarrier = (x: number, z: number, length: number, height: number, depth: number) => {
+    const barrier = createDetailedJerseyBarrier(length, height, depth, barrierMat);
+    barrier.position.set(x, 0, z);
+    group.add(barrier);
+
+    addBox(x, height / 2, z, length, height, depth, new THREE.MeshBasicMaterial({ visible: false }), {
+      castShadow: false,
+      receiveShadow: false,
+      mapKind: 'cover',
+    }).visible = false;
+  };
+
+  const addFuelTank = (x: number, z: number, radius = 3.4, height = 6.6) => {
+    const tank = createDetailedStorageTank({
+      radius,
+      height,
+      tankMat,
+      domeMat: steelTrimMat,
+    });
+    tank.position.set(x, 0, z);
+    group.add(tank);
 
     addBox(x, height / 2, z, radius * 1.78, height, radius * 1.78, new THREE.MeshBasicMaterial({ visible: false }), {
       castShadow: false,
@@ -908,6 +834,9 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
         addBox(x + dx, h / 2, z + dz, 0.4, h, 0.4, steelTrimMat);
       }
     }
+    const frame = createDetailedWatchtowerFrame({ height: h, halfSpan: 2.1, steelMat: steelTrimMat });
+    frame.position.set(x, 0, z);
+    group.add(frame);
     addBox(x, h, z, 5.2, 0.45, 5.2, catwalkMat, { mapKind: 'elevated' });
     addBox(x, h + 0.75, z + 2.45, 5.2, 1.1, 0.3, bunkerDarkMat);
     addBox(x, h + 0.75, z - 2.45, 5.2, 1.1, 0.3, bunkerDarkMat);
@@ -971,11 +900,18 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   ];
   for (const [x1, x2, z1, z2, h, st] of skylineSpecs) {
     addCityBlock(x1, x2, z1, z2, h, st, { decorativeOnly: true });
-    if (h >= 25) {
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), beaconRedMat);
-      beacon.position.set((x1 + x2) / 2, h + 1.2, (z1 + z2) / 2);
-      group.add(beacon);
-    }
+    group.add(
+      createSkylineBlockCrown({
+        cx: (x1 + x2) / 2,
+        cz: (z1 + z2) / 2,
+        w: x2 - x1,
+        d: z2 - z1,
+        height: h,
+        style: st,
+        trimMat: st === 'office' ? bunkerDarkMat : concreteWallMat,
+        beaconMat: beaconRedMat,
+      }),
+    );
   }
 
   // =========================================================================
@@ -1104,8 +1040,20 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   addBox(-22.5, 2.2, 64.4, 3.0, 4.4, 0.8, concreteWallMat, { mapKind: 'wall' });
   addBox(-5.5, 2.2, 64.4, 3.0, 4.4, 0.8, concreteWallMat, { mapKind: 'wall' });
   addBox(-14, 2.2, 64.4, 1.2, 4.4, 0.8, steelTrimMat);
-  // Green storefront sign banner
-  addBox(-14, 4.0, 63.7, 17, 0.8, 0.25, awningGreenMat, { solid: false });
+  // Illuminated Auto-Shop Garage storefront fascia sign
+  const autoShopSign = createUrbanStorefrontSign({
+    text: 'KORSAK AUTO REPAIR',
+    subtext: '24H SERVICE  •  GARAGE BAYS',
+    width: 11.4,
+    height: 1.05,
+    bg: '#134e31',
+    border: '#facc15',
+    textColor: '#f8fafc',
+    emissive: 0x064e3b,
+  });
+  autoShopSign.position.set(-14, 4.05, 63.72);
+  autoShopSign.rotation.y = Math.PI;
+  group.add(autoShopSign);
   // 2nd-floor Overlook Deck / Roof (y=4.4) leaving stairwell slot open at x:-22..-12, z:73..79
   addBox(-14, 4.4, 68.5, 20, 0.45, 9.0, catwalkMat, { mapKind: 'elevated' });
   addBox(-8, 4.4, 76.2, 8.0, 0.45, 6.8, catwalkMat, { mapKind: 'elevated' });
@@ -1148,7 +1096,7 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   // =========================================================================
 
   // --- DISTRICT 1: Korsak Boulevard Ambush & Market Junction ---
-  addBox(-75, 0.75, 118, 4.2, 1.5, 0.9, barrierMat, { mapKind: 'cover' });
+  addJerseyBarrier(-75, 118, 4.2, 1.5, 0.9);
   addDestructibleBarricade('bar-d1-a', -68.5, 114, 0, 4.0);
   addMilitaryTruck(-76.5, 110, 0.14, true); // Burning lead convoy truck
   addCivilianCar(-67.2, 104, -0.1, 0, false);
@@ -1171,14 +1119,14 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   addAlleyDumpster(-43.2, 94.5, Math.PI / 2, false);
   addAlleyDumpster(-46.8, 76.0, Math.PI / 2, true);
   addCrateStack(-46.5, 0, 86);
-  addBox(-43.5, 0.75, 72, 2.2, 1.5, 1.2, barrierMat, { mapKind: 'cover' });
+  addJerseyBarrier(-43.5, 72, 2.2, 1.5, 1.2);
 
   // --- DISTRICT 2: Market Street & Central Civic Plaza ---
   addCivilianCar(-46, 51, Math.PI / 2 + 0.08, 2, false);
   addDestructibleBarricade('bar-d2-a', -39, 55, Math.PI / 2, 4.0);
   addCivilianCar(-34, 58, Math.PI / 2 - 0.22, 4, true);
   addSandbagEmplacement(-28, 52, 1.3, 5.2);
-  addMilitaryTruck(-18, 56, Math.PI / 2 + 0.14, false);
+  addUrbanBoxTruck(-18, 56, Math.PI / 2 + 0.14, false, 'blue');
   addAlleyDumpster(-21.5, 66.5, 0, true); // Outside Auto-Shop Garage bay
   addCivilianCar(-6, 50.5, Math.PI / 2 - 0.1, 1, false);
   addDestructibleBarricade('bar-d2-b', 4, 56.5, Math.PI / 2, 4.2);
@@ -1194,7 +1142,7 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   addSandbagEmplacement(25, 48, 1.3, 6.2);
   addSandbagEmplacement(43, 48, 1.3, 6.2);
   addDestructibleBarricade('bar-d2-plaza', 34, 56.5, 0, 4.8);
-  addBox(34, 0.85, 38, 7.2, 1.7, 1.1, barrierMat, { mapKind: 'cover' });
+  addJerseyBarrier(34, 38, 7.2, 1.7, 1.1);
   addMilitaryTruck(23, 35, 0.45, false);
   addCivilianCar(46, 58, -0.35, 0, true);
   addCrateStack(46, 0, 34);
@@ -1263,13 +1211,13 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
 
   // Station Road x Harbor Drive 90° Turn Blockade
   addSandbagEmplacement(34, -75, 6.8, 1.3);
-  addMilitaryTruck(46, -66, Math.PI / 2 - 0.14, false);
+  addUrbanBoxTruck(46, -66, Math.PI / 2 - 0.14, false, 'white');
   addDestructibleBarricade('bar-d3-harbor1', 53, -72.5, Math.PI / 2, 4.2);
   addCivilianCar(58, -74, Math.PI / 2 + 0.18, 1, true);
   addBox(68, 1.6, -66, 9.2, 3.2, 3.4, containerTanMat, { mapKind: 'cover' });
   addSandbagEmplacement(76, -73, 1.3, 5.4);
   addDestructibleBarricade('bar-d3-harbor2', 84, -73, Math.PI / 2, 4.4);
-  addMilitaryTruck(88, -66, Math.PI / 2, true);
+  addUrbanBoxTruck(88, -66, Math.PI / 2, true, 'blue');
   addAlleyDumpster(64, -78.6, 0, false);
   addAlleyDumpster(82, -61.4, 0, true);
   // Harbor Drive Port Gate Overhead Steel Gantry
@@ -1300,13 +1248,12 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   addSandbagEmplacement(102, -88, 1.4, 8.5);
   addSandbagEmplacement(126, -94, 1.4, 11.0);
   addBox(98, 3.2, -112, 7.5, 6.4, 7.5, bunkerDarkMat, { mapKind: 'building' });
-  const radarMast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 3.8, 8), steelTrimMat);
-  radarMast.position.set(98, 8.3, -112);
-  group.add(radarMast);
-  const radarDish = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 0.5, 0.7, 14), concreteWallMat);
-  radarDish.rotation.x = 0.7;
-  radarDish.position.set(98, 10.5, -111.5);
-  group.add(radarDish);
+  const coastalRadar = createDetailedCoastalRadar({
+    dishMat: concreteWallMat,
+    beaconMat: beaconRedMat,
+  });
+  coastalRadar.position.set(98, 6.4, -112);
+  group.add(coastalRadar);
 
   const extractionRig = createExtractionBeaconModel();
   extractionRig.root.position.copy(extractionPosition);
@@ -1333,11 +1280,6 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     emissiveIntensity: 1.85,
     roughness: 0.25,
   });
-  const signGreenMat = new THREE.MeshStandardMaterial({
-    color: 0x14532d,
-    roughness: 0.55,
-    metalness: 0.22,
-  });
   const cableMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
   const scorchMat = new THREE.MeshStandardMaterial({
     color: 0x1b1918,
@@ -1353,23 +1295,11 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   const shipRedMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.72, metalness: 0.24 });
 
   // 1) Insertion Forward Staging Canopy, Radio Mast & Glowing Road Flares (Korsak Blvd South)
-  const stagingTent = new THREE.Group();
+  const stagingTent = createDetailedStagingCanopy({
+    canvasMat: canvasTentMat,
+    beaconMat: friendlyGreenGlowMat,
+  });
   stagingTent.position.set(-63.4, 0.16, 131.5);
-  for (const [px, pz] of [[-1.1, -2.1], [1.1, -2.1], [-1.1, 2.1], [1.1, 2.1]]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), steelTrimMat);
-    leg.position.set(px, 1.3, pz);
-    stagingTent.add(leg);
-  }
-  const tentRoof = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 4.6), canvasTentMat);
-  tentRoof.position.set(0, 2.65, 0);
-  tentRoof.rotation.z = -0.08;
-  stagingTent.add(tentRoof);
-  const radioMast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 6.2, 6), steelTrimMat);
-  radioMast.position.set(0.8, 3.1, -1.8);
-  stagingTent.add(radioMast);
-  const radioTip = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), friendlyGreenGlowMat);
-  radioTip.position.set(0.8, 6.3, -1.8);
-  stagingTent.add(radioTip);
   group.add(stagingTent);
 
   // Road flares near insertion convoy & scorch marks beneath wrecked vehicles
@@ -1390,44 +1320,62 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     group.add(scorch);
   }
 
-  // 2) Corner Café Sidewalk Seating, Neon Fascia & Market Street Bus Shelter (all non-blocking)
-  const cafeSign = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 5.4), neonCafeMat);
-  cafeSign.position.set(-81.9, 4.18, 93);
+  // 2) Corner Café Sidewalk Seating, Neon Fascia, Traffic Signals, Hydrants & Bus Shelter (all non-blocking)
+  const cafeSign = createUrbanStorefrontSign({
+    text: 'KORSAK CAFÉ',
+    subtext: 'ESPRESSO  •  BAKERY',
+    width: 5.4,
+    height: 0.95,
+    bg: '#451a03',
+    border: '#f59e0b',
+    textColor: '#fef3c7',
+    emissive: 0xd97706,
+  });
+  cafeSign.position.set(-81.88, 4.18, 93);
+  cafeSign.rotation.y = Math.PI / 2;
   group.add(cafeSign);
   for (const tz of [87.4, 98.4]) {
-    const cafeTable = new THREE.Group();
+    const cafeTable = createDetailedCafeSet({
+      tableTopMat: plasterFacadeMat,
+      canopyMat: awningRedMat,
+    });
     cafeTable.position.set(-80.4, 0.16, tz);
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.24, 0.78, 8), steelTrimMat);
-    pedestal.position.y = 0.39;
-    cafeTable.add(pedestal);
-    const tabletop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.07, 12), plasterFacadeMat);
-    tabletop.position.y = 0.8;
-    cafeTable.add(tabletop);
-    const umbrellaPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.35, 6), steelTrimMat);
-    umbrellaPole.position.y = 1.2;
-    cafeTable.add(umbrellaPole);
-    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.42, 8), awningRedMat);
-    canopy.position.y = 2.42;
-    cafeTable.add(canopy);
     group.add(cafeTable);
   }
 
   // Market Street Sidewalk Bus Stop Shelter (tucked flush on south curb, non-blocking)
-  const busStop = new THREE.Group();
+  const busStop = createDetailedBusStop({
+    adMat: neonCafeMat,
+    woodMat: crateWoodMat,
+  });
   busStop.position.set(-46.5, 0.16, 62.7);
-  const stopBack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 0.12), glassDarkMat);
-  stopBack.position.set(0, 1.25, 0.55);
-  busStop.add(stopBack);
-  const stopRoof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 1.5), steelTrimMat);
-  stopRoof.position.set(0, 2.52, 0);
-  busStop.add(stopRoof);
-  const stopBench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.45), crateWoodMat);
-  stopBench.position.set(0, 0.52, 0.22);
-  busStop.add(stopBench);
-  const stopAd = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.8, 1.05), neonCafeMat);
-  stopAd.position.set(2.2, 1.25, 0.05);
-  busStop.add(stopAd);
   group.add(busStop);
+
+  // Cantilever Urban Traffic Lights at Korsak Blvd × Market St & Station Rd × Harbor Dr intersections
+  const trafficLightSpecs: [number, number, number, number, 'red' | 'amber' | 'green'][] = [
+    [-80.2, 62.2, 1, 0, 'red'],
+    [-63.8, 45.8, -1, 0, 'green'],
+    [25.8, -61.8, 1, 0, 'amber'],
+    [42.2, -78.2, -1, 0, 'red'],
+  ];
+  for (const [tx, tz, dirX, dirZ, activeLight] of trafficLightSpecs) {
+    const tl = createDetailedTrafficLight({ armDirX: dirX, armDirZ: dirZ, activeLight });
+    tl.position.set(tx, 0.16, tz);
+    group.add(tl);
+  }
+
+  // Curbside Cast-Iron Fire Hydrants along urban sidewalks (non-blocking)
+  for (const [hx, hz] of [
+    [-79.6, 108],
+    [-64.4, 78],
+    [-32, 61.6],
+    [26.2, -18],
+    [52, -77.8],
+  ]) {
+    const hydrant = createDetailedFireHydrant();
+    hydrant.position.set(hx, 0.16, hz);
+    group.add(hydrant);
+  }
 
   // 3) Overhead Urban Utility Cables spanning streetlamps along Korsak Blvd, Market St & Station Rd
   const addPowerWire = (x1: number, z1: number, x2: number, z2: number, y = 7.35) => {
@@ -1519,27 +1467,14 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
   plazaRing.position.set(34, 0.06, 46);
   group.add(plazaRing);
 
-  const downedDrone = new THREE.Group();
-  downedDrone.position.set(20.5, 0.18, 41.5);
-  downedDrone.rotation.set(0.22, 0.65, -0.35);
-  const droneChassis = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 1.1), wreckedHullMat);
-  downedDrone.add(droneChassis);
-  const droneSpark = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), emberGlowMat);
-  droneSpark.position.set(0.25, 0.18, 0.1);
-  downedDrone.add(droneSpark);
+  const downedDrone = createDetailedDownedDrone();
+  downedDrone.position.set(20.5, 0.24, 41.5);
+  downedDrone.rotation.set(0.18, 0.65, -0.28);
   group.add(downedDrone);
 
   // 5) Station Rd Highway Gantry Signboard, Overhead Pipe Bridge & Warehouse Interior Details
-  const highwaySign = new THREE.Group();
+  const highwaySign = createDetailedHighwayGantrySign();
   highwaySign.position.set(34, 6.55, -6.15);
-  const signPanel = new THREE.Mesh(new THREE.BoxGeometry(11.4, 2.2, 0.22), signGreenMat);
-  highwaySign.add(signPanel);
-  const signTrim = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.4, 0.12), steelTrimMat);
-  signTrim.position.z = -0.1;
-  highwaySign.add(signTrim);
-  const signStripe = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.24, 0.26), lampGlowMat);
-  signStripe.position.set(0, -0.58, 0.02);
-  highwaySign.add(signStripe);
   group.add(highwaySign);
 
   // Overhead industrial pipe bridge spanning Station Road between Warehouse & Fuel Refinery
@@ -1571,71 +1506,29 @@ export function buildStoryLevel01(textures: LevelTextures): StoryLevelData {
     lampFixture.position.set(lx, 7.75, lz);
     group.add(lampFixture);
   }
-  const forklift = new THREE.Group();
+  const forklift = createDetailedForklift(forkliftYellowMat);
   forklift.position.set(-4.5, 0, -27.2);
   forklift.rotation.y = 0.4;
-  const flBody = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.05, 2.2), forkliftYellowMat);
-  flBody.position.y = 0.72;
-  forklift.add(flBody);
-  const flCage = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.1, 1.3), steelTrimMat);
-  flCage.position.set(0, 1.7, -0.2);
-  forklift.add(flCage);
-  const flMast = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.4, 0.18), truckDarkMat);
-  flMast.position.set(0, 1.25, 1.2);
-  forklift.add(flMast);
   group.add(forklift);
   addGrappleAnchor(14, 8.55, -24.5);
 
   // 6) Waterfront Port Landmark: Ship-to-Shore Gantry Crane, Moored Cargo Barge & LZ Approach Strobes
-  const portCrane = new THREE.Group();
+  const portCrane = createDetailedPortCrane({
+    craneMat: craneYellowMat,
+    cabMat: bunkerDarkMat,
+    beaconMat: beaconRedMat,
+  });
   portCrane.position.set(139.2, 0, -96);
-  for (const [lx, lz] of [[-1.2, -9], [1.2, -9], [-1.2, 9], [1.2, 9]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(1.1, 19.5, 1.1), craneYellowMat);
-    leg.position.set(lx, 9.75, lz);
-    leg.castShadow = true;
-    portCrane.add(leg);
-  }
-  const craneCross = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.6, 20.5), craneYellowMat);
-  craneCross.position.set(0, 19.2, 0);
-  portCrane.add(craneCross);
-  const craneBoom = new THREE.Mesh(new THREE.BoxGeometry(36, 1.4, 3.2), craneYellowMat);
-  craneBoom.position.set(10, 20.6, 0);
-  portCrane.add(craneBoom);
-  const craneCab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 2.8), bunkerDarkMat);
-  craneCab.position.set(8, 18.0, 0);
-  portCrane.add(craneCab);
-  const craneBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), beaconRedMat);
-  craneBeacon.position.set(27, 21.6, 0);
-  portCrane.add(craneBeacon);
   group.add(portCrane);
 
   // Moored Coastal Cargo Barge floating just beyond the East seawall
-  const cargoShip = new THREE.Group();
+  const cargoShip = createDetailedCargoShip({
+    hullMat: shipHullMat,
+    redMat: shipRedMat,
+    bridgeMat: concreteWallMat,
+    containerMats: [containerRustMat, containerNavyMat, containerOliveMat, containerTanMat],
+  });
   cargoShip.position.set(158, -0.1, -86);
-  const hullLower = new THREE.Mesh(new THREE.BoxGeometry(13.5, 2.4, 46), shipRedMat);
-  hullLower.position.y = 0.8;
-  cargoShip.add(hullLower);
-  const hullUpper = new THREE.Mesh(new THREE.BoxGeometry(14.0, 3.0, 48), shipHullMat);
-  hullUpper.position.y = 3.2;
-  cargoShip.add(hullUpper);
-  const bridgeHouse = new THREE.Mesh(new THREE.BoxGeometry(11.5, 7.6, 10.5), concreteWallMat);
-  bridgeHouse.position.set(0, 8.2, -16);
-  cargoShip.add(bridgeHouse);
-  const bridgeGlow = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.3, 0.3), neonCafeMat);
-  bridgeGlow.position.set(0, 10.6, -10.6);
-  cargoShip.add(bridgeGlow);
-  const deckStack1 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.2, 11.5), containerRustMat);
-  deckStack1.position.set(0, 6.2, 2);
-  cargoShip.add(deckStack1);
-  const deckStack2 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.2, 11.5), containerNavyMat);
-  deckStack2.position.set(0, 6.2, 15);
-  cargoShip.add(deckStack2);
-  const shipMast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 7.5, 8), steelTrimMat);
-  shipMast.position.set(0, 15.6, -16);
-  cargoShip.add(shipMast);
-  const shipBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), beaconRedMat);
-  shipBeacon.position.set(0, 19.5, -16);
-  cargoShip.add(shipBeacon);
   group.add(cargoShip);
 
   // Waterfront Helipad Corner Approach Strobe Posts

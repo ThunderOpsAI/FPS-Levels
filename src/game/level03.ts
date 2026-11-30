@@ -5,6 +5,18 @@ import {
   createUrbanRuinsLandmark,
 } from './landmarks';
 import {
+  createDesertCitadelDetails,
+  createDetailedAssaultHelicopter,
+  createDetailedBazaarStall,
+  createDetailedDesertMrap,
+  createDetailedMilitaryTruck,
+  createDetailedSandbagCrest,
+  createDetailedStorageTank,
+  createDetailedStreetLamp,
+  createDetailedSummitDish,
+  createDetailedWatchtowerFrame,
+} from './levelProps';
+import {
   createDefenseRelayModel,
   createExtractionBeaconModel,
   createGrappleAnchorPylon,
@@ -92,10 +104,6 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
   const rustSteelMat = new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.72, metalness: 0.42 });
   const armorSandMat = new THREE.MeshStandardMaterial({ color: 0x9c8664, roughness: 0.68, metalness: 0.32 });
   const barrierMat = new THREE.MeshStandardMaterial({ color: 0xa89882, roughness: 0.88, metalness: 0.08 });
-  const truckBodyMat = new THREE.MeshStandardMaterial({ color: 0x877455, roughness: 0.74, metalness: 0.24 });
-  const wreckedHullMat = new THREE.MeshStandardMaterial({ color: 0x2f2822, roughness: 0.88, metalness: 0.34 });
-  const truckDarkMat = new THREE.MeshStandardMaterial({ color: 0x1d1b19, roughness: 0.68, metalness: 0.42 });
-  const glassDarkMat = new THREE.MeshStandardMaterial({ color: 0x101c28, roughness: 0.14, metalness: 0.86 });
   const reservoirWaterMat = new THREE.MeshStandardMaterial({
     color: 0x136275,
     roughness: 0.18,
@@ -130,12 +138,6 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
     emissive: 0x10b981,
     emissiveIntensity: 2.3,
   });
-
-  // Shared geometries
-  const truckWheelGeom = new THREE.CylinderGeometry(0.58, 0.58, 0.46, 10);
-  const lampPoleGeom = new THREE.CylinderGeometry(0.11, 0.17, 8.2, 8);
-  const lampArmGeom = new THREE.BoxGeometry(2.0, 0.15, 0.15);
-  const lampHeadGeom = new THREE.BoxGeometry(0.75, 0.2, 0.38);
 
   // =========================================================================
   // LEVEL BUILDING HELPERS
@@ -252,19 +254,19 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
     });
 
     if (!opts.decorativeOnly && style !== 'cliff') {
-      // Sun-bleached sandstone roof parapet merlons / cornice rim
-      const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.55, d + 0.55), barrierMat);
-      cornice.position.set(cx, height + 0.22, cz);
-      group.add(cornice);
-      if (w >= 14 && d >= 14) {
-        const cupola = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w * 0.4, 8), 2.4, Math.min(d * 0.4, 8)), sandstoneMat);
-        cupola.position.set(cx + w * 0.12, height + 1.4, cz - d * 0.12);
-        group.add(cupola);
-        const satDish = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.3, 0.45, 10), dishWhiteMat);
-        satDish.rotation.x = 0.65;
-        satDish.position.set(cx - w * 0.18, height + 1.5, cz + d * 0.15);
-        group.add(satDish);
-      }
+      group.add(
+        createDesertCitadelDetails({
+          cx,
+          cz,
+          w,
+          d,
+          height,
+          style,
+          masonryMat: sandstoneMat,
+          trimMat: barrierMat,
+          dishMat: dishWhiteMat,
+        }),
+      );
     }
   };
 
@@ -331,6 +333,9 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
 
   const addSandbagEmplacement = (x: number, z: number, w: number, d: number, y = 0) => {
     addBox(x, y + 0.68, z, w, 1.36, d, sandbagMat, { mapKind: 'cover' });
+    const crest = createDetailedSandbagCrest(w, d, sandbagMat);
+    crest.position.set(x, y + 1.36, z);
+    group.add(crest);
   };
 
   const addCrateStack = (x: number, y: number, z: number) => {
@@ -476,66 +481,22 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
   };
 
   const addStreetLamp = (x: number, z: number, armDirX: number, armDirZ: number) => {
-    const lampGroup = new THREE.Group();
+    const lampGroup = createDetailedStreetLamp({
+      height: 8.2,
+      armDirX,
+      armDirZ,
+      poleMat: steelTrimMat,
+      glowMat: lampGlowMat,
+    });
     lampGroup.position.set(x, 0, z);
-    const pole = new THREE.Mesh(lampPoleGeom, steelTrimMat);
-    pole.position.y = 4.1;
-    lampGroup.add(pole);
-
-    const angle = Math.atan2(armDirX, armDirZ);
-    const arm = new THREE.Mesh(lampArmGeom, steelTrimMat);
-    arm.rotation.y = angle + Math.PI / 2;
-    arm.position.set(armDirX * 0.95, 8.1, armDirZ * 0.95);
-    lampGroup.add(arm);
-
-    const head = new THREE.Mesh(lampHeadGeom, lampGlowMat);
-    head.rotation.y = angle + Math.PI / 2;
-    head.position.set(armDirX * 1.85, 7.96, armDirZ * 1.85);
-    lampGroup.add(head);
-
     group.add(lampGroup);
     streetLamps.push(new THREE.Vector3(x + armDirX * 1.85, 7.6, z + armDirZ * 1.85));
   };
 
   const addDesertTruck = (x: number, z: number, rotY = 0, wrecked = false) => {
-    const truck = new THREE.Group();
+    const truck = createDetailedMilitaryTruck({ theme: 'desert', wrecked });
     truck.position.set(x, 0, z);
     truck.rotation.y = rotY;
-    const mat = wrecked ? wreckedHullMat : truckBodyMat;
-
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.95, 5.0), mat);
-    bed.position.set(0, 1.82, 0.9);
-    bed.castShadow = true;
-    bed.receiveShadow = true;
-    truck.add(bed);
-
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.72, 4.7), awningOchreMat);
-    canopy.position.set(0, 3.05, 0.9);
-    truck.add(canopy);
-
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 2.2), mat);
-    cab.position.set(0, 1.6, -2.6);
-    cab.castShadow = true;
-    truck.add(cab);
-
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.65, 0.14), glassDarkMat);
-    glass.position.set(0, 1.95, -3.7);
-    truck.add(glass);
-
-    if (wrecked) {
-      const ember = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.34, 1.3), emberGlowMat);
-      ember.position.set(0, 2.45, -2.55);
-      truck.add(ember);
-    }
-
-    for (const wx of [-1.35, 1.35]) {
-      for (const wz of [-2.5, 0.85, 2.4]) {
-        const wheel = new THREE.Mesh(truckWheelGeom, truckDarkMat);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(wx, 0.58, wz);
-        truck.add(wheel);
-      }
-    }
     group.add(truck);
 
     const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
@@ -549,37 +510,9 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
   };
 
   const addDesertMrap = (x: number, z: number, rotY = 0) => {
-    const apc = new THREE.Group();
+    const apc = createDetailedDesertMrap();
     apc.position.set(x, 0, z);
     apc.rotation.y = rotY;
-
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.65, 6.8), armorSandMat);
-    hull.position.set(0, 1.22, 0);
-    hull.castShadow = true;
-    hull.receiveShadow = true;
-    apc.add(hull);
-
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.85, 3.6), armorSandMat);
-    cab.position.set(0, 2.38, -0.4);
-    apc.add(cab);
-
-    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.72, 8), steelTrimMat);
-    turret.position.set(0, 3.05, -0.35);
-    apc.add(turret);
-
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 3.2, 8), steelTrimMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 3.1, -2.35);
-    apc.add(barrel);
-
-    for (const wx of [-1.62, 1.62]) {
-      for (const wz of [-2.2, 0.2, 2.2]) {
-        const wheel = new THREE.Mesh(truckWheelGeom, truckDarkMat);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(wx, 0.62, wz);
-        apc.add(wheel);
-      }
-    }
     group.add(apc);
 
     const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
@@ -620,22 +553,10 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
   };
 
   const addBazaarStall = (x: number, z: number, rotY = 0, awningIdx = 0) => {
-    const stall = new THREE.Group();
+    const awningMat = awningIdx % 3 === 0 ? awningTerracottaMat : awningIdx % 3 === 1 ? awningOchreMat : awningTealMat;
+    const stall = createDetailedBazaarStall({ awningMat, woodMat: crateWoodMat });
     stall.position.set(x, 0, z);
     stall.rotation.y = rotY;
-    const awningMat = awningIdx % 3 === 0 ? awningTerracottaMat : awningIdx % 3 === 1 ? awningOchreMat : awningTealMat;
-    for (const [px, pz] of [[-1.6, -0.9], [1.6, -0.9], [-1.6, 0.9], [1.6, 0.9]]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.8, 6), crateWoodMat);
-      post.position.set(px, 1.4, pz);
-      stall.add(post);
-    }
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.14, 2.3), awningMat);
-    roof.position.set(0, 2.85, 0);
-    roof.rotation.x = 0.14;
-    stall.add(roof);
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.95, 1.1), crateWoodMat);
-    counter.position.set(0, 0.48, 0.25);
-    stall.add(counter);
     group.add(stall);
   };
 
@@ -646,6 +567,9 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
         addBox(x + dx, h / 2, z + dz, 0.48, h, 0.48, sandstoneMat);
       }
     }
+    const frame = createDetailedWatchtowerFrame({ height: h, halfSpan: 2.2, steelMat: steelTrimMat });
+    frame.position.set(x, 0, z);
+    group.add(frame);
     addBox(x, h, z, 5.8, 0.48, 5.8, catwalkMat, { mapKind: 'elevated' });
     addBox(x, h + 0.8, z + 2.7, 5.8, 1.15, 0.36, sandstoneMat);
     addBox(x, h + 0.8, z - 2.7, 5.8, 1.15, 0.36, sandstoneMat);
@@ -656,18 +580,14 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
   };
 
   const addFuelTank = (x: number, z: number, radius = 3.8, height = 7.8) => {
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 18), tankMat);
-    cyl.position.set(x, height / 2, z);
-    cyl.castShadow = true;
-    cyl.receiveShadow = true;
-    group.add(cyl);
-
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      steelTrimMat,
-    );
-    dome.position.set(x, height, z);
-    group.add(dome);
+    const tank = createDetailedStorageTank({
+      radius,
+      height,
+      tankMat,
+      domeMat: steelTrimMat,
+    });
+    tank.position.set(x, 0, z);
+    group.add(tank);
 
     addBox(x, height / 2, z, radius * 1.76, height, radius * 1.76, new THREE.MeshBasicMaterial({ visible: false }), {
       castShadow: false,
@@ -1128,45 +1048,18 @@ export function buildStoryLevel03(textures: LevelTextures): StoryLevelData {
 
   // ICONIC SUMMIT LANDMARK: Colossal Parabolic Satellite Uplink Array & Command Obelisk Tower (NE Summit)
   addCitadelBlock(274, 308, -288, -246, 18, 'dam');
-  const dishBase = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.8, 5.2, 12), steelTrimMat);
-  dishBase.position.set(290, 20.6, -266);
-  group.add(dishBase);
-  const giantDish = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 2.2, 3.2, 18), dishWhiteMat);
-  giantDish.position.set(290, 26.2, -264);
-  giantDish.rotation.x = 0.65;
-  giantDish.rotation.z = -0.25;
-  group.add(giantDish);
-  const dishFeed = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 7.5, 8), steelTrimMat);
-  dishFeed.position.set(288.5, 29.8, -260);
-  dishFeed.rotation.x = 0.65;
-  group.add(dishFeed);
-  const dishBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), beaconRedMat);
-  dishBeacon.position.set(287.5, 33.2, -257.5);
-  group.add(dishBeacon);
+  const summitDish = createDetailedSummitDish({
+    dishMat: dishWhiteMat,
+    beaconMat: beaconRedMat,
+  });
+  summitDish.position.set(290, 18.0, -266);
+  group.add(summitDish);
   addSearchlightTower('sl-l3-summit', 275, 18.3, -248, -Math.PI * 0.72, 0.95, 0.42, 0.48, 3.4);
 
   // Parked Desert Heavy Assault Rotorcraft Silhouette on South Summit Pad (non-blocking landmark)
-  const parkedHeli = new THREE.Group();
+  const parkedHeli = createDetailedAssaultHelicopter({ hullMat: armorSandMat });
   parkedHeli.position.set(276, 0, -172);
   parkedHeli.rotation.y = -0.65;
-  const hBody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 12.2), armorSandMat);
-  hBody.position.y = 2.0;
-  parkedHeli.add(hBody);
-  const hCockpit = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 3.2), glassDarkMat);
-  hCockpit.position.set(0, 2.35, 6.2);
-  parkedHeli.add(hCockpit);
-  const hTail = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.3, 8.6), armorSandMat);
-  hTail.position.set(0, 2.6, -9.2);
-  parkedHeli.add(hTail);
-  const hRotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 1.2, 8), steelTrimMat);
-  hRotorHub.position.set(0, 3.8, 0.5);
-  parkedHeli.add(hRotorHub);
-  const hBlade1 = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.12, 0.52), truckDarkMat);
-  hBlade1.position.set(0, 4.35, 0.5);
-  parkedHeli.add(hBlade1);
-  const hBlade2 = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 15.5), truckDarkMat);
-  hBlade2.position.set(0, 4.35, 0.5);
-  parkedHeli.add(hBlade2);
   group.add(parkedHeli);
 
   // =========================================================================

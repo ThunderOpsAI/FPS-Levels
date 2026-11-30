@@ -207,7 +207,17 @@ function createBuildingFacadeTexture(
   ctx.fillRect(0, 0, 512, 512);
 
   if (opts.brickLines) {
-    ctx.strokeStyle = 'rgba(30, 18, 14, 0.22)';
+    // Staggered running-bond masonry courses with subtle tone variation
+    for (let row = 0; row < 32; row++) {
+      const y = row * 16;
+      const offset = (row % 2) * 20;
+      for (let bx = -20 + offset; bx < 512; bx += 40) {
+        const shade = (Math.random() - 0.5) * 22;
+        ctx.fillStyle = shade > 0 ? `rgba(255,235,215,${shade / 240})` : `rgba(18,10,8,${-shade / 220})`;
+        ctx.fillRect(bx + 1, y + 1, 38, 14);
+      }
+    }
+    ctx.strokeStyle = 'rgba(26, 16, 12, 0.26)';
     ctx.lineWidth = 1.5;
     for (let y = 0; y < 512; y += 16) {
       ctx.beginPath();
@@ -217,77 +227,125 @@ function createBuildingFacadeTexture(
     }
   }
 
-  addGrain(ctx, 512, 512, 3400, 0.08);
+  addGrain(ctx, 512, 512, 3600, 0.085);
 
-  // Ground-floor concrete plinth / storefront wainscot
+  // Ground-floor concrete plinth / storefront wainscot + recessed transom band
   ctx.fillStyle = opts.groundHex;
   ctx.fillRect(0, 412, 512, 100);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.fillRect(0, 414, 512, 5);
   ctx.fillStyle = opts.trimHex;
-  ctx.fillRect(0, 400, 512, 14);
-  ctx.fillRect(0, 0, 512, 18);
+  ctx.fillRect(0, 398, 512, 16);
+  ctx.fillRect(0, 0, 512, 20);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+  ctx.fillRect(0, 20, 512, 5);
 
-  // Story floor ledges
-  const topArea = 384;
+  // Story floor ledges & detailed recessed windows
+  const topArea = 382;
   const rowH = topArea / opts.windowRows;
   const colW = 512 / opts.windowCols;
 
   for (let r = 0; r < opts.windowRows; r++) {
-    const ry = 22 + r * rowH;
-    // Horizontal cornice ledge
+    const ry = 24 + r * rowH;
+    // Horizontal cornice ledge + underside drop shadow
     ctx.fillStyle = opts.trimHex;
     ctx.fillRect(0, ry + rowH - 8, 512, 6);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.fillRect(0, ry + rowH - 2, 512, 4);
 
     for (let c = 0; c < opts.windowCols; c++) {
-      const wx = c * colW + colW * 0.2;
-      const ww = colW * 0.6;
-      const wy = ry + rowH * 0.14;
-      const wh = rowH * 0.62;
+      const wx = c * colW + colW * 0.19;
+      const ww = colW * 0.62;
+      const wy = ry + rowH * 0.15;
+      const wh = rowH * 0.6;
 
-      // Recessed window frame
-      ctx.fillStyle = '#1b2028';
-      ctx.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+      // Stone window lintel header cap with shadow underneath
+      ctx.fillStyle = opts.trimHex;
+      ctx.fillRect(wx - 7, wy - 10, ww + 14, 7);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      ctx.fillRect(wx - 5, wy - 3, ww + 10, 4);
+
+      // Recessed deep window frame
+      ctx.fillStyle = '#181e26';
+      ctx.fillRect(wx - 4, wy - 2, ww + 8, wh + 6);
 
       // Glass pane (dark dusty reflection or occasional warm interior glow)
       const lit = Math.random() < opts.warmLitChance;
       const glassGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
       if (lit) {
-        glassGrad.addColorStop(0, '#c2924e');
-        glassGrad.addColorStop(1, '#75532a');
+        glassGrad.addColorStop(0, '#d4a359');
+        glassGrad.addColorStop(0.6, '#9c6f33');
+        glassGrad.addColorStop(1, '#684722');
       } else {
-        glassGrad.addColorStop(0, '#2c3d4f');
-        glassGrad.addColorStop(0.55, '#1d2733');
-        glassGrad.addColorStop(1, '#121820');
+        glassGrad.addColorStop(0, '#33485e');
+        glassGrad.addColorStop(0.5, '#1e2a38');
+        glassGrad.addColorStop(1, '#111820');
       }
       ctx.fillStyle = glassGrad;
       ctx.fillRect(wx, wy, ww, wh);
 
+      // Subtle diagonal glass specular reflection streak
+      ctx.fillStyle = 'rgba(215, 232, 250, 0.12)';
+      ctx.beginPath();
+      ctx.moveTo(wx + 2, wy + 2);
+      ctx.lineTo(wx + ww * 0.45, wy + 2);
+      ctx.lineTo(wx + 2, wy + wh * 0.55);
+      ctx.closePath();
+      ctx.fill();
+
+      // Occasional half-drawn interior venetian blinds for lived-in variety
+      if (Math.random() < 0.38) {
+        const blindH = wh * (0.28 + Math.random() * 0.28);
+        ctx.fillStyle = lit ? 'rgba(65, 42, 18, 0.42)' : 'rgba(180, 188, 196, 0.22)';
+        ctx.fillRect(wx, wy, ww, blindH);
+      }
+
       // Mullion crossbars
-      ctx.fillStyle = '#2a3038';
+      ctx.fillStyle = '#28303a';
       ctx.fillRect(wx + ww * 0.48, wy, 3, wh);
       ctx.fillRect(wx, wy + wh * 0.46, ww, 3);
 
-      // Concrete window sill
+      // Projecting concrete window sill + drop shadow
       ctx.fillStyle = opts.trimHex;
-      ctx.fillRect(wx - 6, wy + wh + 2, ww + 12, 6);
+      ctx.fillRect(wx - 7, wy + wh + 2, ww + 14, 6);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.fillRect(wx - 5, wy + wh + 8, ww + 10, 4);
+
+      // Occasional exterior window AC unit sitting on sill
+      if (!lit && Math.random() < 0.16 && ww >= 26) {
+        const acW = Math.min(22, ww * 0.44);
+        ctx.fillStyle = '#8b939c';
+        ctx.fillRect(wx + ww - acW - 2, wy + wh - 11, acW, 13);
+        ctx.fillStyle = '#2c323b';
+        ctx.fillRect(wx + ww - acW + 1, wy + wh - 8, acW - 6, 8);
+      }
     }
   }
 
-  // Ground-floor dark shop windows / doors
+  // Ground-floor recessed shopfront display windows, mullions & transom panels
   for (let c = 0; c < opts.windowCols; c++) {
-    const sx = c * colW + colW * 0.14;
-    const sw = colW * 0.72;
-    ctx.fillStyle = '#171d24';
-    ctx.fillRect(sx, 428, sw, 78);
-    ctx.fillStyle = '#253240';
-    ctx.fillRect(sx + 5, 433, sw - 10, 52);
+    const sx = c * colW + colW * 0.12;
+    const sw = colW * 0.76;
+    ctx.fillStyle = '#151b22';
+    ctx.fillRect(sx, 424, sw, 82);
+    const shopGrad = ctx.createLinearGradient(sx, 429, sx, 492);
+    shopGrad.addColorStop(0, '#2a3a4a');
+    shopGrad.addColorStop(1, '#141c24');
+    ctx.fillStyle = shopGrad;
+    ctx.fillRect(sx + 5, 429, sw - 10, 56);
+    // Storefront transom bar & metallic kickplate
+    ctx.fillStyle = '#38424d';
+    ctx.fillRect(sx + 4, 444, sw - 8, 3);
+    ctx.fillStyle = '#4e555e';
+    ctx.fillRect(sx + 4, 488, sw - 8, 16);
   }
 
-  // Subtle grime streaking from roof edge
-  const grime = ctx.createLinearGradient(0, 0, 0, 96);
-  grime.addColorStop(0, 'rgba(12, 14, 18, 0.34)');
+  // Subtle rainwater weathering & grime streaking from roof edge
+  const grime = ctx.createLinearGradient(0, 0, 0, 108);
+  grime.addColorStop(0, 'rgba(12, 14, 18, 0.36)');
   grime.addColorStop(1, 'rgba(12, 14, 18, 0)');
   ctx.fillStyle = grime;
-  ctx.fillRect(0, 0, 512, 96);
+  ctx.fillRect(0, 0, 512, 108);
 
   return finalizeTexture(canvas, anisotropy);
 }

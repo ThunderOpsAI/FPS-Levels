@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 import {
+  createArcticBunkerDetails,
+  createDetailedArcticTransportPlane,
+  createDetailedIcebreakerTug,
+  createDetailedMilitaryTruck,
+  createDetailedRadarDome,
+  createDetailedSandbagCrest,
+  createDetailedStorageTank,
+  createDetailedStreetLamp,
+  createDetailedTrackedTank,
+  createDetailedWatchtowerFrame,
+} from './levelProps';
+import {
   createDefenseRelayModel,
   createExtractionBeaconModel,
   createGrappleAnchorPylon,
@@ -86,10 +98,7 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   const steelTrimMat = new THREE.MeshStandardMaterial({ color: 0x3b4958, roughness: 0.46, metalness: 0.68 });
   const armorHullMat = new THREE.MeshStandardMaterial({ color: 0x52616e, roughness: 0.62, metalness: 0.42 });
   const barrierMat = new THREE.MeshStandardMaterial({ color: 0x8e9eab, roughness: 0.86, metalness: 0.1 });
-  const truckBodyMat = new THREE.MeshStandardMaterial({ color: 0x536157, roughness: 0.72, metalness: 0.28 });
   const wreckedHullMat = new THREE.MeshStandardMaterial({ color: 0x2c3035, roughness: 0.84, metalness: 0.36 });
-  const truckDarkMat = new THREE.MeshStandardMaterial({ color: 0x1a2029, roughness: 0.66, metalness: 0.45 });
-  const glassDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f1c2e, roughness: 0.15, metalness: 0.85 });
   const radomeMat = new THREE.MeshStandardMaterial({ color: 0xd9e5f0, roughness: 0.48, metalness: 0.15 });
   const hazardOrangeMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.56, metalness: 0.35 });
   const pipeCyanMat = new THREE.MeshStandardMaterial({ color: 0x2c5c75, roughness: 0.42, metalness: 0.62 });
@@ -110,12 +119,6 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
     emissive: 0xdc2626,
     emissiveIntensity: 2.2,
   });
-
-  // Shared geometries
-  const truckWheelGeom = new THREE.CylinderGeometry(0.58, 0.58, 0.46, 10);
-  const lampPoleGeom = new THREE.CylinderGeometry(0.12, 0.17, 8.2, 8);
-  const lampArmGeom = new THREE.BoxGeometry(2.0, 0.15, 0.15);
-  const lampHeadGeom = new THREE.BoxGeometry(0.75, 0.2, 0.38);
 
   // =========================================================================
   // LEVEL BUILDING HELPERS
@@ -223,19 +226,20 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
       mapKind: opts.decorativeOnly ? undefined : 'building',
     });
 
-    // Snowdrift roof cap & steel antenna / exhaust vents
+    // High-detail armored arctic bunker buttresses, snow cornice, exhaust stacks & comms array
     if (!opts.decorativeOnly) {
-      const snowTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.45, d + 0.5), snowCapMat);
-      snowTrim.position.set(cx, height + 0.18, cz);
-      group.add(snowTrim);
-      if (w >= 14 && d >= 14) {
-        const vent = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 2.8), steelTrimMat);
-        vent.position.set(cx - w * 0.18, height + 1.1, cz + d * 0.12);
-        group.add(vent);
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 6.2, 6), steelTrimMat);
-        mast.position.set(cx + w * 0.2, height + 3.1, cz - d * 0.15);
-        group.add(mast);
-      }
+      group.add(
+        createArcticBunkerDetails({
+          cx,
+          cz,
+          w,
+          d,
+          height,
+          style,
+          buttressMat: barrierMat,
+          accentMat: hazardOrangeMat,
+        }),
+      );
     }
   };
 
@@ -538,6 +542,9 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
 
   const addSandbagEmplacement = (x: number, z: number, w: number, d: number, y = 0) => {
     addBox(x, y + 0.68, z, w, 1.36, d, sandbagMat, { mapKind: 'cover' });
+    const crest = createDetailedSandbagCrest(w, d, sandbagMat);
+    crest.position.set(x, y + 1.36, z);
+    group.add(crest);
   };
 
   const addCrateStack = (x: number, y: number, z: number) => {
@@ -683,66 +690,22 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   };
 
   const addStreetLamp = (x: number, z: number, armDirX: number, armDirZ: number) => {
-    const lampGroup = new THREE.Group();
+    const lampGroup = createDetailedStreetLamp({
+      height: 8.2,
+      armDirX,
+      armDirZ,
+      poleMat: steelTrimMat,
+      glowMat: lampGlowMat,
+    });
     lampGroup.position.set(x, 0, z);
-    const pole = new THREE.Mesh(lampPoleGeom, steelTrimMat);
-    pole.position.y = 4.1;
-    lampGroup.add(pole);
-
-    const angle = Math.atan2(armDirX, armDirZ);
-    const arm = new THREE.Mesh(lampArmGeom, steelTrimMat);
-    arm.rotation.y = angle + Math.PI / 2;
-    arm.position.set(armDirX * 0.95, 8.1, armDirZ * 0.95);
-    lampGroup.add(arm);
-
-    const head = new THREE.Mesh(lampHeadGeom, lampGlowMat);
-    head.rotation.y = angle + Math.PI / 2;
-    head.position.set(armDirX * 1.85, 7.96, armDirZ * 1.85);
-    lampGroup.add(head);
-
     group.add(lampGroup);
     streetLamps.push(new THREE.Vector3(x + armDirX * 1.85, 7.6, z + armDirZ * 1.85));
   };
 
   const addMilitaryTruck = (x: number, z: number, rotY = 0, wrecked = false) => {
-    const truck = new THREE.Group();
+    const truck = createDetailedMilitaryTruck({ theme: 'arctic', wrecked });
     truck.position.set(x, 0, z);
     truck.rotation.y = rotY;
-    const mat = wrecked ? wreckedHullMat : truckBodyMat;
-
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.95, 5.0), mat);
-    bed.position.set(0, 1.82, 0.9);
-    bed.castShadow = true;
-    bed.receiveShadow = true;
-    truck.add(bed);
-
-    const snowRoof = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 4.7), snowCapMat);
-    snowRoof.position.set(0, 2.84, 0.9);
-    truck.add(snowRoof);
-
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 2.2), mat);
-    cab.position.set(0, 1.6, -2.6);
-    cab.castShadow = true;
-    truck.add(cab);
-
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.65, 0.14), glassDarkMat);
-    glass.position.set(0, 1.95, -3.7);
-    truck.add(glass);
-
-    if (wrecked) {
-      const ember = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.34, 1.3), emberGlowMat);
-      ember.position.set(0, 2.45, -2.55);
-      truck.add(ember);
-    }
-
-    for (const wx of [-1.35, 1.35]) {
-      for (const wz of [-2.5, 0.85, 2.4]) {
-        const wheel = new THREE.Mesh(truckWheelGeom, truckDarkMat);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(wx, 0.58, wz);
-        truck.add(wheel);
-      }
-    }
     group.add(truck);
 
     const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
@@ -755,40 +718,12 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
     }).visible = false;
   };
 
-  // Tracked Siberian Armored APC / Tank prop (iconic heavy military cover!)
+  // Tracked Siberian Armored Main Battle Tank (iconic heavy military cover!)
   const addArmoredVehicle = (x: number, z: number, rotY = 0) => {
-    const apc = new THREE.Group();
-    apc.position.set(x, 0, z);
-    apc.rotation.y = rotY;
-
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.55, 6.8), armorHullMat);
-    hull.position.set(0, 1.15, 0);
-    hull.castShadow = true;
-    hull.receiveShadow = true;
-    apc.add(hull);
-
-    const treadL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.95, 6.6), truckDarkMat);
-    treadL.position.set(-1.6, 0.52, 0);
-    apc.add(treadL);
-    const treadR = treadL.clone();
-    treadR.position.x = 1.6;
-    apc.add(treadR);
-
-    const turret = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 0.85, 8), armorHullMat);
-    turret.position.set(0, 2.28, -0.35);
-    turret.castShadow = true;
-    apc.add(turret);
-
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 3.8, 8), steelTrimMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 2.34, -2.6);
-    apc.add(barrel);
-
-    const snowDeck = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 5.8), snowCapMat);
-    snowDeck.position.set(0, 1.98, 0.25);
-    apc.add(snowDeck);
-
-    group.add(apc);
+    const tank = createDetailedTrackedTank({ theme: 'arctic' });
+    tank.position.set(x, 0, z);
+    tank.rotation.y = rotY;
+    group.add(tank);
 
     const isTurned = Math.abs(Math.sin(rotY)) > 0.5;
     const bw = isTurned ? 7.2 : 3.8;
@@ -801,25 +736,15 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   };
 
   const addCryoTank = (x: number, z: number, radius = 4.0, height = 8.4) => {
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 18), cryoTankMat);
-    cyl.position.set(x, height / 2, z);
-    cyl.castShadow = true;
-    cyl.receiveShadow = true;
-    group.add(cyl);
-
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      snowCapMat,
-    );
-    dome.position.set(x, height, z);
-    group.add(dome);
-
-    const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius + 0.08, radius + 0.08, 0.55, 18),
-      hazardOrangeMat,
-    );
-    band.position.set(x, height * 0.68, z);
-    group.add(band);
+    const tank = createDetailedStorageTank({
+      radius,
+      height,
+      tankMat: cryoTankMat,
+      domeMat: snowCapMat,
+      bandMat: hazardOrangeMat,
+    });
+    tank.position.set(x, 0, z);
+    group.add(tank);
 
     addBox(x, height / 2, z, radius * 1.78, height, radius * 1.78, new THREE.MeshBasicMaterial({ visible: false }), {
       castShadow: false,
@@ -836,6 +761,9 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
         addBox(x + dx, h / 2, z + dz, 0.42, h, 0.42, steelTrimMat);
       }
     }
+    const frame = createDetailedWatchtowerFrame({ height: h, halfSpan: 2.2, steelMat: steelTrimMat });
+    frame.position.set(x, 0, z);
+    group.add(frame);
     addBox(x, h, z, 5.6, 0.48, 5.6, catwalkMat, { mapKind: 'elevated' });
     addBox(x, h + 0.78, z + 2.65, 5.6, 1.15, 0.34, bunkerDarkMat);
     addBox(x, h + 0.78, z - 2.65, 5.6, 1.15, 0.34, bunkerDarkMat);
@@ -846,25 +774,14 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   };
 
   const addRadarDome = (x: number, y: number, z: number, radius = 9.2) => {
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.92, radius * 1.05, 4.2, 16),
-      arcticBunkerMat,
-    );
-    plinth.position.set(x, y + 2.1, z);
-    plinth.castShadow = true;
-    group.add(plinth);
-
-    const dome = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(radius, 2),
+    const rd = createDetailedRadarDome({
+      radius,
+      plinthMat: arcticBunkerMat,
       radomeMat,
-    );
-    dome.position.set(x, y + 4.0 + radius * 0.55, z);
-    dome.castShadow = true;
-    group.add(dome);
-
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), beaconRedMat);
-    beacon.position.set(x, y + 4.0 + radius * 1.56, z);
-    group.add(beacon);
+      beaconMat: beaconRedMat,
+    });
+    rd.position.set(x, y, z);
+    group.add(rd);
   };
 
   // =========================================================================
@@ -1758,25 +1675,13 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   group.add(guardConsole);
 
   // 4) Frozen-In Soviet Icebreaker Tugboat Wreck on Yenisei River South of Bridge (iconic landmark!)
-  const frozenTug = new THREE.Group();
+  const frozenTug = createDetailedIcebreakerTug({
+    rustHullMat,
+    cabinMat: arcticBunkerMat,
+    accentMat: hazardOrangeMat,
+  });
   frozenTug.position.set(-74, 0.1, 124);
   frozenTug.rotation.set(0.08, 0.42, -0.14);
-  const tugHull = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.1, 19.5), rustHullMat);
-  tugHull.position.y = 1.2;
-  tugHull.castShadow = true;
-  frozenTug.add(tugHull);
-  const tugSnow = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.3, 18.6), snowCapMat);
-  tugSnow.position.y = 2.85;
-  frozenTug.add(tugSnow);
-  const tugCabin = new THREE.Mesh(new THREE.BoxGeometry(5.0, 4.4, 6.2), arcticBunkerMat);
-  tugCabin.position.set(0, 4.9, -2.5);
-  frozenTug.add(tugCabin);
-  const tugStack = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 4.2, 10), hazardOrangeMat);
-  tugStack.position.set(0, 6.4, 2.8);
-  frozenTug.add(tugStack);
-  const tugBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), beaconRedMat);
-  tugBeacon.position.set(0, 8.2, -2.5);
-  frozenTug.add(tugBeacon);
   group.add(frozenTug);
 
   // Red navigation beacons atop Frozen Yenisei Bridge truss arches
@@ -1853,37 +1758,12 @@ export function buildStoryLevel02(textures: LevelTextures): StoryLevelData {
   }
 
   // 7) Glacier Airfield Parked Arctic Transport Aircraft & Illuminated Runway Approach Lights
-  const arcticPlane = new THREE.Group();
+  const arcticPlane = createDetailedArcticTransportPlane({
+    fuselageMat: planeFuselageMat,
+    trimMat: planeTrimMat,
+  });
   arcticPlane.position.set(222, 0, -206);
   arcticPlane.rotation.y = -0.35;
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.5, 20, 14), planeFuselageMat);
-  fuselage.rotation.x = Math.PI / 2;
-  fuselage.position.y = 2.6;
-  fuselage.castShadow = true;
-  arcticPlane.add(fuselage);
-  const noseCone = new THREE.Mesh(new THREE.ConeGeometry(1.72, 3.2, 12), planeTrimMat);
-  noseCone.rotation.x = Math.PI / 2;
-  noseCone.position.set(0, 2.55, 11.4);
-  arcticPlane.add(noseCone);
-  const wings = new THREE.Mesh(new THREE.BoxGeometry(24.5, 0.45, 3.6), planeFuselageMat);
-  wings.position.set(0, 3.85, 1.0);
-  wings.castShadow = true;
-  arcticPlane.add(wings);
-  const wingStripe = new THREE.Mesh(new THREE.BoxGeometry(24.6, 0.48, 0.9), planeTrimMat);
-  wingStripe.position.set(0, 3.87, 1.0);
-  arcticPlane.add(wingStripe);
-  for (const ex of [-5.2, 5.2]) {
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.62, 3.4, 10), steelTrimMat);
-    engine.rotation.x = Math.PI / 2;
-    engine.position.set(ex, 3.3, 2.4);
-    arcticPlane.add(engine);
-  }
-  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 3.6), planeTrimMat);
-  tailFin.position.set(0, 5.6, -8.5);
-  arcticPlane.add(tailFin);
-  const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.3, 2.2), planeFuselageMat);
-  tailPlane.position.set(0, 7.6, -8.8);
-  arcticPlane.add(tailPlane);
   group.add(arcticPlane);
 
   // Illuminated Runway Edge Approach Lights leading onto Glacier Helipad LZ

@@ -1199,6 +1199,32 @@ class AudioEngine {
     return preferred ?? null;
   }
 
+  private static readonly VOICEOVER_TRACKS: Record<string, string> = {
+    vo_briefing_mission_01:
+      'Operation Korsak Spear. Syndicate forces have locked down Korsak City from the Boulevard through the waterfront terminal. Clear the ambush checkpoint, neutralize the Civic Plaza Defense Relay, and push through the freight depot to the harbor extraction pad.',
+    vo_briefing_mission_02:
+      'Operation Whiteout Breach. Heavy infantry and armored patrols hold the Severny-9 Siberian listening complex. Fight across the ice ridge, dismantle the central jamming relay, and secure the mountain summit extraction landing zone.',
+    vo_briefing_mission_03:
+      'Operation Sunbreaker Gambit. Elite Syndicate garrisons have fortified the ancient desert citadel overlooking the valley. Breach the bazaar choke points, destroy the command relay inside the inner fortress, and hold the courtyard helipad for extraction.',
+  };
+
+  public playVoiceover(
+    trackKey: string,
+    overrideScript?: string,
+    options?: { rate?: number; pitch?: number },
+  ): void {
+    const resolvedScript = (overrideScript ?? AudioEngine.VOICEOVER_TRACKS[trackKey] ?? '').trim();
+    if (!resolvedScript) {
+      this.stopVoiceover(false);
+      return;
+    }
+    this.playNarrativeTrack(trackKey, resolvedScript, options);
+  }
+
+  public stopVoiceover(playCloseTone = false): void {
+    this.stopNarrativeTrack(playCloseTone);
+  }
+
   public playNarrativeTrack(
     trackId: string,
     text: string,
