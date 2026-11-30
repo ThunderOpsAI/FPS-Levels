@@ -21,6 +21,7 @@ interface MenuOverlaysProps {
   hud: HudSnapshot;
   muted: boolean;
   musicMuted: boolean;
+  narrativeVolume: number;
   sensitivity: number;
   onRetryCheckpoint: () => void;
   onResume: () => void;
@@ -29,6 +30,7 @@ interface MenuOverlaysProps {
   onBackToStart: () => void;
   onToggleMute: () => void;
   onToggleMusicMute: () => void;
+  onNarrativeVolumeChange: (val: number) => void;
   onSensitivityChange: (val: number) => void;
   onChangeBackpackHotkey: (code: BackpackSwapKeyCode) => void;
 }
@@ -43,6 +45,7 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
   hud,
   muted,
   musicMuted,
+  narrativeVolume,
   sensitivity,
   onRetryCheckpoint,
   onResume,
@@ -51,6 +54,7 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
   onBackToStart,
   onToggleMute,
   onToggleMusicMute,
+  onNarrativeVolumeChange,
   onSensitivityChange,
   onChangeBackpackHotkey,
 }) => {
@@ -148,6 +152,31 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
                 <Music className="w-3.5 h-3.5" />
                 <span>{muted || musicMuted ? 'Off' : 'On'}</span>
               </button>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs text-slate-300">
+                <div>
+                  <div>Narrative Volume</div>
+                  <div className="text-[11px] text-slate-500">Briefing voice-over audio</div>
+                </div>
+                <span className="font-mono-tabular text-white">
+                  {muted || narrativeVolume <= 0.001
+                    ? 'Off'
+                    : `${Math.round(narrativeVolume * 100)}%`}
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Narrative Volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={narrativeVolume}
+                disabled={muted}
+                onChange={(e) => onNarrativeVolumeChange(parseFloat(e.target.value))}
+                className="mt-2 w-full accent-amber-400 disabled:opacity-45"
+              />
             </div>
 
             <div className="flex items-center justify-between gap-3">
