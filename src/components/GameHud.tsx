@@ -62,7 +62,7 @@ function wrapDeg(delta: number): number {
 }
 
 const MINIMAP_PING_PERSIST_MS = 5000;
-const MINIMAP_PING_FADE_MS = 1200;
+const MINIMAP_PING_FADE_MS = 1000;
 const MINIMAP_PING_PULSE_PERIOD_MS = 1200;
 
 interface TrackedMinimapPing {
@@ -84,10 +84,11 @@ interface SeenPingMeta {
 function useMinimapPingMarkers(tacticalPings: TacticalPingHud[]): MinimapPingMarker[] {
   const trackedRef = useRef<Map<number, TrackedMinimapPing>>(new Map());
   const seenMetaRef = useRef<Map<number, SeenPingMeta>>(new Map());
+  const [hasActiveMarkers, setHasActiveMarkers] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => performance.now());
 
-  // Monitor hud.tacticalPings: start a 5-second minimap marker when triggered/refreshed,
-  // and prevent already-expired markers from re-entering the DOM while the 3D beacon persists
+  // Listen to hud.tacticalPings: register newly triggered or refreshed pings for a 5-second
+  // persistent minimap marker lifecycle and avoid re-adding expired pings while 3D beacons live on.
   useEffect(() => {
     const now = performance.now();
     const map = trackedRef.current;
@@ -100,7 +101,6 @@ function useMinimapPingMarkers(tacticalPings: TacticalPingHud[]): MinimapPingMar
       const existing = map.get(ping.id);
 
       if (!prevMeta) {
-        // Newly triggered tactical ping — persist for 5 seconds on the minimap
         seen.set(ping.id, { lastTtlRatio: ping.ttlRatio, expired: false });
         map.set(ping.id, {
           id: ping.id,
@@ -138,14 +138,14 @@ function useMinimapPingMarkers(tacticalPings: TacticalPingHud[]): MinimapPingMar
       }
     }
 
-    // Clean up seen metadata for pings that have left the engine completely
+    // Release metadata once a ping has completely left the engine
     for (const id of Array.from(seen.keys())) {
       if (!activeIds.has(id)) {
         seen.delete(id);
       }
     }
 
-    // Prune markers whose 5-second duration has elapsed
+    // Prune markers whose 5-second persistence window has elapsed
     for (const [id, entry] of map.entries()) {
       if (now >= entry.expiresAt) {
         map.delete(id);
@@ -154,14 +154,16 @@ function useMinimapPingMarkers(tacticalPings: TacticalPingHud[]): MinimapPingMar
       }
     }
 
+    setHasActiveMarkers(map.size > 0);
     setNowMs(now);
   }, [tacticalPings]);
 
-  // Animate pulse ring & fade-out, automatically removing markers from the DOM at 5.0s
-  const hasMarkers = trackedRef.current.size > 0;
+  // Run a single steady animation loop only while minimap ping markers are active,
+  // smoothly fading them out and removing them from the DOM after 5 seconds.
   useEffect(() => {
-    if (!hasMarkers) return;
+    if (!hasActiveMarkers) return;
     let rafId = 0;
+
     const step = () => {
       const now = performance.now();
       const map = trackedRef.current;
@@ -176,11 +178,14 @@ function useMinimapPingMarkers(tacticalPings: TacticalPingHud[]): MinimapPingMar
       setNowMs(now);
       if (map.size > 0) {
         rafId = window.requestAnimationFrame(step);
+      } else {
+        setHasActiveMarkers(false);
       }
     };
+
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [hasMarkers, tacticalPings]);
+  }, [hasActiveMarkers]);
 
   return useMemo(() => {
     const markers: MinimapPingMarker[] = [];

@@ -18,7 +18,9 @@ class AudioEngine {
   private narrativeActive = false;
   private activeNarrativeTrackId: string | null = null;
   private narrativeRequestToken = 0;
+  private narrativeSpeakTimer: number | null = null;
   private narrativeFallbackTimer: number | null = null;
+  private activeUtterance: SpeechSynthesisUtterance | null = null;
   private narrativeListeners = new Set<(state: NarrativeAudioState) => void>();
 
   public unlock(): void {
@@ -1205,6 +1207,12 @@ class AudioEngine {
     const cleanedText = text.trim();
     if (!cleanedText) return;
 
+    const synth =
+      typeof window !== 'undefined' && 'speechSynthesis' in window
+        ? window.speechSynthesis
+        : null;
+    const wasSpeaking = Boolean(synth && (synth.speaking || synth.pending));
+
     this.unlock();
     this.stopNarrativeTrack(false);
     if (this.muted) return;
@@ -1217,48 +1225,60 @@ class AudioEngine {
     // Subtle Overlord comms open squelch via Web Audio
     this.playRadioChirp();
 
-    const synth =
-      typeof window !== 'undefined' && 'speechSynthesis' in window
-        ? window.speechSynthesis
-        : null;
-
     if (synth && typeof SpeechSynthesisUtterance !== 'undefined') {
-      try {
-        synth.cancel();
-        const utterance = new SpeechSynthesisUtterance(cleanedText);
-        utterance.rate = options?.rate ?? 0.98;
-        utterance.pitch = options?.pitch ?? 0.92;
-        utterance.volume = 0.9;
+      const startSpeech = () => {
+        if (this.narrativeRequestToken !== token || this.muted) return;
+        try {
+          const utterance = new SpeechSynthesisUtterance(cleanedText);
+          utterance.rate = options?.rate ?? 0.98;
+          utterance.pitch = options?.pitch ?? 0.92;
+          utterance.volume = 0.9;
 
-        const voice = this.selectTacticalVoice(synth);
-        if (voice) {
-          utterance.voice = voice;
-          utterance.lang = voice.lang;
-        } else {
-          utterance.lang = 'en-US';
-        }
-
-        const finish = (playCloseTone: boolean) => {
-          if (this.narrativeRequestToken !== token) return;
-          this.narrativeActive = false;
-          this.activeNarrativeTrackId = null;
-          if (playCloseTone && !this.muted) {
-            this.playRadioSignoff();
+          const voice = this.selectTacticalVoice(synth);
+          if (voice) {
+            utterance.voice = voice;
+            utterance.lang = voice.lang;
+          } else {
+            utterance.lang = 'en-US';
           }
-          this.emitNarrativeState();
-        };
 
-        utterance.onend = () => finish(true);
-        utterance.onerror = () => finish(false);
+          const finish = (playCloseTone: boolean) => {
+            if (this.narrativeRequestToken !== token) return;
+            this.activeUtterance = null;
+            this.narrativeActive = false;
+            this.activeNarrativeTrackId = null;
+            if (playCloseTone && !this.muted) {
+              this.playRadioSignoff();
+            }
+            this.emitNarrativeState();
+          };
 
-        synth.speak(utterance);
-        return;
-      } catch {
-        // Fall through to Web Audio fallback timer below
+          utterance.onend = () => finish(true);
+          utterance.onerror = () => finish(false);
+
+          this.activeUtterance = utterance;
+          synth.speak(utterance);
+        } catch {
+          this.startNarrativeFallbackTimer(token, cleanedText);
+        }
+      };
+
+      if (wasSpeaking) {
+        // Brief handoff delay avoids Chromium swallowing speak() right after cancel()
+        this.narrativeSpeakTimer = window.setTimeout(() => {
+          this.narrativeSpeakTimer = null;
+          startSpeech();
+        }, 45);
+      } else {
+        startSpeech();
       }
+      return;
     }
 
-    // Fallback duration when SpeechSynthesis is unavailable
+    this.startNarrativeFallbackTimer(token, cleanedText);
+  }
+
+  private startNarrativeFallbackTimer(token: number, cleanedText: string): void {
     const estimatedMs = Math.max(2400, Math.min(9000, cleanedText.length * 42));
     this.narrativeFallbackTimer = window.setTimeout(() => {
       if (this.narrativeRequestToken !== token) return;
@@ -1272,9 +1292,18 @@ class AudioEngine {
 
   public stopNarrativeTrack(playCloseTone = false): void {
     this.narrativeRequestToken++;
+    if (this.narrativeSpeakTimer !== null) {
+      window.clearTimeout(this.narrativeSpeakTimer);
+      this.narrativeSpeakTimer = null;
+    }
     if (this.narrativeFallbackTimer !== null) {
       window.clearTimeout(this.narrativeFallbackTimer);
       this.narrativeFallbackTimer = null;
+    }
+    if (this.activeUtterance) {
+      this.activeUtterance.onend = null;
+      this.activeUtterance.onerror = null;
+      this.activeUtterance = null;
     }
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
