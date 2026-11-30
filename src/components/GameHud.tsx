@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Anchor,
@@ -19,10 +19,10 @@ import {
   VolumeX,
   Wind,
 } from 'lucide-react';
-import type { HudSnapshot, KillstreakId, TacticalGearId } from '../game/types';
+import type { HudSnapshot, KillstreakId, TacticalGearId, TacticalPingHud } from '../game/types';
 import { CombatFeed } from './CombatFeed';
 import { KillstreakBar } from './KillstreakBar';
-import { Minimap } from './Minimap';
+import { Minimap, type MinimapPingMarker } from './Minimap';
 import { ObjectiveTracker } from './ObjectiveTracker';
 import { TacticalGear } from './TacticalGear';
 import { TacticalPingOverlay } from './TacticalPingOverlay';
@@ -61,6 +61,156 @@ function wrapDeg(delta: number): number {
   return d;
 }
 
+const MINIMAP_PING_PERSIST_MS = 5000;
+const MINIMAP_PING_FADE_MS = 1200;
+const MINIMAP_PING_PULSE_PERIOD_MS = 1200;
+
+interface TrackedMinimapPing {
+  id: number;
+  kind: TacticalPingHud['kind'];
+  label: string;
+  worldX: number;
+  worldZ: number;
+  distance: number;
+  triggeredAt: number;
+  expiresAt: number;
+}
+
+interface SeenPingMeta {
+  lastTtlRatio: number;
+  expired: boolean;
+}
+
+function useMinimapPingMarkers(tacticalPings: TacticalPingHud[]): MinimapPingMarker[] {
+  const trackedRef = useRef<Map<number, TrackedMinimapPing>>(new Map());
+  const seenMetaRef = useRef<Map<number, SeenPingMeta>>(new Map());
+  const [nowMs, setNowMs] = useState<number>(() => performance.now());
+
+  // Monitor hud.tacticalPings: start a 5-second minimap marker when triggered/refreshed,
+  // and prevent already-expired markers from re-entering the DOM while the 3D beacon persists
+  useEffect(() => {
+    const now = performance.now();
+    const map = trackedRef.current;
+    const seen = seenMetaRef.current;
+    const activeIds = new Set<number>();
+
+    for (const ping of tacticalPings) {
+      activeIds.add(ping.id);
+      const prevMeta = seen.get(ping.id);
+      const existing = map.get(ping.id);
+
+      if (!prevMeta) {
+        // Newly triggered tactical ping — persist for 5 seconds on the minimap
+        seen.set(ping.id, { lastTtlRatio: ping.ttlRatio, expired: false });
+        map.set(ping.id, {
+          id: ping.id,
+          kind: ping.kind,
+          label: ping.label,
+          worldX: ping.worldX,
+          worldZ: ping.worldZ,
+          distance: ping.distance,
+          triggeredAt: now,
+          expiresAt: now + MINIMAP_PING_PERSIST_MS,
+        });
+      } else {
+        const refreshed = ping.ttlRatio > prevMeta.lastTtlRatio + 0.15;
+        prevMeta.lastTtlRatio = ping.ttlRatio;
+
+        if (refreshed) {
+          prevMeta.expired = false;
+          map.set(ping.id, {
+            id: ping.id,
+            kind: ping.kind,
+            label: ping.label,
+            worldX: ping.worldX,
+            worldZ: ping.worldZ,
+            distance: ping.distance,
+            triggeredAt: now,
+            expiresAt: now + MINIMAP_PING_PERSIST_MS,
+          });
+        } else if (existing && !prevMeta.expired) {
+          existing.kind = ping.kind;
+          existing.label = ping.label;
+          existing.worldX = ping.worldX;
+          existing.worldZ = ping.worldZ;
+          existing.distance = ping.distance;
+        }
+      }
+    }
+
+    // Clean up seen metadata for pings that have left the engine completely
+    for (const id of Array.from(seen.keys())) {
+      if (!activeIds.has(id)) {
+        seen.delete(id);
+      }
+    }
+
+    // Prune markers whose 5-second duration has elapsed
+    for (const [id, entry] of map.entries()) {
+      if (now >= entry.expiresAt) {
+        map.delete(id);
+        const meta = seen.get(id);
+        if (meta) meta.expired = true;
+      }
+    }
+
+    setNowMs(now);
+  }, [tacticalPings]);
+
+  // Animate pulse ring & fade-out, automatically removing markers from the DOM at 5.0s
+  const hasMarkers = trackedRef.current.size > 0;
+  useEffect(() => {
+    if (!hasMarkers) return;
+    let rafId = 0;
+    const step = () => {
+      const now = performance.now();
+      const map = trackedRef.current;
+      const seen = seenMetaRef.current;
+      for (const [id, entry] of map.entries()) {
+        if (now >= entry.expiresAt) {
+          map.delete(id);
+          const meta = seen.get(id);
+          if (meta) meta.expired = true;
+        }
+      }
+      setNowMs(now);
+      if (map.size > 0) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [hasMarkers, tacticalPings]);
+
+  return useMemo(() => {
+    const markers: MinimapPingMarker[] = [];
+    for (const entry of trackedRef.current.values()) {
+      const remainingMs = Math.max(0, entry.expiresAt - nowMs);
+      if (remainingMs <= 0) continue;
+      const elapsedMs = Math.max(0, nowMs - entry.triggeredAt);
+      const remainingRatio = Math.max(0, Math.min(1, remainingMs / MINIMAP_PING_PERSIST_MS));
+      const opacity =
+        remainingMs < MINIMAP_PING_FADE_MS
+          ? Math.max(0, remainingMs / MINIMAP_PING_FADE_MS)
+          : 1;
+      const pulsePhase = (elapsedMs % MINIMAP_PING_PULSE_PERIOD_MS) / MINIMAP_PING_PULSE_PERIOD_MS;
+
+      markers.push({
+        id: entry.id,
+        kind: entry.kind,
+        label: entry.label,
+        worldX: entry.worldX,
+        worldZ: entry.worldZ,
+        distance: entry.distance,
+        opacity,
+        pulsePhase,
+        remainingRatio,
+      });
+    }
+    return markers;
+  }, [nowMs]);
+}
+
 export const GameHud: React.FC<GameHudProps> = ({
   hud,
   muted,
@@ -77,6 +227,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onTriggerPing,
   onActivateKillstreak,
 }) => {
+  const minimapPingMarkers = useMinimapPingMarkers(hud.tacticalPings);
   const activeWeaponData = hud.weapons.find((w) => w.id === hud.activeWeapon) ?? hud.weapons[0];
   const healthPct = Math.max(0, Math.min(100, (hud.health / hud.maxHealth) * 100));
   const targetLocked = hud.pointingAtEnemy;
@@ -102,6 +253,15 @@ export const GameHud: React.FC<GameHudProps> = ({
   const shotgunRadius = (hud.isAiming ? 12 : 16) + spread * 12;
   const isLowAmmo = activeWeaponData.ammo <= Math.max(1, Math.floor(activeWeaponData.magSize * 0.25));
   const hitColor = hud.hitMarkerHeadshot ? '#facc15' : '#fb923c';
+  const tdmMinutes = Math.floor(Math.max(0, hud.tdm.remainingSeconds) / 60);
+  const tdmSeconds = Math.max(0, hud.tdm.remainingSeconds) % 60;
+  const tdmClockLabel = `${tdmMinutes}:${tdmSeconds.toString().padStart(2, '0')}`;
+  const tdmDifficultyLabel =
+    hud.tdm.difficulty === 'recruit'
+      ? 'Recruit Bots'
+      : hud.tdm.difficulty === 'veteran'
+        ? 'Veteran Bots'
+        : 'Standard Bots';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 select-none overflow-hidden">
@@ -138,6 +298,34 @@ export const GameHud: React.FC<GameHudProps> = ({
           </svg>
         </div>
       )}
+
+      {/* TDM Respawn Countdown Overlay & Spawn Protection Notice */}
+      {hud.gameMode === 'tdm' && hud.tdm.respawnRemainingSec > 0 && (
+        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/65">
+          <div className="rounded-xl bg-slate-950/95 border border-rose-500/50 px-7 py-5 text-center shadow-2xl">
+            <div className="text-xs font-mono-tabular font-bold uppercase tracking-wider text-rose-400">
+              Eliminated by Bravo
+            </div>
+            <div className="mt-1 font-display text-2xl font-bold text-white">
+              Respawning in{' '}
+              <span className="font-mono-tabular text-sky-400">
+                {hud.tdm.respawnRemainingSec.toFixed(1)}s
+              </span>
+            </div>
+            <div className="mt-1.5 text-xs font-mono-tabular text-slate-400">
+              Alpha {hud.tdm.alphaScore} · Bravo {hud.tdm.bravoScore}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {hud.gameMode === 'tdm' &&
+        hud.tdm.respawnRemainingSec <= 0 &&
+        hud.tdm.spawnProtectionActive && (
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded bg-slate-950/88 border border-sky-400/50 text-[11px] font-mono-tabular font-semibold text-sky-300">
+            Spawn Protection Active
+          </div>
+        )}
 
       {/* Damage flashes & subtle Flashbang glare */}
       {hud.flashGlareAlpha > 0.01 && (
@@ -215,16 +403,55 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* TOP-LEFT: Dynamic Real-Time ObjectiveTracker, Killstreaks + Notification Toasts */}
+      {/* TOP-LEFT: Story ObjectiveTracker or TDM Scoreboard, Killstreaks + Notification Toasts */}
       <div className="fixed top-4 left-4 flex flex-col gap-2.5 w-72">
-        <ObjectiveTracker
-          missionCode={hud.missionCode}
-          missionTitle={hud.missionTitle}
-          sectorName={hud.sectorName}
-          currentCallout={hud.currentCallout}
-          objectives={hud.objectives}
-          relayHealthRatio={hud.relayHealthRatio}
-        />
+        {hud.gameMode === 'tdm' ? (
+          <div className="bg-slate-950/92 border border-sky-500/40 rounded-lg px-3.5 py-3 text-slate-100 shadow-lg">
+            <div className="flex items-center justify-between text-[11px] font-mono-tabular">
+              <span className="font-bold uppercase tracking-wider text-sky-400">
+                TDM · {tdmDifficultyLabel}
+              </span>
+              <span className="font-bold text-white">{tdmClockLabel}</span>
+            </div>
+
+            <div className="mt-2 grid grid-cols-3 items-center gap-2 border-y border-slate-800/90 py-2">
+              <div>
+                <div className="text-[10px] font-mono-tabular uppercase text-sky-300">Alpha</div>
+                <div className="font-display text-2xl font-bold font-mono-tabular text-sky-400 leading-none">
+                  {hud.tdm.alphaScore}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-[10px] font-mono-tabular text-slate-400">FIRST TO</div>
+                <div className="font-mono-tabular text-sm font-bold text-amber-300">
+                  {hud.tdm.scoreLimit}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] font-mono-tabular uppercase text-rose-300">Bravo</div>
+                <div className="font-display text-2xl font-bold font-mono-tabular text-rose-400 leading-none">
+                  {hud.tdm.bravoScore}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between text-[11px] font-mono-tabular text-slate-300">
+              <span className="truncate">{hud.currentCallout ?? hud.sectorName}</span>
+              <span className="whitespace-nowrap text-slate-200">
+                K {hud.tdm.playerKills} · D {hud.tdm.playerDeaths}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <ObjectiveTracker
+            missionCode={hud.missionCode}
+            missionTitle={hud.missionTitle}
+            sectorName={hud.sectorName}
+            currentCallout={hud.currentCallout}
+            objectives={hud.objectives}
+            relayHealthRatio={hud.relayHealthRatio}
+          />
+        )}
 
         <KillstreakBar
           killstreak={hud.killstreak}
@@ -453,13 +680,37 @@ export const GameHud: React.FC<GameHudProps> = ({
           playerYawDeg={hud.playerYawDeg}
           enemies={hud.minimapEnemies}
           squadMembers={hud.squadMembers}
-          tacticalPings={hud.tacticalPings}
+          tacticalPings={minimapPingMarkers}
           objective={hud.minimapObjective}
           remainingEnemies={Math.max(0, hud.totalEnemies - hud.enemiesKilled)}
           uavActive={hud.killstreak.uavActive}
           uavSweepAngleDeg={hud.killstreak.uavSweepAngleDeg}
           levelTheme={hud.levelTheme}
         />
+
+        {/* Compact Live Operator Coins & XP Level Bar */}
+        <div className="w-[186px] bg-slate-950/88 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tabular">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-amber-400">
+              {hud.economy.coins.toLocaleString()} Coins
+            </span>
+            <span className="font-bold text-sky-300">LV {hud.economy.level}</span>
+          </div>
+          <div className="mt-1 h-1 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className="h-full bg-sky-400 transition-all duration-200"
+              style={{ width: `${Math.round(hud.economy.levelProgressRatio * 100)}%` }}
+            />
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+            <span>
+              {hud.economy.currentLevelXp}/{hud.economy.xpForNextLevel} XP
+            </span>
+            {hud.economy.matchCoinsEarned > 0 && (
+              <span className="text-emerald-400">+{hud.economy.matchCoinsEarned}</span>
+            )}
+          </div>
+        </div>
 
         <CombatFeed
           entries={hud.combatFeed}

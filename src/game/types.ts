@@ -1,5 +1,9 @@
 export type GamePhase = 'intro' | 'playing' | 'paused' | 'won' | 'lost';
 
+export type GameMode = 'story' | 'tdm';
+
+export type BotDifficulty = 'recruit' | 'standard' | 'veteran';
+
 export type MissionId = 'mission_01' | 'mission_02' | 'mission_03';
 
 export type LevelTheme = 'urban' | 'arctic' | 'desert';
@@ -337,10 +341,47 @@ export const WEAPON_SPECS: Record<WeaponId, WeaponSpec> = {
 };
 
 export type AttachmentSlot = 'muzzle' | 'optic' | 'magazine';
-export type MuzzleAttachmentId = 'none' | 'suppressor' | 'compensator';
-export type OpticAttachmentId = 'none' | 'reflex' | 'acog';
-export type MagazineAttachmentId = 'none' | 'extended' | 'fastmag';
+export type MuzzleAttachmentId = 'none' | 'suppressor' | 'compensator' | 'heavy_barrel';
+export type OpticAttachmentId = 'none' | 'reflex' | 'acog' | 'thermal_holo';
+export type MagazineAttachmentId = 'none' | 'extended' | 'fastmag' | 'ap_rounds';
 export type AttachmentId = MuzzleAttachmentId | OpticAttachmentId | MagazineAttachmentId;
+
+export type SkillId =
+  | 'vitality_plates'
+  | 'sleight_of_hand'
+  | 'sprinter_rig'
+  | 'tactical_grapple'
+  | 'bounty_hunter';
+
+export interface SkillSpec {
+  id: SkillId;
+  name: string;
+  category: 'survivability' | 'weapons' | 'mobility' | 'tactical' | 'economy';
+  coinCost: number;
+  summary: string;
+  effectLabel: string;
+}
+
+export interface WeaponUnlockRequirement {
+  weaponId: WeaponId;
+  starter: boolean;
+  requiredXpLevel: number | null;
+  coinCost: number;
+  unlockHint: string;
+}
+
+export interface PlayerEconomyHud {
+  coins: number;
+  xp: number;
+  level: number;
+  currentLevelXp: number;
+  xpForNextLevel: number;
+  levelProgressRatio: number;
+  matchCoinsEarned: number;
+  matchXpEarned: number;
+  unlockedSkills: SkillId[];
+  unlockedSpecialAttachments: AttachmentId[];
+}
 
 export interface WeaponAttachmentLoadout {
   muzzle: MuzzleAttachmentId;
@@ -355,6 +396,8 @@ export interface ResolvedWeaponStats extends WeaponSpec {
   alertRadius: number;
   adsSpreadMult: number;
   muzzleFlashScale: number;
+  armorPiercing: boolean;
+  thermalOptic: boolean;
   attachmentTags: string[];
 }
 
@@ -674,10 +717,34 @@ export interface MissionProgressSummary {
   jetpackUnlocked: boolean;
   savedCheckpoint: SavedCheckpointData | null;
   weaponAttachments: WeaponAttachmentMap;
+  coins: number;
+  xp: number;
+  level: number;
+  currentLevelXp: number;
+  xpForNextLevel: number;
+  unlockedSkills: SkillId[];
+  unlockedSpecialAttachments: AttachmentId[];
+}
+
+export interface TdmMatchHudState {
+  active: boolean;
+  alphaScore: number;
+  bravoScore: number;
+  scoreLimit: number;
+  remainingSeconds: number;
+  playerKills: number;
+  playerDeaths: number;
+  respawnRemainingSec: number;
+  spawnProtectionActive: boolean;
+  difficulty: BotDifficulty;
+  winner: 'alpha' | 'bravo' | 'draw' | null;
 }
 
 export interface HudSnapshot {
   phase: GamePhase;
+  gameMode: GameMode;
+  tdm: TdmMatchHudState;
+  economy: PlayerEconomyHud;
   pointerLocked: boolean;
   health: number;
   maxHealth: number;

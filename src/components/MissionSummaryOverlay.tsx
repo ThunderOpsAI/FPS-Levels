@@ -1,8 +1,11 @@
 import React from 'react';
 import {
   ArrowRight,
+  Coins,
+  Home,
   LayoutGrid,
   RotateCcw,
+  ShieldAlert,
   Trophy,
 } from 'lucide-react';
 import type { EnemyType, HudSnapshot } from '../game/types';
@@ -11,6 +14,7 @@ interface MissionSummaryOverlayProps {
   hud: HudSnapshot;
   onRestart: () => void;
   onReturnToBriefing: () => void;
+  onBackToStart: () => void;
   onDeployNextMission: () => void;
 }
 
@@ -33,15 +37,168 @@ export const MissionSummaryOverlay: React.FC<MissionSummaryOverlayProps> = ({
   hud,
   onRestart,
   onReturnToBriefing,
+  onBackToStart,
   onDeployNextMission,
 }) => {
-  if (hud.phase !== 'won') return null;
+  const isTdmEnd = hud.gameMode === 'tdm' && (hud.phase === 'won' || hud.phase === 'lost');
+  const isStoryWin = hud.gameMode === 'story' && hud.phase === 'won';
+
+  if (!isTdmEnd && !isStoryWin) return null;
 
   const { stats, progress, killstreak } = hud;
   const accuracyPct =
     stats.shotsFired > 0
       ? Math.min(100, Math.round((stats.shotsHit / stats.shotsFired) * 100))
       : 0;
+
+  if (isTdmEnd) {
+    const won = hud.tdm.winner === 'alpha';
+    const draw = hud.tdm.winner === 'draw';
+    const kdRatio =
+      hud.tdm.playerDeaths > 0
+        ? (hud.tdm.playerKills / hud.tdm.playerDeaths).toFixed(2)
+        : hud.tdm.playerKills.toFixed(2);
+    const difficultyText =
+      hud.tdm.difficulty === 'recruit'
+        ? 'Recruit Bots'
+        : hud.tdm.difficulty === 'veteran'
+          ? 'Veteran Bots'
+          : 'Standard Bots';
+
+    return (
+      <div
+        className="fixed inset-0 z-20 flex items-center justify-center p-4 sm:p-6 bg-slate-950/72 overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tdm-summary-heading"
+      >
+        <div className="w-full max-w-2xl rounded-2xl bg-slate-950/96 border border-slate-700/80 p-7 sm:p-8 shadow-2xl">
+          <div className="flex items-start gap-4">
+            <div
+              className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
+                won
+                  ? 'bg-sky-500/15 border-sky-400/40 text-sky-400'
+                  : draw
+                    ? 'bg-amber-500/15 border-amber-400/40 text-amber-400'
+                    : 'bg-rose-500/15 border-rose-500/40 text-rose-400'
+              }`}
+            >
+              {won ? <Trophy className="w-6 h-6" /> : <ShieldAlert className="w-6 h-6" />}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-slate-400">
+                <span className="text-sky-400 font-semibold">Team Deathmatch</span>
+                <span aria-hidden="true">·</span>
+                <span>{hud.missionTitle}</span>
+                <span aria-hidden="true">·</span>
+                <span>{difficultyText}</span>
+              </div>
+              <h2
+                id="tdm-summary-heading"
+                className="mt-1 font-display text-3xl font-bold tracking-tight text-white"
+              >
+                {won ? 'Alpha Squad Victory' : draw ? 'Match Draw' : 'Bravo Bots Victory'}
+              </h2>
+              <p className="mt-1 text-sm text-slate-300">
+                Final Score: Alpha {hud.tdm.alphaScore} — Bravo {hud.tdm.bravoScore} (Target{' '}
+                {hud.tdm.scoreLimit})
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-6 border-y border-slate-800 py-6">
+            <div>
+              <div className="text-xs font-medium text-slate-400">Team Score</div>
+              <div className="mt-1.5 font-display text-3xl font-bold font-mono-tabular leading-none">
+                <span className="text-sky-400">{hud.tdm.alphaScore}</span>
+                <span className="mx-1.5 text-slate-600">-</span>
+                <span className="text-rose-400">{hud.tdm.bravoScore}</span>
+              </div>
+              <div className="mt-1.5 text-xs font-mono-tabular text-slate-400">
+                Alpha vs Bravo
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-medium text-slate-400">Your K / D</div>
+              <div className="mt-1.5 font-display text-3xl font-bold font-mono-tabular text-white leading-none">
+                {hud.tdm.playerKills} / {hud.tdm.playerDeaths}
+              </div>
+              <div className="mt-1.5 text-xs font-mono-tabular text-slate-400">
+                {kdRatio} K/D ratio
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-medium text-slate-400">Headshots</div>
+              <div className="mt-1.5 font-display text-3xl font-bold font-mono-tabular text-amber-300 leading-none">
+                {stats.headshots}
+              </div>
+              <div className="mt-1.5 text-xs font-mono-tabular text-slate-400">
+                Best streak {killstreak.bestStreak}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-medium text-slate-400">Accuracy</div>
+              <div className="mt-1.5 font-display text-3xl font-bold font-mono-tabular text-emerald-400 leading-none">
+                {accuracyPct}%
+              </div>
+              <div className="mt-1.5 text-xs font-mono-tabular text-slate-400">
+                Time {formatMissionTime(stats.elapsedSeconds)}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 pb-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs font-mono-tabular">
+            <div className="flex items-center gap-4">
+              <span className="flex items-center gap-1.5 font-bold text-amber-400">
+                <Coins className="w-4 h-4" />
+                <span>+{hud.economy.matchCoinsEarned} Coins</span>
+              </span>
+              <span className="text-slate-600" aria-hidden="true">
+                ·
+              </span>
+              <span className="font-bold text-sky-300">+{hud.economy.matchXpEarned} XP</span>
+            </div>
+            <div className="flex items-center gap-2.5 text-slate-300">
+              <span className="font-bold text-white">Level {hud.economy.level}</span>
+              <div className="w-24 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-sky-400"
+                  style={{ width: `${Math.round(hud.economy.levelProgressRatio * 100)}%` }}
+                />
+              </div>
+              <span className="text-slate-400">
+                {hud.economy.currentLevelXp}/{hud.economy.xpForNextLevel} XP
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={onBackToStart}
+              className="px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white font-medium text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Home className="w-4 h-4" />
+              <span>Main Menu</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onRestart}
+              className="px-6 py-2.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-display font-bold text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Rematch TDM</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const headshotRatePct =
     stats.enemiesKilled > 0
       ? Math.min(100, Math.round((stats.headshots / stats.enemiesKilled) * 100))
@@ -78,7 +235,7 @@ export const MissionSummaryOverlay: React.FC<MissionSummaryOverlayProps> = ({
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-slate-400">
-                <span className="text-amber-400 font-semibold">FPS Levels</span>
+                <span className="text-amber-400 font-semibold">Story Mode</span>
                 <span aria-hidden="true">·</span>
                 <span>{hud.missionCode}</span>
                 <span aria-hidden="true">·</span>
@@ -181,9 +338,14 @@ export const MissionSummaryOverlay: React.FC<MissionSummaryOverlayProps> = ({
           </div>
 
           <div>
-            <div className="text-xs text-slate-400">Field Gear Recovered</div>
-            <div className="mt-1 font-mono-tabular text-sm font-semibold text-white">
-              {stats.pickupsCollected} supplies · {progress.unlockedWeapons.length}/6 weapons
+            <div className="text-xs text-slate-400">Rewards Earned</div>
+            <div className="mt-1 font-mono-tabular text-sm font-semibold text-amber-400">
+              +{hud.economy.matchCoinsEarned} Coins{' '}
+              <span className="text-sky-300">· +{hud.economy.matchXpEarned} XP</span>
+            </div>
+            <div className="mt-0.5 text-[11px] font-mono-tabular text-slate-400">
+              Level {hud.economy.level} ({hud.economy.currentLevelXp}/{hud.economy.xpForNextLevel}{' '}
+              XP)
             </div>
           </div>
 
@@ -211,14 +373,24 @@ export const MissionSummaryOverlay: React.FC<MissionSummaryOverlayProps> = ({
 
         {/* Footer Actions */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onReturnToBriefing}
-            className="px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white font-medium text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
-          >
-            <LayoutGrid className="w-4 h-4" />
-            <span>Mission Briefing</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onBackToStart}
+              className="px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-medium text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Home className="w-4 h-4" />
+              <span>Main Menu</span>
+            </button>
+            <button
+              type="button"
+              onClick={onReturnToBriefing}
+              className="px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white font-medium text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>Mission Briefing</span>
+            </button>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <button
@@ -258,3 +430,4 @@ export const MissionSummaryOverlay: React.FC<MissionSummaryOverlayProps> = ({
     </div>
   );
 };
+

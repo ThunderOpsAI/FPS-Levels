@@ -70,9 +70,19 @@ namespace FPS.Core.Combat
 
         public bool IsImmuneToCryoSlow => HasPassive(PassiveThermalSink);
 
-        public OperatorRuntimeState(OperatorDefinition definition)
+        // Phase 1 Core Extensions: Passive Variants, Objective-Fed Ultimate Meter, & Temporary Overshield
+        public const float MaxUltimateCharge = 100.0f;
+        public OperatorPassiveVariant ActivePassiveVariant { get; set; }
+        public float UltimateCharge { get; private set; }
+        public float UltimateActiveRemaining { get; private set; }
+        public bool IsUltimateReady => IsAlive && UltimateCharge >= MaxUltimateCharge && UltimateActiveRemaining <= 0f;
+
+        public OperatorRuntimeState(
+            OperatorDefinition definition,
+            OperatorPassiveVariant passiveVariant = OperatorPassiveVariant.Standard)
         {
             Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+            ActivePassiveVariant = passiveVariant;
             ResetForSpawn();
         }
 
@@ -96,6 +106,7 @@ namespace FPS.Core.Combat
             PendingHeadshotAmmoRefunds = 0;
             PendingStowedWeaponAutoReload = false;
             RallyCooldownAccelerationRemaining = 0f;
+            UltimateActiveRemaining = 0f;
         }
 
         public void Tick(float deltaTimeSec, bool isAimingDownSights = false)
@@ -133,6 +144,11 @@ namespace FPS.Core.Combat
                 RallyCooldownAccelerationRemaining = Math.Max(0f, RallyCooldownAccelerationRemaining - deltaTimeSec);
             }
 
+            if (UltimateActiveRemaining > 0f)
+            {
+                UltimateActiveRemaining = Math.Max(0f, UltimateActiveRemaining - deltaTimeSec);
+            }
+
             if (SpawnShieldRemaining > 0f)
             {
                 SpawnShieldRemaining = Math.Max(0f, SpawnShieldRemaining - deltaTimeSec);
@@ -159,7 +175,64 @@ namespace FPS.Core.Combat
             BreakSpawnShield();
             AbilityActiveRemaining = Definition.TacticalAbility.DurationSeconds;
             AbilityCooldownRemaining = Definition.TacticalAbility.CooldownSeconds;
+
+            if (ActivePassiveVariant == OperatorPassiveVariant.Alternate &&
+                string.Equals(Definition.Id, "op_vanguard", StringComparison.Ordinal))
+            {
+                AddTemporaryOvershield(40.0f, MaxArmor + 40.0f);
+            }
+
             return true;
+        }
+
+        public void AddUltimateCharge(float amount, float multiplier = 1.0f)
+        {
+            if (amount <= 0f || multiplier <= 0f)
+            {
+                return;
+            }
+
+            UltimateCharge = Math.Min(MaxUltimateCharge, UltimateCharge + (amount * multiplier));
+        }
+
+        public void AddUltimateChargeFromSource(UltimateChargeSource source, float multiplier = 1.0f)
+        {
+            AddUltimateCharge(OperatorKitCatalog.GetUltimateChargeAmount(source), multiplier);
+        }
+
+        public bool TryActivateUltimate()
+        {
+            if (!IsUltimateReady)
+            {
+                return false;
+            }
+
+            BreakSpawnShield();
+            OperatorKitExtension kit = OperatorKitCatalog.GetForOperator(Definition.Id);
+            UltimateCharge = 0f;
+            UltimateActiveRemaining = kit.UltimateDurationSec;
+            return true;
+        }
+
+        public void ApplyCooldownRebate(float seconds)
+        {
+            if (seconds <= 0f || AbilityCooldownRemaining <= 0f)
+            {
+                return;
+            }
+
+            AbilityCooldownRemaining = Math.Max(0f, AbilityCooldownRemaining - seconds);
+        }
+
+        public void AddTemporaryOvershield(float amount, float maxTotalArmorCap)
+        {
+            if (!IsAlive || amount <= 0f)
+            {
+                return;
+            }
+
+            float cap = Math.Max(MaxArmor, maxTotalArmorCap);
+            CurrentArmor = Math.Min(cap, CurrentArmor + amount);
         }
 
         public void NotifyWeaponFired()
@@ -337,6 +410,7 @@ namespace FPS.Core.Combat
                 SpawnShieldRemaining = 0f;
                 ContinuousAdsDurationSec = 0f;
                 RallyCooldownAccelerationRemaining = 0f;
+                UltimateActiveRemaining = 0f;
             }
         }
 

@@ -628,17 +628,21 @@ export function applyWeaponAttachments(
 ): void {
   const a = rig.attachments;
   if (a.suppressor) a.suppressor.visible = loadout.muzzle === 'suppressor';
-  if (a.compensator) a.compensator.visible = loadout.muzzle === 'compensator';
-  if (a.reflex) a.reflex.visible = loadout.optic === 'reflex';
+  if (a.compensator) {
+    a.compensator.visible = loadout.muzzle === 'compensator' || loadout.muzzle === 'heavy_barrel';
+  }
+  if (a.reflex) a.reflex.visible = loadout.optic === 'reflex' || loadout.optic === 'thermal_holo';
   if (a.acog) a.acog.visible = loadout.optic === 'acog';
-  if (a.extendedMag) a.extendedMag.visible = loadout.magazine === 'extended';
+  if (a.extendedMag) {
+    a.extendedMag.visible = loadout.magazine === 'extended' || loadout.magazine === 'ap_rounds';
+  }
   if (a.fastMag) a.fastMag.visible = loadout.magazine === 'fastmag';
 
   const muzzleShift =
     loadout.muzzle === 'suppressor'
       ? -0.22
-      : loadout.muzzle === 'compensator'
-        ? -0.08
+      : loadout.muzzle === 'compensator' || loadout.muzzle === 'heavy_barrel'
+        ? -0.09
         : 0;
   rig.muzzleTip.position.z = rig.baseMuzzleZ + muzzleShift;
 }

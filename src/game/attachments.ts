@@ -21,6 +21,8 @@ export interface AttachmentSpec {
   pros: string[];
   cons: string[];
   accentColor: string;
+  isSpecial?: boolean;
+  coinCost?: number;
 }
 
 export const ATTACHMENT_SLOTS: { slot: AttachmentSlot; label: string }[] = [
@@ -60,6 +62,18 @@ export const MUZZLE_ATTACHMENTS: Record<MuzzleAttachmentId, AttachmentSpec> = {
     cons: ['+15% Acoustic Signature'],
     accentColor: '#f59e0b',
   },
+  heavy_barrel: {
+    id: 'heavy_barrel',
+    slot: 'muzzle',
+    name: 'Match Heavy Barrel',
+    shortTag: 'HEAVY',
+    summary: 'Special fluted precision barrel boosting muzzle velocity and ballistic impact.',
+    pros: ['+14% Bullet Damage', '-15% ADS Spread'],
+    cons: ['+8% Recoil Kick'],
+    accentColor: '#f97316',
+    isSpecial: true,
+    coinCost: 140,
+  },
 };
 
 export const OPTIC_ATTACHMENTS: Record<OpticAttachmentId, AttachmentSpec> = {
@@ -92,6 +106,18 @@ export const OPTIC_ATTACHMENTS: Record<OpticAttachmentId, AttachmentSpec> = {
     pros: ['Extended ADS Magnification', '-45% ADS Spread'],
     cons: ['Narrower close-quarters FOV'],
     accentColor: '#10b981',
+  },
+  thermal_holo: {
+    id: 'thermal_holo',
+    slot: 'optic',
+    name: 'Thermal Target Optic',
+    shortTag: 'THERMAL',
+    summary: 'Special thermal-assisted holographic sight delivering razor-tight ADS tracking.',
+    pros: ['-52% ADS Spread', '1.65× Thermal Target Zoom'],
+    cons: ['Requires Coin Unlock'],
+    accentColor: '#38bdf8',
+    isSpecial: true,
+    coinCost: 160,
   },
 };
 
@@ -126,11 +152,28 @@ export const MAGAZINE_ATTACHMENTS: Record<MagazineAttachmentId, AttachmentSpec> 
     cons: ['Standard capacity'],
     accentColor: '#38bdf8',
   },
+  ap_rounds: {
+    id: 'ap_rounds',
+    slot: 'magazine',
+    name: 'Armor-Piercing Drum',
+    shortTag: 'AP ROUNDS',
+    summary: 'Special tungsten-core rounds that punch through ballistic shields and heavy armor.',
+    pros: ['+18% Bullet Damage', 'Pierces Ballistic Shields (+25% Mag)'],
+    cons: ['+10% Reload Duration'],
+    accentColor: '#eab308',
+    isSpecial: true,
+    coinCost: 180,
+  },
 };
 
-export const MUZZLE_ORDER: MuzzleAttachmentId[] = ['none', 'suppressor', 'compensator'];
-export const OPTIC_ORDER: OpticAttachmentId[] = ['none', 'reflex', 'acog'];
-export const MAGAZINE_ORDER: MagazineAttachmentId[] = ['none', 'extended', 'fastmag'];
+export const MUZZLE_ORDER: MuzzleAttachmentId[] = [
+  'none',
+  'suppressor',
+  'compensator',
+  'heavy_barrel',
+];
+export const OPTIC_ORDER: OpticAttachmentId[] = ['none', 'reflex', 'acog', 'thermal_holo'];
+export const MAGAZINE_ORDER: MagazineAttachmentId[] = ['none', 'extended', 'fastmag', 'ap_rounds'];
 
 export function createEmptyLoadout(): WeaponAttachmentLoadout {
   return { muzzle: 'none', optic: 'none', magazine: 'none' };
@@ -231,6 +274,8 @@ export function resolveWeaponStats(
   let suppressed = false;
   let alertRadius = weaponId === 'm24' || weaponId === 'm32' ? 54 : weaponId === 'm870' ? 46 : 40;
   let muzzleFlashScale = 1.0;
+  let armorPiercing = false;
+  let thermalOptic = false;
 
   const tags: string[] = [];
 
@@ -249,6 +294,12 @@ export function resolveWeaponStats(
     alertRadius = Math.round(alertRadius * 1.15);
     muzzleFlashScale = 1.15;
     tags.push('COMP');
+  } else if (cfg.muzzle === 'heavy_barrel') {
+    damage = Math.round(damage * 1.14);
+    adsSpreadMult *= 0.85;
+    recoilForce *= 1.08;
+    alertRadius = Math.round(alertRadius * 1.1);
+    tags.push('HEAVY');
   }
 
   // Optic modifiers
@@ -257,7 +308,6 @@ export function resolveWeaponStats(
     if (!base.hasScopeOverlay) {
       aimFovRatio = Math.min(aimFovRatio, Math.max(0.54, base.aimFovRatio - 0.08));
     } else {
-      // Low-drag reflex on M24 slightly widens FOV for aggressive snap-scoping
       aimFovRatio = 0.34;
     }
     tags.push('REFLEX');
@@ -266,10 +316,18 @@ export function resolveWeaponStats(
     if (!base.hasScopeOverlay) {
       aimFovRatio = Math.max(0.42, base.aimFovRatio - 0.22);
     } else {
-      // High-power magnification boost on M24 sniper
       aimFovRatio = 0.21;
     }
     tags.push('2.2×');
+  } else if (cfg.optic === 'thermal_holo') {
+    thermalOptic = true;
+    adsSpreadMult *= 0.48;
+    if (!base.hasScopeOverlay) {
+      aimFovRatio = Math.max(0.48, base.aimFovRatio - 0.14);
+    } else {
+      aimFovRatio = 0.25;
+    }
+    tags.push('THERMAL');
   }
 
   // Magazine modifiers
@@ -290,6 +348,18 @@ export function resolveWeaponStats(
   } else if (cfg.magazine === 'fastmag') {
     reloadTime = Number((base.reloadTime * 0.74).toFixed(2));
     tags.push('FAST MAG');
+  } else if (cfg.magazine === 'ap_rounds') {
+    armorPiercing = true;
+    damage = Math.round(damage * 1.18);
+    const bonusMag =
+      weaponId === 'm870' || weaponId === 'm24' || weaponId === 'm32'
+        ? 2
+        : Math.max(3, Math.round(base.magSize * 0.25));
+    magSize = base.magSize + bonusMag;
+    maxReserve = Math.round(base.maxReserve * 1.15);
+    startReserve = Math.round(base.startReserve * 1.15);
+    reloadTime = Number((base.reloadTime * 1.1).toFixed(2));
+    tags.push('AP ROUNDS');
   }
 
   return {
@@ -306,6 +376,8 @@ export function resolveWeaponStats(
     alertRadius,
     adsSpreadMult: Number(adsSpreadMult.toFixed(2)),
     muzzleFlashScale,
+    armorPiercing,
+    thermalOptic,
     attachmentTags: tags,
   };
 }

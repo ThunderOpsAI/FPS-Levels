@@ -1,19 +1,25 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   CheckCircle2,
+  Coins,
   Crosshair,
   FileText,
   Flag,
   Lock,
   MapPin,
   Play,
+  Radio,
   RotateCcw,
   Shield,
+  Sparkles,
+  Square,
   Target,
   Trophy,
   Volume2,
   VolumeX,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import {
   ATTACHMENT_SLOTS,
@@ -21,6 +27,12 @@ import {
   getSlotOptions,
   resolveWeaponStats,
 } from '../game/attachments';
+import { audioEngine, type NarrativeAudioState } from '../game/audio';
+import {
+  SKILL_CATALOG,
+  SKILL_ORDER,
+  WEAPON_UNLOCK_REQUIREMENTS,
+} from '../game/progression';
 import {
   WEAPON_ORDER,
   WEAPON_SPECS,
@@ -28,6 +40,7 @@ import {
   type AttachmentSlot,
   type HudSnapshot,
   type MissionId,
+  type SkillId,
   type WeaponId,
 } from '../game/types';
 
@@ -43,6 +56,14 @@ interface MissionBriefingProps {
     slot: AttachmentSlot,
     attachmentId: AttachmentId,
   ) => void;
+  onPurchaseWeapon: (weaponId: WeaponId) => void;
+  onPurchaseSpecialAttachment: (
+    attachmentId: AttachmentId,
+    weaponId: WeaponId,
+    slot: AttachmentSlot,
+  ) => void;
+  onPurchaseSkill: (skillId: SkillId) => void;
+  onBackToStart: () => void;
   onToggleMute: () => void;
 }
 
@@ -50,6 +71,84 @@ function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function useMissionNarrativeAudio(
+  missionId: MissionId,
+  missionCode: string,
+  missionTitle: string,
+  missionNarrative: string,
+  muted: boolean,
+) {
+  const [narrativeState, setNarrativeState] = useState<NarrativeAudioState>(() =>
+    audioEngine.getNarrativeState(),
+  );
+  const pendingMissionIdRef = useRef<MissionId | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = audioEngine.subscribeNarrativeState(setNarrativeState);
+    return () => {
+      unsubscribe();
+      audioEngine.stopNarrativeTrack(false);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (muted) {
+      audioEngine.stopNarrativeTrack(false);
+      pendingMissionIdRef.current = null;
+      return;
+    }
+
+    if (pendingMissionIdRef.current === missionId) {
+      pendingMissionIdRef.current = null;
+      const script = `${missionCode}: ${missionTitle}. ${missionNarrative}`;
+      audioEngine.playNarrativeTrack(`briefing_${missionId}`, script);
+    }
+  }, [missionId, missionCode, missionTitle, missionNarrative, muted]);
+
+  const triggerOnMissionSelect = useCallback(
+    (targetId: MissionId) => {
+      if (muted) {
+        pendingMissionIdRef.current = null;
+        audioEngine.stopNarrativeTrack(false);
+        return;
+      }
+
+      if (targetId === missionId) {
+        pendingMissionIdRef.current = null;
+        const script = `${missionCode}: ${missionTitle}. ${missionNarrative}`;
+        audioEngine.playNarrativeTrack(`briefing_${targetId}`, script);
+      } else {
+        // Queue narration to play immediately once HUD updates with the selected mission's dossier
+        audioEngine.stopNarrativeTrack(false);
+        pendingMissionIdRef.current = targetId;
+      }
+    },
+    [missionId, missionCode, missionTitle, missionNarrative, muted],
+  );
+
+  const togglePlayback = useCallback(() => {
+    if (narrativeState.active) {
+      pendingMissionIdRef.current = null;
+      audioEngine.stopNarrativeTrack(true);
+    } else if (!muted) {
+      const script = `${missionCode}: ${missionTitle}. ${missionNarrative}`;
+      audioEngine.playNarrativeTrack(`briefing_${missionId}`, script);
+    }
+  }, [narrativeState.active, muted, missionCode, missionTitle, missionNarrative, missionId]);
+
+  const stopPlayback = useCallback(() => {
+    pendingMissionIdRef.current = null;
+    audioEngine.stopNarrativeTrack(false);
+  }, []);
+
+  return {
+    isPlayingNarrative: narrativeState.active && narrativeState.trackId === `briefing_${missionId}`,
+    triggerOnMissionSelect,
+    togglePlayback,
+    stopPlayback,
+  };
 }
 
 export const MissionBriefing: React.FC<MissionBriefingProps> = ({
@@ -60,10 +159,47 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
   onClearProgress,
   onSelectMission,
   onSetWeaponAttachment,
+  onPurchaseWeapon,
+  onPurchaseSpecialAttachment,
+  onPurchaseSkill,
+  onBackToStart,
   onToggleMute,
 }) => {
-  const [activeTab, setActiveTab] = useState<'briefing' | 'armory'>('briefing');
+  const [activeTab, setActiveTab] = useState<'briefing' | 'armory' | 'skills'>('briefing');
   const [selectedWeapon, setSelectedWeapon] = useState<WeaponId>('m4a1');
+
+  const {
+    isPlayingNarrative,
+    triggerOnMissionSelect,
+    togglePlayback,
+    stopPlayback,
+  } = useMissionNarrativeAudio(
+    hud.missionId,
+    hud.missionCode,
+    hud.missionTitle,
+    hud.missionNarrative,
+    muted,
+  );
+
+  const handleMissionSelection = (id: MissionId) => {
+    onSelectMission(id);
+    triggerOnMissionSelect(id);
+  };
+
+  const handleDeployStart = () => {
+    stopPlayback();
+    onStart();
+  };
+
+  const handleResumeSaved = () => {
+    stopPlayback();
+    onResumeCheckpoint();
+  };
+
+  const handleBackToStart = () => {
+    stopPlayback();
+    onBackToStart();
+  };
 
   const { bounds, rects, ramps, tacticalMarkers } = hud.minimapLayout;
   const worldW = Math.max(1, bounds.maxX - bounds.minX);
@@ -105,9 +241,13 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
     hud.progress.completed ||
     hud.progress.unlockedWeapons.length > 2 ||
     hud.progress.jetpackUnlocked ||
-    totalEquippedMods > 0;
+    totalEquippedMods > 0 ||
+    hud.economy.xp > 0 ||
+    hud.economy.unlockedSkills.length > 0 ||
+    hud.economy.unlockedSpecialAttachments.length > 0;
 
   const selectedSpec = WEAPON_SPECS[selectedWeapon];
+  const selectedUnlockReq = WEAPON_UNLOCK_REQUIREMENTS[selectedWeapon];
   const selectedUnlocked = hud.progress.unlockedWeapons.includes(selectedWeapon);
   const selectedLoadout = attachmentMap[selectedWeapon] ?? createEmptyLoadout();
   const baseStats = resolveWeaponStats(selectedWeapon, createEmptyLoadout());
@@ -136,6 +276,15 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
         {/* Top Header Bar & Campaign Mission Selector */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleBackToStart}
+              className="px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              title="Back to Mode Select"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Main Menu</span>
+            </button>
             <div
               className={`w-9 h-9 rounded-lg border flex items-center justify-center ${
                 isArctic
@@ -176,7 +325,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
             <div className="flex items-center rounded-lg bg-slate-900 border border-slate-700/80 p-0.5 text-xs font-mono-tabular">
               <button
                 type="button"
-                onClick={() => onSelectMission('mission_01')}
+                onClick={() => handleMissionSelection('mission_01')}
                 className={`px-2.5 py-1.5 rounded-md font-bold transition-colors whitespace-nowrap ${
                   hud.missionId === 'mission_01'
                     ? 'bg-amber-500 text-slate-950'
@@ -187,7 +336,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onSelectMission('mission_02')}
+                onClick={() => handleMissionSelection('mission_02')}
                 className={`px-2.5 py-1.5 rounded-md font-bold transition-colors whitespace-nowrap ${
                   hud.missionId === 'mission_02'
                     ? 'bg-sky-400 text-slate-950'
@@ -198,7 +347,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onSelectMission('mission_03')}
+                onClick={() => handleMissionSelection('mission_03')}
                 className={`px-2.5 py-1.5 rounded-md font-bold transition-colors whitespace-nowrap ${
                   hud.missionId === 'mission_03'
                     ? 'bg-orange-500 text-slate-950'
@@ -220,7 +369,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
           </div>
         </div>
 
-        {/* Sub-Navigation: Mission Dossier vs Weapon Armory */}
+        {/* Sub-Navigation: Mission Dossier, Weapon Armory & Skills + Live Coins / XP Bar */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center rounded-lg bg-slate-900 border border-slate-800 p-1 text-xs font-mono-tabular">
             <button
@@ -247,17 +396,48 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
               <Wrench className="w-3.5 h-3.5 text-sky-400" />
               <span>Weapon Armory</span>
               {totalEquippedMods > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] text-sky-300">
-                  {totalEquippedMods} MODS
+                <span className="ml-1 text-[10px] text-sky-300">· {totalEquippedMods}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('skills')}
+              className={`px-3.5 py-1.5 rounded-md font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                activeTab === 'skills'
+                  ? 'bg-slate-800 text-white border border-emerald-500/60'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Skills</span>
+              {hud.economy.unlockedSkills.length > 0 && (
+                <span className="ml-1 text-[10px] text-emerald-300">
+                  · {hud.economy.unlockedSkills.length}/{SKILL_ORDER.length}
                 </span>
               )}
             </button>
           </div>
 
-          <div className="text-[11px] font-mono-tabular text-slate-400">
-            {activeTab === 'armory'
-              ? 'Equip Suppressors, Optics & Extended Mags before deployment (persists across missions)'
-              : 'Configure modular attachments in Weapon Armory before deploying'}
+          <div className="flex flex-wrap items-center gap-4 text-xs font-mono-tabular">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-sky-300">Level {hud.economy.level}</span>
+              <div className="w-24 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-sky-400 transition-all duration-200"
+                  style={{ width: `${Math.round(hud.economy.levelProgressRatio * 100)}%` }}
+                />
+              </div>
+              <span className="text-[11px] text-slate-400">
+                {hud.economy.currentLevelXp}/{hud.economy.xpForNextLevel} XP
+              </span>
+            </div>
+            <span className="text-slate-700" aria-hidden="true">
+              ·
+            </span>
+            <div className="flex items-center gap-1.5 font-bold text-amber-400">
+              <Coins className="w-3.5 h-3.5" />
+              <span>{hud.economy.coins.toLocaleString()} Coins</span>
+            </div>
           </div>
         </div>
 
@@ -298,8 +478,32 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
 
               {/* Operational Narrative */}
               <div>
-                <div className="text-[11px] font-mono-tabular font-bold uppercase tracking-wider text-slate-400">
-                  Mission Briefing · Overlord Intel
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-mono-tabular font-bold uppercase tracking-wider text-slate-400">
+                    Mission Briefing · Overlord Intel
+                  </div>
+                  <button
+                    type="button"
+                    disabled={muted}
+                    onClick={togglePlayback}
+                    className={`flex items-center gap-1.5 rounded border px-2 py-0.5 text-[10px] font-mono-tabular font-bold transition-colors whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+                      isPlayingNarrative
+                        ? 'bg-amber-500/20 border-amber-400/80 text-amber-300 hover:bg-amber-500/30'
+                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400/70 hover:text-white'
+                    }`}
+                  >
+                    {isPlayingNarrative ? (
+                      <>
+                        <Square className="w-2.5 h-2.5 fill-current" />
+                        <span>Stop Briefing Audio</span>
+                      </>
+                    ) : (
+                      <>
+                        <Radio className="w-3 h-3 text-amber-400" />
+                        <span>Play Briefing Audio</span>
+                      </>
+                    )}
+                  </button>
                 </div>
                 <p className="mt-1.5 text-sm text-slate-200 leading-relaxed">
                   {hud.missionNarrative}
@@ -694,13 +898,14 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
               </div>
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'armory' ? (
           /* WEAPON ARMORY / MODULAR GUNSMITH VIEW */
           <div className="mt-4 flex flex-col gap-4">
             {/* Weapon Selector Bar */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               {WEAPON_ORDER.map((wId) => {
                 const spec = WEAPON_SPECS[wId];
+                const req = WEAPON_UNLOCK_REQUIREMENTS[wId];
                 const unlocked = hud.progress.unlockedWeapons.includes(wId);
                 const isSelected = selectedWeapon === wId;
                 const cfg = attachmentMap[wId] ?? createEmptyLoadout();
@@ -718,7 +923,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
                         ? 'bg-slate-900 border-sky-400 text-white'
                         : unlocked
                           ? 'bg-slate-900/65 border-slate-800 text-slate-300 hover:border-slate-600'
-                          : 'bg-slate-950/75 border-slate-800/70 text-slate-500 hover:border-slate-700'
+                          : 'bg-slate-950/75 border-slate-800/70 text-slate-400 hover:border-slate-700'
                     }`}
                   >
                     <div className="flex items-center justify-between text-[10px] font-mono-tabular">
@@ -730,14 +935,16 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
                           <span className="text-emerald-400">READY</span>
                         )
                       ) : (
-                        <Lock className="w-3 h-3 text-slate-600" />
+                        <span className="text-amber-400 font-bold">
+                          {req.requiredXpLevel ? `LV ${req.requiredXpLevel}` : `${req.coinCost}c`}
+                        </span>
                       )}
                     </div>
                     <div className="mt-0.5 font-display text-sm font-bold truncate">
                       {spec.shortLabel}
                     </div>
                     <div className="text-[10px] font-mono-tabular text-slate-400 truncate">
-                      {spec.caliber}
+                      {unlocked ? spec.caliber : `${req.coinCost} Coins`}
                     </div>
                   </button>
                 );
@@ -749,14 +956,35 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
               {/* LEFT: Muzzle / Optic / Magazine Slot Cards */}
               <div className="flex flex-col gap-3">
                 {!selectedUnlocked && (
-                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/40 px-3.5 py-2 text-xs text-amber-200 flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                      <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>
-                        <strong>{selectedSpec.name}</strong> is locked — recover its field weapon crate
-                        during a mission to unlock customization.
-                      </span>
-                    </span>
+                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/40 px-4 py-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-semibold text-white">
+                          {selectedSpec.name} is locked
+                        </div>
+                        <div className="text-amber-200/85 mt-0.5">
+                          {selectedUnlockReq.unlockHint}
+                          {selectedUnlockReq.requiredXpLevel !== null && (
+                            <span className="text-sky-300">
+                              {' '}
+                              · Currently Level {hud.economy.level}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    {selectedUnlockReq.coinCost > 0 && (
+                      <button
+                        type="button"
+                        disabled={hud.economy.coins < selectedUnlockReq.coinCost}
+                        onClick={() => onPurchaseWeapon(selectedWeapon)}
+                        className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display font-bold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                      >
+                        <Coins className="w-3.5 h-3.5" />
+                        <span>Unlock ({selectedUnlockReq.coinCost} Coins)</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -776,30 +1004,52 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
                           {options.length} Compatible Options
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
                         {options.map((opt) => {
                           const equipped = currentId === opt.id;
+                          const isSpecial = Boolean(opt.isSpecial && opt.coinCost);
+                          const ownedMod =
+                            !isSpecial ||
+                            hud.economy.unlockedSpecialAttachments.includes(opt.id);
+                          const canAffordMod =
+                            !opt.coinCost || hud.economy.coins >= opt.coinCost;
+
+                          const handleClickAttachment = () => {
+                            if (!selectedUnlocked) return;
+                            if (!ownedMod) {
+                              onPurchaseSpecialAttachment(opt.id, selectedWeapon, slot);
+                            } else {
+                              onSetWeaponAttachment(selectedWeapon, slot, opt.id);
+                            }
+                          };
+
                           return (
                             <button
                               key={opt.id}
                               type="button"
-                              disabled={!selectedUnlocked}
-                              onClick={() =>
-                                onSetWeaponAttachment(selectedWeapon, slot, opt.id)
-                              }
+                              disabled={!selectedUnlocked || (!ownedMod && !canAffordMod)}
+                              onClick={handleClickAttachment}
                               className={`rounded-lg border p-2.5 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                                 equipped
                                   ? 'bg-slate-950 border-sky-400 text-white'
-                                  : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
+                                  : isSpecial && !ownedMod
+                                    ? 'bg-amber-950/20 border-amber-500/45 text-slate-200 hover:border-amber-400'
+                                    : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <span className="font-display text-xs font-bold truncate">
                                   {opt.name}
                                 </span>
-                                {equipped && (
+                                {equipped ? (
                                   <CheckCircle2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                                )}
+                                ) : isSpecial && !ownedMod ? (
+                                  <span className="text-[10px] font-mono-tabular font-bold text-amber-400 whitespace-nowrap">
+                                    {opt.coinCost}c
+                                  </span>
+                                ) : isSpecial ? (
+                                  <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                                ) : null}
                               </div>
                               <div className="mt-1 space-y-0.5 text-[10px] font-mono-tabular leading-tight">
                                 {opt.pros.slice(0, 2).map((pro) => (
@@ -813,6 +1063,13 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
                                   </div>
                                 ))}
                               </div>
+                              {isSpecial && !ownedMod && (
+                                <div className="mt-1.5 pt-1 border-t border-amber-500/25 text-[10px] font-mono-tabular font-semibold text-amber-300">
+                                  {canAffordMod
+                                    ? `Special · Unlock for ${opt.coinCost} Coins`
+                                    : `Special · Need ${opt.coinCost} Coins`}
+                                </div>
+                              )}
                             </button>
                           );
                         })}
@@ -989,6 +1246,97 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
               </div>
             </div>
           </div>
+        ) : (
+          /* OPERATOR SKILLS & XP UNLOCK TRACK */
+          <div className="mt-4 flex flex-col gap-4">
+            <div className="rounded-xl bg-slate-900/75 border border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div className="font-display text-sm font-bold text-white">
+                  XP Rank &amp; Automatic Weapon Unlocks
+                </div>
+                <div className="mt-0.5 text-slate-400">
+                  Earn XP from kills, headshots, objectives, and matches. Leveling up automatically
+                  unlocks field weapons in your arsenal.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 font-mono-tabular text-[11px]">
+                <span className={hud.economy.level >= 2 ? 'text-emerald-400 font-bold' : 'text-slate-400'}>
+                  LV 2 · MP7-X
+                </span>
+                <span className="text-slate-700">·</span>
+                <span className={hud.economy.level >= 3 ? 'text-emerald-400 font-bold' : 'text-slate-400'}>
+                  LV 3 · M24 Sniper
+                </span>
+                <span className="text-slate-700">·</span>
+                <span className={hud.economy.level >= 4 ? 'text-emerald-400 font-bold' : 'text-slate-400'}>
+                  LV 4 · M32 Launcher
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {SKILL_ORDER.map((skillId) => {
+                const skill = SKILL_CATALOG[skillId];
+                const unlocked = hud.economy.unlockedSkills.includes(skillId);
+                const canAfford = hud.economy.coins >= skill.coinCost;
+                return (
+                  <div
+                    key={skillId}
+                    className={`rounded-xl border p-4 flex flex-col justify-between gap-4 ${
+                      unlocked
+                        ? 'bg-emerald-950/20 border-emerald-500/45'
+                        : 'bg-slate-900/75 border-slate-800'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-base font-bold text-white">
+                          {skill.name}
+                        </span>
+                        {unlocked ? (
+                          <span className="text-xs font-mono-tabular font-bold text-emerald-400 flex items-center gap-1 whitespace-nowrap">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Active</span>
+                          </span>
+                        ) : (
+                          <span className="text-xs font-mono-tabular font-bold text-amber-400 whitespace-nowrap">
+                            {skill.coinCost} Coins
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 text-xs font-mono-tabular text-sky-300">
+                        {skill.effectLabel}
+                      </div>
+                      <p className="mt-2 text-xs text-slate-400 leading-relaxed">
+                        {skill.summary}
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between">
+                      <span className="text-[11px] font-mono-tabular uppercase text-slate-500">
+                        {skill.category}
+                      </span>
+                      {unlocked ? (
+                        <span className="text-xs font-medium text-emerald-300">
+                          Equipped in all modes
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => onPurchaseSkill(skillId)}
+                          className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display font-bold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <Coins className="w-3.5 h-3.5" />
+                          <span>Unlock Skill</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {/* Footer Action Bar */}
@@ -1014,7 +1362,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
             {savedCp && (
               <button
                 type="button"
-                onClick={onResumeCheckpoint}
+                onClick={handleResumeSaved}
                 className="px-5 py-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display text-sm font-bold flex items-center gap-2 transition-colors whitespace-nowrap"
               >
                 <Flag className="w-4 h-4" />
@@ -1023,7 +1371,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
             )}
             <button
               type="button"
-              onClick={onStart}
+              onClick={handleDeployStart}
               className={`px-7 py-3 rounded-lg font-display text-base font-bold flex items-center gap-2 transition-colors whitespace-nowrap ${
                 isArctic
                   ? 'bg-sky-400 hover:bg-sky-300 text-slate-950'

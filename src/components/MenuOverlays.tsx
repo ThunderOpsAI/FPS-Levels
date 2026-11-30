@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Flag,
+  Home,
   LayoutGrid,
   Music,
   Play,
@@ -25,6 +26,7 @@ interface MenuOverlaysProps {
   onResume: () => void;
   onRestart: () => void;
   onReturnToBriefing: () => void;
+  onBackToStart: () => void;
   onToggleMute: () => void;
   onToggleMusicMute: () => void;
   onSensitivityChange: (val: number) => void;
@@ -46,13 +48,16 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
   onResume,
   onRestart,
   onReturnToBriefing,
+  onBackToStart,
   onToggleMute,
   onToggleMusicMute,
   onSensitivityChange,
   onChangeBackpackHotkey,
 }) => {
   if (hud.phase === 'playing' || hud.phase === 'intro' || hud.phase === 'won') return null;
+  if (hud.phase === 'lost' && hud.gameMode === 'tdm') return null;
 
+  const isTdm = hud.gameMode === 'tdm';
   const accuracy =
     hud.stats.shotsFired > 0
       ? Math.min(100, Math.round((hud.stats.shotsHit / hud.stats.shotsFired) * 100))
@@ -63,18 +68,41 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
       <div className="fixed inset-0 z-20 flex items-center justify-center p-6 bg-slate-950/68">
         <div className="w-full max-w-md rounded-2xl bg-slate-950/96 border border-slate-700/80 p-7 shadow-2xl">
           <div className="text-xs font-mono-tabular text-amber-400 font-bold">
-            FPS LEVELS · {hud.missionCode} · {hud.difficultyLabel}
+            {isTdm
+              ? `TEAM DEATHMATCH · ${hud.missionTitle}`
+              : `STORY MODE · ${hud.missionCode} · ${hud.difficultyLabel}`}
           </div>
-          <h2 className="mt-1 font-display text-2xl font-bold text-white">Mission Paused</h2>
+          <h2 className="mt-1 font-display text-2xl font-bold text-white">
+            {isTdm ? 'Match Paused' : 'Mission Paused'}
+          </h2>
           <p className="mt-1 text-sm text-slate-400">
-            {hud.sectorName} · Time{' '}
-            <span className="font-mono-tabular text-slate-200">
-              {formatTime(hud.stats.elapsedSeconds)}
-            </span>{' '}
-            · Streak{' '}
-            <span className="font-mono-tabular text-amber-300">
-              {hud.killstreak.currentStreak}
-            </span>
+            {isTdm ? (
+              <>
+                Alpha{' '}
+                <span className="font-mono-tabular text-sky-400 font-bold">
+                  {hud.tdm.alphaScore}
+                </span>{' '}
+                — Bravo{' '}
+                <span className="font-mono-tabular text-rose-400 font-bold">
+                  {hud.tdm.bravoScore}
+                </span>{' '}
+                · K/D{' '}
+                <span className="font-mono-tabular text-slate-200">
+                  {hud.tdm.playerKills}/{hud.tdm.playerDeaths}
+                </span>
+              </>
+            ) : (
+              <>
+                {hud.sectorName} · Time{' '}
+                <span className="font-mono-tabular text-slate-200">
+                  {formatTime(hud.stats.elapsedSeconds)}
+                </span>{' '}
+                · Streak{' '}
+                <span className="font-mono-tabular text-amber-300">
+                  {hud.killstreak.currentStreak}
+                </span>
+              </>
+            )}
           </p>
 
           <div className="mt-5 space-y-4 border-y border-slate-800 py-5">
@@ -168,14 +196,26 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
                 <span>Restart</span>
               </button>
             </div>
-            <button
-              type="button"
-              onClick={onReturnToBriefing}
-              className="w-full py-2 px-4 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Mission Briefing &amp; Level Select</span>
-            </button>
+            <div className="flex items-center gap-2.5">
+              {!isTdm && (
+                <button
+                  type="button"
+                  onClick={onReturnToBriefing}
+                  className="flex-1 py-2 px-3 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-medium text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Mission Briefing</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onBackToStart}
+                className="flex-1 py-2 px-3 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-medium text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>Main Menu</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -231,14 +271,24 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onReturnToBriefing}
-            className="px-4 py-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-medium text-sm flex items-center gap-2 transition-colors"
-          >
-            <LayoutGrid className="w-4 h-4" />
-            <span>Mission Briefing</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onBackToStart}
+              className="px-3.5 py-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-medium text-sm flex items-center gap-2 transition-colors"
+            >
+              <Home className="w-4 h-4" />
+              <span>Main Menu</span>
+            </button>
+            <button
+              type="button"
+              onClick={onReturnToBriefing}
+              className="px-4 py-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-medium text-sm flex items-center gap-2 transition-colors"
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>Briefing</span>
+            </button>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             {hud.checkpointReached > 0 && (

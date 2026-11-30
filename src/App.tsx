@@ -3,9 +3,11 @@ import { GameHud } from './components/GameHud';
 import { MenuOverlays } from './components/MenuOverlays';
 import { MissionBriefing } from './components/MissionBriefing';
 import { MissionSummaryOverlay } from './components/MissionSummaryOverlay';
+import { StartScreen } from './components/StartScreen';
 import { createDefaultWeaponAttachments, createEmptyLoadout } from './game/attachments';
 import { audioEngine } from './game/audio';
 import { FpsEngine } from './game/FpsEngine';
+import { STARTING_COINS } from './game/progression';
 import {
   KILLSTREAK_ORDER,
   KILLSTREAK_SPECS,
@@ -16,15 +18,43 @@ import {
   type AttachmentId,
   type AttachmentSlot,
   type BackpackSwapKeyCode,
+  type BotDifficulty,
   type HudSnapshot,
   type KillstreakId,
   type MissionId,
+  type SkillId,
   type TacticalGearId,
   type WeaponId,
 } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'intro',
+  gameMode: 'story',
+  tdm: {
+    active: false,
+    alphaScore: 0,
+    bravoScore: 0,
+    scoreLimit: 25,
+    remainingSeconds: 300,
+    playerKills: 0,
+    playerDeaths: 0,
+    respawnRemainingSec: 0,
+    spawnProtectionActive: false,
+    difficulty: 'standard',
+    winner: null,
+  },
+  economy: {
+    coins: STARTING_COINS,
+    xp: 0,
+    level: 1,
+    currentLevelXp: 0,
+    xpForNextLevel: 200,
+    levelProgressRatio: 0,
+    matchCoinsEarned: 0,
+    matchXpEarned: 0,
+    unlockedSkills: [],
+    unlockedSpecialAttachments: [],
+  },
   pointerLocked: false,
   health: 100,
   maxHealth: 100,
@@ -145,6 +175,13 @@ const INITIAL_HUD: HudSnapshot = {
     jetpackUnlocked: false,
     savedCheckpoint: null,
     weaponAttachments: createDefaultWeaponAttachments(),
+    coins: STARTING_COINS,
+    xp: 0,
+    level: 1,
+    currentLevelXp: 0,
+    xpForNextLevel: 200,
+    unlockedSkills: [],
+    unlockedSpecialAttachments: [],
   },
   isAiming: false,
   sniperScopeActive: false,
@@ -263,6 +300,8 @@ export function App() {
   const engineRef = useRef<FpsEngine | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [menuView, setMenuView] = useState<'start' | 'briefing'>('start');
+  const [tdmDifficulty, setTdmDifficulty] = useState<BotDifficulty>('standard');
   const [muted, setMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
   const [sensitivity, setSensitivity] = useState(1.0);
@@ -293,6 +332,15 @@ export function App() {
     engineRef.current?.startNewGame();
   }, []);
 
+  const handleStartTdmMatch = useCallback((arenaId: MissionId, difficulty: BotDifficulty) => {
+    setTdmDifficulty(difficulty);
+    engineRef.current?.startTdmMatch(arenaId, difficulty);
+  }, []);
+
+  const handleRestartCurrentMode = useCallback(() => {
+    engineRef.current?.restartCurrentMode();
+  }, []);
+
   const handleResumeSavedCheckpoint = useCallback(() => {
     engineRef.current?.resumeSavedCheckpoint();
   }, []);
@@ -312,7 +360,17 @@ export function App() {
   }, [hud.missionId]);
 
   const handleReturnToBriefing = useCallback(() => {
+    setMenuView('briefing');
     engineRef.current?.returnToBriefing();
+  }, []);
+
+  const handleBackToStart = useCallback(() => {
+    setMenuView('start');
+    engineRef.current?.returnToBriefing();
+  }, []);
+
+  const handleEnterStoryMode = useCallback(() => {
+    setMenuView('briefing');
   }, []);
 
   const handleRetryCheckpoint = useCallback(() => {
@@ -378,6 +436,21 @@ export function App() {
     [],
   );
 
+  const handlePurchaseWeapon = useCallback((weaponId: WeaponId) => {
+    engineRef.current?.purchaseWeaponWithCoins(weaponId);
+  }, []);
+
+  const handlePurchaseSpecialAttachment = useCallback(
+    (attachmentId: AttachmentId, weaponId: WeaponId, slot: AttachmentSlot) => {
+      engineRef.current?.purchaseSpecialAttachmentWithCoins(attachmentId, weaponId, slot);
+    },
+    [],
+  );
+
+  const handlePurchaseSkill = useCallback((skillId: SkillId) => {
+    engineRef.current?.purchaseSkillWithCoins(skillId);
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
@@ -416,7 +489,21 @@ export function App() {
         </div>
       )}
 
-      {!webglError && hud.phase === 'intro' && (
+      {!webglError && hud.phase === 'intro' && menuView === 'start' && (
+        <StartScreen
+          hud={hud}
+          muted={muted}
+          selectedArena={hud.missionId}
+          tdmDifficulty={tdmDifficulty}
+          onSelectArena={handleSelectMission}
+          onSelectDifficulty={setTdmDifficulty}
+          onEnterStoryMode={handleEnterStoryMode}
+          onStartTdmMatch={handleStartTdmMatch}
+          onToggleMute={handleToggleMute}
+        />
+      )}
+
+      {!webglError && hud.phase === 'intro' && menuView === 'briefing' && (
         <MissionBriefing
           hud={hud}
           muted={muted}
@@ -425,6 +512,10 @@ export function App() {
           onClearProgress={handleClearSavedProgress}
           onSelectMission={handleSelectMission}
           onSetWeaponAttachment={handleSetWeaponAttachment}
+          onPurchaseWeapon={handlePurchaseWeapon}
+          onPurchaseSpecialAttachment={handlePurchaseSpecialAttachment}
+          onPurchaseSkill={handlePurchaseSkill}
+          onBackToStart={handleBackToStart}
           onToggleMute={handleToggleMute}
         />
       )}
@@ -448,31 +539,35 @@ export function App() {
         />
       )}
 
-      {!webglError && hud.phase === 'won' && (
-        <MissionSummaryOverlay
-          hud={hud}
-          onRestart={handleStart}
-          onReturnToBriefing={handleReturnToBriefing}
-          onDeployNextMission={handleDeployNextMission}
-        />
-      )}
+      {!webglError &&
+        (hud.phase === 'won' || (hud.phase === 'lost' && hud.gameMode === 'tdm')) && (
+          <MissionSummaryOverlay
+            hud={hud}
+            onRestart={handleRestartCurrentMode}
+            onReturnToBriefing={handleReturnToBriefing}
+            onBackToStart={handleBackToStart}
+            onDeployNextMission={handleDeployNextMission}
+          />
+        )}
 
-      {!webglError && (hud.phase === 'paused' || hud.phase === 'lost') && (
-        <MenuOverlays
-          hud={hud}
-          muted={muted}
-          musicMuted={musicMuted}
-          sensitivity={sensitivity}
-          onRetryCheckpoint={handleRetryCheckpoint}
-          onResume={handleResume}
-          onRestart={handleStart}
-          onReturnToBriefing={handleReturnToBriefing}
-          onToggleMute={handleToggleMute}
-          onToggleMusicMute={handleToggleMusicMute}
-          onSensitivityChange={handleSensitivityChange}
-          onChangeBackpackHotkey={handleChangeBackpackHotkey}
-        />
-      )}
+      {!webglError &&
+        (hud.phase === 'paused' || (hud.phase === 'lost' && hud.gameMode === 'story')) && (
+          <MenuOverlays
+            hud={hud}
+            muted={muted}
+            musicMuted={musicMuted}
+            sensitivity={sensitivity}
+            onRetryCheckpoint={handleRetryCheckpoint}
+            onResume={handleResume}
+            onRestart={handleRestartCurrentMode}
+            onReturnToBriefing={handleReturnToBriefing}
+            onBackToStart={handleBackToStart}
+            onToggleMute={handleToggleMute}
+            onToggleMusicMute={handleToggleMusicMute}
+            onSensitivityChange={handleSensitivityChange}
+            onChangeBackpackHotkey={handleChangeBackpackHotkey}
+          />
+        )}
     </main>
   );
 }

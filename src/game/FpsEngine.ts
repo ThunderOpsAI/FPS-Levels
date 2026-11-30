@@ -6,7 +6,12 @@ import { audioEngine } from './audio';
 import { DynamicSkyboxManager } from './DynamicSkyboxManager';
 import { GlobalWeatherManager, type DynamicVisibilityProfile } from './GlobalWeatherManager';
 import { KillstreakController } from './KillstreakController';
-import { buildStoryLevel01, type DestructibleBarricade, type StoryLevelData } from './level';
+import {
+  buildStoryLevel01,
+  type DestructibleBarricade,
+  type EnemySpawnDef,
+  type StoryLevelData,
+} from './level';
 import { buildStoryLevel02 } from './level02';
 import { buildStoryLevel03 } from './level03';
 import { missionProgressService, type MissionProgressService } from './MissionProgressService';
@@ -37,10 +42,12 @@ import {
   type AttachmentId,
   type AttachmentSlot,
   type BackpackSwapKeyCode,
+  type BotDifficulty,
   type CombatFeedEntry,
   type CompassBlip,
   type DamageIndicator,
   type EnemyType,
+  type GameMode,
   type GamePhase,
   type HudSnapshot,
   type HudToast,
@@ -54,6 +61,7 @@ import {
   type PlayerStance,
   type PrimaryTacticalGearId,
   type ResolvedWeaponStats,
+  type SkillId,
   type SquadMemberHud,
   type TacticalGearId,
   type TacticalGearSlotHud,
@@ -285,6 +293,22 @@ export class FpsEngine {
 
   // Player state
   private phase: GamePhase = 'intro';
+  private gameMode: GameMode = 'story';
+  private tdmDifficulty: BotDifficulty = 'standard';
+  private tdmAlphaScore = 0;
+  private tdmBravoScore = 0;
+  private readonly tdmScoreLimit = 25;
+  private tdmRemainingSec = 300;
+  private tdmPlayerKills = 0;
+  private tdmPlayerDeaths = 0;
+  private tdmPlayerRespawnTimer = 0;
+  private tdmSpawnProtectionTimer = 0;
+  private tdmBotSkirmishTimer = 6;
+  private tdmRespawnQueue: { respawnAt: number }[] = [];
+  private tdmWinner: 'alpha' | 'bravo' | 'draw' | null = null;
+  private tdmBotSpawnCounter = 0;
+  private matchCoinsEarned = 0;
+  private matchXpEarned = 0;
   private playerPos = new THREE.Vector3(-72, 0, 126);
   private playerVel = new THREE.Vector3();
   private playerYaw = 0;
@@ -647,6 +671,102 @@ export class FpsEngine {
     this.pushHudSnapshot();
   }
 
+  public purchaseWeaponWithCoins(weaponId: WeaponId): boolean {
+    const res = this.progressService.purchaseWeapon(weaponId);
+    if (!res.ok) {
+      audioEngine.playDryFire();
+      return false;
+    }
+    const w = this.weapons[weaponId];
+    if (w) {
+      const spec = this.getWeaponStats(weaponId);
+      w.owned = true;
+      w.ammo = spec.magSize;
+      w.reserveAmmo = spec.startReserve;
+    }
+    audioEngine.playPickup('weapon');
+    this.pushHudSnapshot();
+    return true;
+  }
+
+  public purchaseSpecialAttachmentWithCoins(
+    attachmentId: AttachmentId,
+    equipWeaponId?: WeaponId,
+    equipSlot?: AttachmentSlot,
+  ): boolean {
+    const res = this.progressService.purchaseSpecialAttachment(attachmentId);
+    if (!res.ok) {
+      audioEngine.playDryFire();
+      return false;
+    }
+    if (equipWeaponId && equipSlot) {
+      this.setWeaponAttachment(equipWeaponId, equipSlot, attachmentId);
+      return true;
+    }
+    audioEngine.playAttachmentEquip();
+    this.pushHudSnapshot();
+    return true;
+  }
+
+  public purchaseSkillWithCoins(skillId: SkillId): boolean {
+    const res = this.progressService.purchaseSkill(skillId);
+    if (!res.ok) {
+      audioEngine.playDryFire();
+      return false;
+    }
+    this.syncSkillDerivedStats(true);
+    audioEngine.playPickup('weapon');
+    this.pushHudSnapshot();
+    return true;
+  }
+
+  private syncSkillDerivedStats(refillHealth = false): void {
+    const newMaxHealth = this.progressService.hasSkill('vitality_plates') ? 130 : 100;
+    const prevMax = this.maxHealth;
+    this.maxHealth = newMaxHealth;
+    if (refillHealth || this.phase === 'intro') {
+      this.health = this.maxHealth;
+    } else if (newMaxHealth > prevMax) {
+      this.health = Math.min(this.maxHealth, this.health + (newMaxHealth - prevMax));
+    } else {
+      this.health = Math.min(this.maxHealth, this.health);
+    }
+  }
+
+  private awardCombatProgress(baseCoins: number, baseXp: number): void {
+    const bountyMult = this.progressService.hasSkill('bounty_hunter') ? 1.3 : 1.0;
+    const coins = Math.round(baseCoins * bountyMult);
+    const xp = Math.round(baseXp * bountyMult);
+    const res = this.progressService.addReward(coins, xp);
+    this.matchCoinsEarned += res.coinsAdded;
+    this.matchXpEarned += res.xpAdded;
+
+    if (res.leveledUp) {
+      audioEngine.playKillstreakEarned();
+      this.addToast(
+        `Level ${res.newLevel} Reached`,
+        res.newlyUnlockedWeapons.length > 0
+          ? `XP Unlock: ${res.newlyUnlockedWeapons.map((id) => WEAPON_SPECS[id].name).join(', ')}`
+          : 'Operator rank increased · Bonus XP earned',
+        'amber',
+      );
+    }
+
+    for (const wId of res.newlyUnlockedWeapons) {
+      const w = this.weapons[wId];
+      if (w && !w.owned) {
+        const spec = this.getWeaponStats(wId);
+        w.owned = true;
+        w.ammo = spec.magSize;
+        w.reserveAmmo = spec.startReserve;
+      }
+      this.triggerRadio(
+        'OVERLORD',
+        `Rank Level ${res.newLevel} achieved! ${WEAPON_SPECS[wId].name} is now unlocked in your arsenal.`,
+      );
+    }
+  }
+
   private clearDynamicEntities(): void {
     for (const e of this.enemies) {
       this.dynamicGroup.remove(e.rig.root);
@@ -704,17 +824,18 @@ export class FpsEngine {
   private resetWorldEntities(fullReset: boolean): void {
     this.clearDynamicEntities();
 
+    const isTdm = this.gameMode === 'tdm';
     const unlockedWeapons = this.progressService.getUnlockedWeapons();
     const persistentJetpack = this.progressService.isJetpackUnlocked();
 
     if (fullReset) {
       this.checkpointIndex = 0;
-      this.checkpointCleared = false;
-      this.relayDestroyed = false;
-      this.relayHealth = this.level.relayMaxHp;
-      this.depotCleared = false;
+      this.checkpointCleared = isTdm;
+      this.relayDestroyed = isTdm;
+      this.relayHealth = isTdm ? 0 : this.level.relayMaxHp;
+      this.depotCleared = isTdm;
       this.extracted = false;
-      this.jetpackUnlocked = persistentJetpack;
+      this.jetpackUnlocked = isTdm ? true : persistentJetpack;
 
       // Restore all modular destructible barricades on a full mission reset
       for (const b of this.level.destructibles) {
@@ -737,13 +858,17 @@ export class FpsEngine {
       const w = this.weapons[id];
       const spec = this.getWeaponStats(id);
       applyWeaponAttachments(w.rig, this.weaponAttachments[id]);
-      if (fullReset) {
+      if (isTdm) {
+        w.owned = true;
+      } else if (fullReset) {
         w.owned = unlockedWeapons.includes(id);
       } else if (unlockedWeapons.includes(id)) {
         w.owned = true;
       }
       w.ammo = spec.magSize;
-      w.reserveAmmo = Math.min(spec.maxReserve, Math.max(w.reserveAmmo, spec.startReserve));
+      w.reserveAmmo = isTdm
+        ? spec.maxReserve
+        : Math.min(spec.maxReserve, Math.max(w.reserveAmmo, spec.startReserve));
       w.isReloading = false;
       w.reloadTimer = 0;
       w.lastShotTime = -10;
@@ -753,111 +878,34 @@ export class FpsEngine {
       .filter((b) => !b.destroyed)
       .map((b) => b.hitMesh);
 
-    this.level.relayRig.root.visible = !this.relayDestroyed;
+    this.level.relayRig.root.visible = !isTdm && !this.relayDestroyed;
     this.level.relayRig.coreMaterial.color.setHex(0xf97316);
     this.level.relayRig.coreMaterial.emissive.setHex(0xea580c);
     this.level.relayRig.coreMaterial.emissiveIntensity = 1.9;
 
-    const extractActive = this.checkpointCleared && this.relayDestroyed && this.depotCleared;
+    const extractActive = !isTdm && this.checkpointCleared && this.relayDestroyed && this.depotCleared;
     this.level.extractionRig.root.visible = extractActive;
     this.level.extractionRig.light.intensity = extractActive ? 3.5 : 0;
 
-    for (const def of this.level.enemySpawns) {
-      if (!fullReset) {
-        if (def.sector === 1 && this.checkpointCleared) continue;
-        if (def.sector === 2 && this.relayDestroyed) continue;
-        if (def.sector === 3 && this.depotCleared) continue;
+    if (isTdm) {
+      const diffCfg = this.getTdmDifficultyConfig();
+      const mobileDefs = this.level.enemySpawns.filter((d) => d.type !== 'turret');
+      const sourcePool = mobileDefs.length > 0 ? mobileDefs : this.level.enemySpawns;
+      const stride = Math.max(1, Math.floor(sourcePool.length / diffCfg.maxActiveBots));
+      let spawned = 0;
+      for (let i = 0; i < sourcePool.length && spawned < diffCfg.maxActiveBots; i += stride) {
+        this.spawnSingleEnemyFromDef(sourcePool[i], `tdm-bot-${++this.tdmBotSpawnCounter}`, diffCfg.hpMult, false);
+        spawned += 1;
       }
-
-      const rig =
-        def.type === 'mercenary'
-          ? createMercenaryModel(this.textures.contactShadow)
-          : def.type === 'shield_guard'
-            ? createShieldGuardModel(this.textures.contactShadow)
-            : def.type === 'elite_sniper'
-              ? createEliteSniperModel(this.textures.contactShadow)
-              : def.type === 'drone'
-                ? createCombatDroneModel(this.textures.contactShadow)
-                : createTurretModel(this.textures.contactShadow);
-
-      rig.root.position.copy(def.position);
-      rig.root.rotation.y = def.yaw ?? 0;
-
-      // Tailored hitboxes per enemy archetype
-      let hitMesh: THREE.Mesh;
-      if (def.type === 'mercenary' || def.type === 'elite_sniper') {
-        hitMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.52, 0.56, 1.92, 8),
-          new THREE.MeshBasicMaterial({ visible: false }),
-        );
-        hitMesh.position.y = 0.96;
-      } else if (def.type === 'shield_guard') {
-        hitMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.68, 0.72, 2.0, 8),
-          new THREE.MeshBasicMaterial({ visible: false }),
-        );
-        hitMesh.position.y = 1.0;
-      } else if (def.type === 'drone') {
-        hitMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.95, 10, 8),
-          new THREE.MeshBasicMaterial({ visible: false }),
-        );
-        hitMesh.position.y = 3.2;
-      } else {
-        hitMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.85, 0.95, 2.1, 8),
-          new THREE.MeshBasicMaterial({ visible: false }),
-        );
-        hitMesh.position.y = 1.15;
+    } else {
+      for (const def of this.level.enemySpawns) {
+        if (!fullReset) {
+          if (def.sector === 1 && this.checkpointCleared) continue;
+          if (def.sector === 2 && this.relayDestroyed) continue;
+          if (def.sector === 3 && this.depotCleared) continue;
+        }
+        this.spawnSingleEnemyFromDef(def);
       }
-      hitMesh.userData.enemyId = def.id;
-      rig.root.add(hitMesh);
-
-      this.dynamicGroup.add(rig.root);
-      this.enemyHitMeshes.push(hitMesh);
-
-      const baseHp =
-        def.type === 'shield_guard'
-          ? 175
-          : def.type === 'turret'
-            ? 110
-            : def.type === 'mercenary'
-              ? 80
-              : def.type === 'elite_sniper'
-                ? 72
-                : 60;
-      const maxHp = Math.round(baseHp * this.level.enemyConfig.hpMult);
-      this.enemies.push({
-        id: def.id,
-        type: def.type,
-        sector: def.sector,
-        rig,
-        hitMesh,
-        position: def.position.clone(),
-        yaw: def.yaw ?? 0,
-        health: maxHp,
-        maxHealth: maxHp,
-        alive: true,
-        discovered: false,
-        alerted: false,
-        state: 'patrol',
-        patrolPoints: def.patrolPoints ? def.patrolPoints.map((v) => v.clone()) : [],
-        patrolIndex: 0,
-        detectTime: -10,
-        lastFireTime: -10,
-        burstRemaining: 0,
-        nextBurstShotTime: -10,
-        hitFlashTimer: 0,
-        strafeSign: Math.random() > 0.5 ? 1 : -1,
-        strafeTimer: 1.4 + Math.random() * 1.4,
-        bobSeed: Math.random() * Math.PI * 2,
-        walkCycle: Math.random() * Math.PI * 2,
-        empDisabledTimer: 0,
-        flashBlindedTimer: 0,
-        shieldStaggerTimer: 0,
-        sniperLockTimer: 0,
-        sniperLockWarned: false,
-      });
     }
 
     for (const def of this.level.pickupSpawns) {
@@ -874,6 +922,7 @@ export class FpsEngine {
     this.playerYaw = cp.spawnYaw;
     this.playerPitch = -0.02;
     this.playerEyeHeight = 1.66;
+    this.syncSkillDerivedStats(true);
     this.grounded = true;
     this.health = this.maxHealth;
     this.damageFlashAlpha = 0;
@@ -939,6 +988,153 @@ export class FpsEngine {
     } else {
       this.stats.enemiesKilled = this.level.enemySpawns.length - this.enemies.length;
     }
+  }
+
+  private spawnSingleEnemyFromDef(
+    def: EnemySpawnDef,
+    idOverride?: string,
+    hpMultOverride?: number,
+    startAlerted = false,
+  ): void {
+    const enemyId = idOverride ?? def.id;
+    const rig =
+      def.type === 'mercenary'
+        ? createMercenaryModel(this.textures.contactShadow)
+        : def.type === 'shield_guard'
+          ? createShieldGuardModel(this.textures.contactShadow)
+          : def.type === 'elite_sniper'
+            ? createEliteSniperModel(this.textures.contactShadow)
+            : def.type === 'drone'
+              ? createCombatDroneModel(this.textures.contactShadow)
+              : createTurretModel(this.textures.contactShadow);
+
+    rig.root.position.copy(def.position);
+    rig.root.rotation.y = def.yaw ?? 0;
+
+    let hitMesh: THREE.Mesh;
+    if (def.type === 'mercenary' || def.type === 'elite_sniper') {
+      hitMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.52, 0.56, 1.92, 8),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      hitMesh.position.y = 0.96;
+    } else if (def.type === 'shield_guard') {
+      hitMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 0.72, 2.0, 8),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      hitMesh.position.y = 1.0;
+    } else if (def.type === 'drone') {
+      hitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 10, 8),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      hitMesh.position.y = 3.2;
+    } else {
+      hitMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.95, 2.1, 8),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      hitMesh.position.y = 1.15;
+    }
+    hitMesh.userData.enemyId = enemyId;
+    rig.root.add(hitMesh);
+
+    this.dynamicGroup.add(rig.root);
+    this.enemyHitMeshes.push(hitMesh);
+
+    const baseHp =
+      def.type === 'shield_guard'
+        ? 175
+        : def.type === 'turret'
+          ? 110
+          : def.type === 'mercenary'
+            ? 80
+            : def.type === 'elite_sniper'
+              ? 72
+              : 60;
+    const hpMult = hpMultOverride ?? this.level.enemyConfig.hpMult;
+    const maxHp = Math.round(baseHp * hpMult);
+
+    if (startAlerted) {
+      rig.eyeMaterial.color.setHex(0xef4444);
+      rig.eyeMaterial.emissive.setHex(0xef4444);
+      rig.alertBadge.visible = true;
+    }
+
+    this.enemies.push({
+      id: enemyId,
+      type: def.type,
+      sector: def.sector,
+      rig,
+      hitMesh,
+      position: def.position.clone(),
+      yaw: def.yaw ?? 0,
+      health: maxHp,
+      maxHealth: maxHp,
+      alive: true,
+      discovered: startAlerted,
+      alerted: startAlerted,
+      state: startAlerted
+        ? def.type === 'turret' || def.type === 'elite_sniper'
+          ? 'attack'
+          : 'follow'
+        : 'patrol',
+      patrolPoints: def.patrolPoints ? def.patrolPoints.map((v) => v.clone()) : [],
+      patrolIndex: 0,
+      detectTime: startAlerted ? this.simTime : -10,
+      lastFireTime: -10,
+      burstRemaining: 0,
+      nextBurstShotTime: -10,
+      hitFlashTimer: 0,
+      strafeSign: Math.random() > 0.5 ? 1 : -1,
+      strafeTimer: 1.4 + Math.random() * 1.4,
+      bobSeed: Math.random() * Math.PI * 2,
+      walkCycle: Math.random() * Math.PI * 2,
+      empDisabledTimer: 0,
+      flashBlindedTimer: 0,
+      shieldStaggerTimer: 0,
+      sniperLockTimer: 0,
+      sniperLockWarned: false,
+    });
+  }
+
+  private getTdmDifficultyConfig(): {
+    label: string;
+    hpMult: number;
+    damageMult: number;
+    maxActiveBots: number;
+    bravoSkirmishMinSec: number;
+    bravoSkirmishMaxSec: number;
+  } {
+    if (this.tdmDifficulty === 'recruit') {
+      return {
+        label: 'Recruit Bots',
+        hpMult: 0.85,
+        damageMult: 0.72,
+        maxActiveBots: 8,
+        bravoSkirmishMinSec: 17,
+        bravoSkirmishMaxSec: 25,
+      };
+    }
+    if (this.tdmDifficulty === 'veteran') {
+      return {
+        label: 'Veteran Bots',
+        hpMult: 1.2,
+        damageMult: 1.25,
+        maxActiveBots: 11,
+        bravoSkirmishMinSec: 8,
+        bravoSkirmishMaxSec: 13,
+      };
+    }
+    return {
+      label: 'Standard Bots',
+      hpMult: 1.0,
+      damageMult: 1.0,
+      maxActiveBots: 10,
+      bravoSkirmishMinSec: 11,
+      bravoSkirmishMaxSec: 17,
+    };
   }
 
   private spawnPickup(id: string, type: PickupType, pos: THREE.Vector3): void {
@@ -1048,6 +1244,10 @@ export class FpsEngine {
     this.triggerHeld = false;
     this.isAiming = false;
     this.keys.clear();
+    this.tdmPlayerRespawnTimer = 0;
+    this.tdmSpawnProtectionTimer = 0;
+    this.tdmRespawnQueue = [];
+    this.tdmWinner = null;
     this.phase = 'intro';
     this.weaponMount.visible = false;
     if (document.pointerLockElement === this.renderer.domElement) {
@@ -1059,6 +1259,13 @@ export class FpsEngine {
 
   public startNewGame(): void {
     audioEngine.unlock();
+    this.gameMode = 'story';
+    this.matchCoinsEarned = 0;
+    this.matchXpEarned = 0;
+    this.tdmWinner = null;
+    this.tdmPlayerRespawnTimer = 0;
+    this.tdmSpawnProtectionTimer = 0;
+    this.tdmRespawnQueue = [];
     this.progressService.clearCheckpoint(this.missionId);
     this.resetWorldEntities(true);
     this.phase = 'playing';
@@ -1076,6 +1283,55 @@ export class FpsEngine {
     this.pushHudSnapshot();
   }
 
+  public startTdmMatch(arenaId: MissionId, difficulty: BotDifficulty = 'standard'): void {
+    audioEngine.unlock();
+    this.gameMode = 'tdm';
+    this.tdmDifficulty = difficulty;
+    this.matchCoinsEarned = 0;
+    this.matchXpEarned = 0;
+    if (this.missionId !== arenaId) {
+      this.loadMission(arenaId, false);
+    }
+
+    const diffCfg = this.getTdmDifficultyConfig();
+    this.tdmAlphaScore = 0;
+    this.tdmBravoScore = 0;
+    this.tdmRemainingSec = 300;
+    this.tdmPlayerKills = 0;
+    this.tdmPlayerDeaths = 0;
+    this.tdmPlayerRespawnTimer = 0;
+    this.tdmSpawnProtectionTimer = 2.4;
+    this.tdmBotSkirmishTimer =
+      diffCfg.bravoSkirmishMinSec +
+      Math.random() * (diffCfg.bravoSkirmishMaxSec - diffCfg.bravoSkirmishMinSec);
+    this.tdmRespawnQueue = [];
+    this.tdmWinner = null;
+    this.tdmBotSpawnCounter = 0;
+
+    this.resetWorldEntities(true);
+    this.phase = 'playing';
+    this.weaponMount.visible = true;
+    this.triggerRadio(
+      'OVERLORD',
+      `Team Deathmatch live in ${this.level.missionTitle}. Alpha Squad versus Bravo bots — first team to ${this.tdmScoreLimit} eliminations takes the match.`,
+    );
+    this.addToast(
+      `TDM · ${this.level.missionTitle}`,
+      `${diffCfg.label} · First to ${this.tdmScoreLimit} kills · All 6 weapons unlocked`,
+      'sky',
+    );
+    this.requestPointerLock();
+    this.pushHudSnapshot();
+  }
+
+  public restartCurrentMode(): void {
+    if (this.gameMode === 'tdm') {
+      this.startTdmMatch(this.missionId, this.tdmDifficulty);
+    } else {
+      this.startNewGame();
+    }
+  }
+
   public resumeSavedCheckpoint(): void {
     const saved = this.progressService.getSavedCheckpoint(this.missionId);
     if (!saved) {
@@ -1084,6 +1340,11 @@ export class FpsEngine {
     }
 
     audioEngine.unlock();
+    this.gameMode = 'story';
+    this.tdmWinner = null;
+    this.tdmPlayerRespawnTimer = 0;
+    this.tdmSpawnProtectionTimer = 0;
+    this.tdmRespawnQueue = [];
     this.checkpointIndex = saved.checkpointIndex;
     this.checkpointCleared = saved.checkpointCleared;
     this.relayDestroyed = saved.relayDestroyed;
@@ -1676,6 +1937,18 @@ export class FpsEngine {
       },
     ];
 
+    if (this.gameMode === 'tdm') {
+      defs.push({
+        id: 'squad-kowalski',
+        callsign: 'KOWALSKI',
+        role: 'Support',
+        accentColor: '#f59e0b',
+        accentHex: 0xf59e0b,
+        side: 0.4,
+        back: 4.8,
+      });
+    }
+
     const forwardX = -Math.sin(this.playerYaw);
     const forwardZ = -Math.cos(this.playerYaw);
     const rightX = Math.cos(this.playerYaw);
@@ -2051,14 +2324,21 @@ export class FpsEngine {
         const spec = KILLSTREAK_SPECS[expiredId];
         this.addToast(`${spec.name} Complete`, 'Tactical boost timer elapsed', 'sky');
       }
-      this.updatePlayer(dt);
-      this.updateWeapons(dt);
+      const isRespawning = this.gameMode === 'tdm' && this.tdmPlayerRespawnTimer > 0;
+      if (!isRespawning) {
+        this.updatePlayer(dt);
+        this.updateWeapons(dt);
+      }
       this.updateProjectiles(dt);
       this.updateTacticalGear(dt);
       this.updateTacticalPings(dt);
       this.updateSquadMembers(dt);
       this.updateEnemies(dt);
-      this.updateMissionObjectives(dt);
+      if (this.gameMode === 'tdm') {
+        this.updateTdmMatch(dt);
+      } else {
+        this.updateMissionObjectives(dt);
+      }
       this.updatePickups(dt);
       this.updateParticlesAndShockwaves(dt);
       this.updateGrappleCableVisual();
@@ -2272,11 +2552,12 @@ export class FpsEngine {
 
   private updateTacticalGear(dt: number): void {
     // Recharge cooldowns for all tactical gear slots
+    const gearRechargeMult = this.progressService.hasSkill('tactical_grapple') ? 1.3 : 1.0;
     for (const id of TACTICAL_GEAR_ORDER) {
       const slot = this.tacticalGear[id];
       const spec = TACTICAL_GEAR_SPECS[id];
       if (slot.charges < spec.maxCharges) {
-        slot.cooldownRemaining = Math.max(0, slot.cooldownRemaining - dt);
+        slot.cooldownRemaining = Math.max(0, slot.cooldownRemaining - dt * gearRechargeMult);
         if (slot.cooldownRemaining <= 0) {
           slot.charges += 1;
           slot.cooldownRemaining = slot.charges < spec.maxCharges ? spec.cooldownSec : 0;
@@ -2750,7 +3031,8 @@ export class FpsEngine {
     }
 
     if (this.grappleCooldownTimer > 0) {
-      const rechargeMult = this.killstreakController.isOverdriveActive() ? 2.0 : 1.0;
+      const skillMult = this.progressService.hasSkill('tactical_grapple') ? 1.3 : 1.0;
+      const rechargeMult = (this.killstreakController.isOverdriveActive() ? 2.0 : 1.0) * skillMult;
       this.grappleCooldownTimer = Math.max(0, this.grappleCooldownTimer - dt * rechargeMult);
     }
 
@@ -2802,7 +3084,9 @@ export class FpsEngine {
       }
 
       const baseSpeed = crouchHeld ? 4.8 : sprintHeld ? 12.0 : this.isAiming ? 5.6 : 8.6;
-      const maxSpeed = baseSpeed * this.killstreakController.getMoveSpeedMultiplier();
+      const mobilitySkillMult = this.progressService.hasSkill('sprinter_rig') ? 1.18 : 1.0;
+      const maxSpeed =
+        baseSpeed * mobilitySkillMult * this.killstreakController.getMoveSpeedMultiplier();
       const accel = this.grounded ? 14.0 : 5.2;
       this.playerVel.x = THREE.MathUtils.damp(this.playerVel.x, wishX * maxSpeed, accel, dt);
       this.playerVel.z = THREE.MathUtils.damp(this.playerVel.z, wishZ * maxSpeed, accel, dt);
@@ -2825,7 +3109,9 @@ export class FpsEngine {
         }
         this.playerVel.y -= 23.0 * dt;
         if (this.jetpackUnlocked && this.grounded && this.jetpackFuel < 1.0) {
-          const fuelRecharge = this.killstreakController.isOverdriveActive() ? 1.0 : 0.58;
+          const fuelSkillMult = this.progressService.hasSkill('sprinter_rig') ? 1.3 : 1.0;
+          const fuelRecharge =
+            (this.killstreakController.isOverdriveActive() ? 1.0 : 0.58) * fuelSkillMult;
           this.jetpackFuel = Math.min(1.0, this.jetpackFuel + dt * fuelRecharge);
         }
       }
@@ -3022,7 +3308,9 @@ export class FpsEngine {
     const spec = this.getWeaponStats(this.activeWeapon);
 
     if (weapon.isReloading) {
-      weapon.reloadTimer -= dt * this.killstreakController.getReloadSpeedMultiplier();
+      const reloadSkillMult = this.progressService.hasSkill('sleight_of_hand') ? 1.25 : 1.0;
+      weapon.reloadTimer -=
+        dt * reloadSkillMult * this.killstreakController.getReloadSpeedMultiplier();
       if (weapon.reloadTimer <= 0) {
         const needed = spec.magSize - weapon.ammo;
         const load = Math.min(needed, weapon.reserveAmmo);
@@ -3650,8 +3938,9 @@ export class FpsEngine {
       if (!s1Alive) {
         this.checkpointCleared = true;
         this.checkpointIndex = Math.max(this.checkpointIndex, 1);
+        this.awardCombatProgress(100, 150);
         audioEngine.playObjectiveComplete();
-        this.addToast('Checkpoint 1 Saved', this.level.radioLines.checkpointToastSub, 'emerald');
+        this.addToast('Checkpoint 1 Saved', `${this.level.radioLines.checkpointToastSub} · +100 Coins · +150 XP`, 'emerald');
         this.triggerRadio('OVERLORD', this.level.radioLines.checkpointCleared);
         this.persistCurrentCheckpoint();
       }
@@ -3661,6 +3950,7 @@ export class FpsEngine {
       const s3Alive = this.enemies.some((e) => e.alive && e.sector === 3);
       if (!s3Alive) {
         this.depotCleared = true;
+        this.awardCombatProgress(100, 150);
         audioEngine.playObjectiveComplete();
         this.persistCurrentCheckpoint();
         if (this.checkpointCleared && this.relayDestroyed) {
@@ -3727,7 +4017,135 @@ export class FpsEngine {
     return undefined;
   }
 
+  private updateTdmMatch(dt: number): void {
+    if (this.phase !== 'playing') return;
+
+    if (this.tdmSpawnProtectionTimer > 0) {
+      this.tdmSpawnProtectionTimer = Math.max(0, this.tdmSpawnProtectionTimer - dt);
+    }
+
+    if (this.tdmPlayerRespawnTimer > 0) {
+      this.tdmPlayerRespawnTimer = Math.max(0, this.tdmPlayerRespawnTimer - dt);
+      if (this.tdmPlayerRespawnTimer <= 0) {
+        this.respawnPlayerForTdm();
+      }
+    }
+
+    this.tdmRemainingSec = Math.max(0, this.tdmRemainingSec - dt);
+    if (this.tdmRemainingSec <= 0) {
+      const winner =
+        this.tdmAlphaScore > this.tdmBravoScore
+          ? 'alpha'
+          : this.tdmBravoScore > this.tdmAlphaScore
+            ? 'bravo'
+            : 'draw';
+      this.triggerTdmEnd(winner);
+      return;
+    }
+
+    // Process scheduled Bravo bot respawns at safe distances away from the player
+    const diffCfg = this.getTdmDifficultyConfig();
+    const aliveBots = this.enemies.filter((e) => e.alive).length;
+    for (let i = this.tdmRespawnQueue.length - 1; i >= 0; i--) {
+      if (this.simTime < this.tdmRespawnQueue[i].respawnAt) continue;
+      this.tdmRespawnQueue.splice(i, 1);
+      if (aliveBots >= diffCfg.maxActiveBots) continue;
+
+      const mobileDefs = this.level.enemySpawns.filter((d) => d.type !== 'turret');
+      const pool = mobileDefs.length > 0 ? mobileDefs : this.level.enemySpawns;
+      const farSpawns = pool.filter(
+        (d) => Math.hypot(d.position.x - this.playerPos.x, d.position.z - this.playerPos.z) >= 24,
+      );
+      const candidates = farSpawns.length > 0 ? farSpawns : pool;
+      const picked = candidates[Math.floor(Math.random() * candidates.length)];
+      if (picked) {
+        this.spawnSingleEnemyFromDef(picked, `tdm-bot-${++this.tdmBotSpawnCounter}`, diffCfg.hpMult, true);
+      }
+    }
+
+    // Periodic Bravo vs Alpha allied bot skirmish exchange so both teams actively compete
+    this.tdmBotSkirmishTimer -= dt;
+    if (this.tdmBotSkirmishTimer <= 0) {
+      this.tdmBotSkirmishTimer =
+        diffCfg.bravoSkirmishMinSec +
+        Math.random() * (diffCfg.bravoSkirmishMaxSec - diffCfg.bravoSkirmishMinSec);
+      const activeHostiles = this.enemies.filter((e) => e.alive);
+      if (activeHostiles.length > 0 && this.squadMembers.length > 0) {
+        const fallenAlly = this.squadMembers[Math.floor(Math.random() * this.squadMembers.length)];
+        this.tdmBravoScore += 1;
+        this.addToast(
+          `Bravo Eliminated ${fallenAlly.callsign}`,
+          `Score: Alpha ${this.tdmAlphaScore} · Bravo ${this.tdmBravoScore}`,
+          'rose',
+        );
+        if (this.tdmBravoScore >= this.tdmScoreLimit) {
+          this.triggerTdmEnd('bravo');
+        }
+      }
+    }
+  }
+
+  private respawnPlayerForTdm(): void {
+    let bestSpawn = this.level.checkpoints[0];
+    let bestMinDist = -1;
+    for (const cp of this.level.checkpoints) {
+      let minEnemyDist = 999;
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const d = Math.hypot(e.position.x - cp.spawnPos.x, e.position.z - cp.spawnPos.z);
+        if (d < minEnemyDist) minEnemyDist = d;
+      }
+      if (minEnemyDist > bestMinDist) {
+        bestMinDist = minEnemyDist;
+        bestSpawn = cp;
+      }
+    }
+
+    this.playerPos.copy(bestSpawn.spawnPos);
+    this.playerVel.set(0, 0, 0);
+    this.playerYaw = bestSpawn.spawnYaw;
+    this.playerPitch = -0.02;
+    this.grounded = true;
+    this.health = this.maxHealth;
+    this.damageFlashAlpha = 0;
+    this.flashGlareAlpha = 0;
+    this.damageIndicators = [];
+    this.jetpackFuel = 1.0;
+    this.jetpackActive = false;
+    this.cancelGrapple(false);
+
+    const activeSpec = this.getWeaponStats(this.activeWeapon);
+    const activeWep = this.weapons[this.activeWeapon];
+    activeWep.ammo = activeSpec.magSize;
+    activeWep.isReloading = false;
+    activeWep.reloadTimer = 0;
+
+    this.tdmSpawnProtectionTimer = 2.4;
+    this.weaponMount.visible = true;
+    this.addToast('Respawned', 'Alpha spawn protection active for 2.4s', 'sky');
+    this.pushHudSnapshot();
+  }
+
+  private triggerTdmEnd(winner: 'alpha' | 'bravo' | 'draw'): void {
+    this.tdmWinner = winner;
+    this.awardCombatProgress(winner === 'alpha' ? 200 : 75, winner === 'alpha' ? 250 : 100);
+    this.phase = winner === 'bravo' ? 'lost' : 'won';
+    this.triggerHeld = false;
+    this.isAiming = false;
+    this.weaponMount.visible = false;
+    this.cancelGrapple(false);
+    audioEngine.stopAllLoops();
+    if (winner === 'alpha') {
+      audioEngine.playVictory();
+    }
+    if (document.pointerLockElement === this.renderer.domElement) {
+      document.exitPointerLock();
+    }
+    this.pushHudSnapshot();
+  }
+
   private getActiveObjectiveWaypoint(): { pos: THREE.Vector3; label: string } | null {
+    if (this.gameMode === 'tdm') return null;
     const fb = this.level.waypointFallback;
     if (!this.checkpointCleared) {
       const target = this.enemies.find((e) => e.alive && e.sector === 1);
@@ -4808,20 +5226,25 @@ export class FpsEngine {
         const sparkPos = options.impactPoint ?? enemy.position;
         this.spawnImpactSparks(sparkPos, 0x38bdf8, 10);
         audioEngine.playShieldRicochet(enemy.position.distanceTo(this.playerPos));
-        if (options.fromPlayer) {
+        const activeArmorPiercing =
+          options.fromPlayer &&
+          weaponId &&
+          weaponId in WEAPON_SPECS &&
+          this.getWeaponStats(weaponId as WeaponId).armorPiercing;
+        if (!activeArmorPiercing && options.fromPlayer) {
           this.shieldBlockedAlpha = 1.0;
           if (!this.shieldBlockHintShown) {
             this.shieldBlockHintShown = true;
             this.addToast(
               'Ballistic Shield Blocked',
-              'Flank behind, aim for head, or stagger with Flashbang / EMP / Frag',
+              'Flank behind, aim for head, equip AP Rounds, or stagger with Flashbang / EMP',
               'sky',
             );
           }
         }
-        // Minimal ballistic shock chip so sustained pressure isn't totally wasted
-        enemy.health -= Math.max(1, Math.round(amount * 0.08));
-        if (enemy.health > 0) return true;
+        // AP Rounds punch through shields for 40% damage; standard ammo chips 8%
+        enemy.health -= Math.max(1, Math.round(amount * (activeArmorPiercing ? 0.4 : 0.08)));
+        if (enemy.health > 0) return !activeArmorPiercing;
       }
     }
 
@@ -4908,8 +5331,18 @@ export class FpsEngine {
       this.stats.enemiesKilled += 1;
       if (headshot) {
         this.stats.headshots += 1;
+        if (this.progressService.hasSkill('bounty_hunter')) {
+          this.health = Math.min(this.maxHealth, this.health + 15);
+        }
       }
       this.stats.killsByType[enemy.type] = (this.stats.killsByType[enemy.type] ?? 0) + 1;
+
+      if (options?.fromPlayer !== false) {
+        const isElite = enemy.type === 'shield_guard' || enemy.type === 'elite_sniper';
+        const killCoins = (isElite ? 40 : 25) + (headshot ? 15 : 0) + (this.comboCount >= 2 ? 15 : 0);
+        const killXp = (isElite ? 65 : 40) + (headshot ? 20 : 0) + (this.comboCount >= 2 ? 15 : 0);
+        this.awardCombatProgress(killCoins, killXp);
+      }
 
       const streakRes = this.killstreakController.recordKill();
       if (streakRes.bestStreak > 0) {
@@ -4931,14 +5364,29 @@ export class FpsEngine {
         );
       }
 
-      this.checkMissionObjectivesImmediate();
+      if (this.gameMode === 'tdm') {
+        this.tdmAlphaScore += 1;
+        if (options?.fromPlayer !== false) {
+          this.tdmPlayerKills += 1;
+        }
+        this.tdmRespawnQueue.push({ respawnAt: this.simTime + 3.0 });
+        if (this.tdmAlphaScore >= this.tdmScoreLimit) {
+          this.triggerTdmEnd('alpha');
+        }
+      } else {
+        this.checkMissionObjectivesImmediate();
+      }
     }
     return false;
   }
 
   private damagePlayer(amount: number, sourcePos?: THREE.Vector3): void {
     if (this.phase !== 'playing') return;
-    const scaledDamage = amount * this.killstreakController.getIncomingDamageMultiplier();
+    if (this.gameMode === 'tdm' && (this.tdmPlayerRespawnTimer > 0 || this.tdmSpawnProtectionTimer > 0)) {
+      return;
+    }
+    const modeMult = this.gameMode === 'tdm' ? this.getTdmDifficultyConfig().damageMult : 1.0;
+    const scaledDamage = amount * modeMult * this.killstreakController.getIncomingDamageMultiplier();
     this.health = Math.max(0, this.health - scaledDamage);
     this.damageFlashAlpha = 0.72;
     this.lastPlayerHurtTime = this.simTime;
@@ -4958,13 +5406,30 @@ export class FpsEngine {
 
     if (this.health <= 0) {
       this.killstreakController.resetLife();
-      this.phase = 'lost';
       this.triggerHeld = false;
       this.isAiming = false;
       this.weaponMount.visible = false;
-      audioEngine.stopAllLoops();
-      if (document.pointerLockElement === this.renderer.domElement) {
-        document.exitPointerLock();
+
+      if (this.gameMode === 'tdm') {
+        this.tdmPlayerDeaths += 1;
+        this.tdmBravoScore += 1;
+        audioEngine.setJetpackThrust(false);
+        if (this.tdmBravoScore >= this.tdmScoreLimit) {
+          this.triggerTdmEnd('bravo');
+        } else {
+          this.tdmPlayerRespawnTimer = 2.8;
+          this.addToast(
+            'Eliminated by Bravo',
+            `Respawning in 2.8s · Score Alpha ${this.tdmAlphaScore} — Bravo ${this.tdmBravoScore}`,
+            'rose',
+          );
+        }
+      } else {
+        this.phase = 'lost';
+        audioEngine.stopAllLoops();
+        if (document.pointerLockElement === this.renderer.domElement) {
+          document.exitPointerLock();
+        }
       }
     }
     this.lastHudPush = this.simTime;
@@ -4983,6 +5448,7 @@ export class FpsEngine {
       this.stats.shotsFired > 0
         ? Math.min(100, Math.round((this.stats.shotsHit / this.stats.shotsFired) * 100))
         : 0;
+    this.awardCombatProgress(200, 250);
     this.progressService.recordMissionCompletion({
       missionId: this.missionId,
       elapsedSeconds: this.stats.elapsedSeconds,
@@ -5056,6 +5522,7 @@ export class FpsEngine {
         p.collected = true;
         this.dynamicGroup.remove(p.mesh);
         this.stats.pickupsCollected += 1;
+        this.awardCombatProgress(15, 15);
       }
     }
   }
@@ -5365,6 +5832,21 @@ export class FpsEngine {
 
     this.onHudUpdate({
       phase: this.phase,
+      gameMode: this.gameMode,
+      tdm: {
+        active: this.gameMode === 'tdm',
+        alphaScore: this.tdmAlphaScore,
+        bravoScore: this.tdmBravoScore,
+        scoreLimit: this.tdmScoreLimit,
+        remainingSeconds: Math.ceil(this.tdmRemainingSec),
+        playerKills: this.tdmPlayerKills,
+        playerDeaths: this.tdmPlayerDeaths,
+        respawnRemainingSec: this.tdmPlayerRespawnTimer,
+        spawnProtectionActive: this.tdmSpawnProtectionTimer > 0,
+        difficulty: this.tdmDifficulty,
+        winner: this.tdmWinner,
+      },
+      economy: this.progressService.getEconomySnapshot(this.matchCoinsEarned, this.matchXpEarned),
       pointerLocked: this.pointerLocked,
       health: Math.ceil(this.health),
       maxHealth: this.maxHealth,

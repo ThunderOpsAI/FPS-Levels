@@ -7,13 +7,25 @@ import type {
   TacticalPingHud,
 } from '../game/types';
 
+export interface MinimapPingMarker {
+  id: number;
+  kind: TacticalPingHud['kind'];
+  label: string;
+  worldX: number;
+  worldZ: number;
+  distance: number;
+  opacity: number;
+  pulsePhase: number;
+  remainingRatio: number;
+}
+
 interface MinimapProps {
   layout: MinimapLayout;
   playerPos: { x: number; y: number; z: number };
   playerYawDeg: number;
   enemies: MinimapEnemy[];
   squadMembers: SquadMemberHud[];
-  tacticalPings: TacticalPingHud[];
+  tacticalPings: MinimapPingMarker[];
   objective: { x: number; z: number; label: string } | null;
   remainingEnemies: number;
   uavActive: boolean;
@@ -293,8 +305,14 @@ export const Minimap: React.FC<MinimapProps> = ({
           })}
 
           {tacticalPings.map((ping) => {
-            const pxPing = Math.max(7, Math.min(mapSize - 7, toMapX(ping.worldX)));
-            const pyPing = Math.max(7, Math.min(mapSize - 7, toMapY(ping.worldZ)));
+            if (ping.opacity <= 0.02) return null;
+            const rawX = toMapX(ping.worldX);
+            const rawY = toMapY(ping.worldZ);
+            const clampedX = Math.max(8, Math.min(mapSize - 8, rawX));
+            const clampedY = Math.max(8, Math.min(mapSize - 8, rawY));
+            const isClamped = Math.abs(rawX - clampedX) > 0.5 || Math.abs(rawY - clampedY) > 0.5;
+            const edgeAngleDeg = (Math.atan2(rawY - py, rawX - px) * 180) / Math.PI + 90;
+
             const strokeColor =
               ping.kind === 'enemy'
                 ? '#ef4444'
@@ -303,10 +321,84 @@ export const Minimap: React.FC<MinimapProps> = ({
                   : ping.kind === 'objective'
                     ? '#f59e0b'
                     : '#38bdf8';
+
+            const pulseRadius = 4.2 + ping.pulsePhase * 7.8;
+            const pulseAlpha = Math.max(0, (1 - ping.pulsePhase) * 0.85) * ping.opacity;
+            const ringCircumference = 2 * Math.PI * 5.2;
+            const dashOffset = ringCircumference * (1 - Math.max(0, Math.min(1, ping.remainingRatio)));
+
             return (
-              <g key={`mping-${ping.id}`} transform={`translate(${pxPing}, ${pyPing})`}>
-                <circle r={5.5} fill="none" stroke={strokeColor} strokeWidth="1.2" opacity="0.9" />
-                <circle r={2} fill={strokeColor} />
+              <g
+                key={`mping-${ping.id}`}
+                transform={`translate(${clampedX}, ${clampedY})`}
+                opacity={ping.opacity}
+              >
+                {/* Expanding sonar pulse ring */}
+                <circle
+                  r={pulseRadius}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth="1.25"
+                  opacity={pulseAlpha}
+                />
+
+                {/* Persistence countdown halo */}
+                <circle
+                  r={5.2}
+                  fill={strokeColor}
+                  fillOpacity="0.18"
+                  stroke={strokeColor}
+                  strokeWidth="1.2"
+                  strokeDasharray={`${ringCircumference}`}
+                  strokeDashoffset={dashOffset}
+                  transform="rotate(-90)"
+                />
+
+                {isClamped ? (
+                  <g transform={`rotate(${edgeAngleDeg})`}>
+                    <polygon
+                      points="0,-5.4 3.6,3.4 0,1.4 -3.6,3.4"
+                      fill={strokeColor}
+                      stroke="#020617"
+                      strokeWidth="0.9"
+                    />
+                  </g>
+                ) : ping.kind === 'enemy' ? (
+                  <g>
+                    <line x1={-3.6} y1={-3.6} x2={3.6} y2={3.6} stroke={strokeColor} strokeWidth="1.4" />
+                    <line x1={3.6} y1={-3.6} x2={-3.6} y2={3.6} stroke={strokeColor} strokeWidth="1.4" />
+                    <circle r={1.6} fill="#fecaca" />
+                  </g>
+                ) : ping.kind === 'loot' ? (
+                  <rect
+                    x={-2.8}
+                    y={-2.8}
+                    width={5.6}
+                    height={5.6}
+                    rx={0.9}
+                    fill={strokeColor}
+                    stroke="#020617"
+                    strokeWidth="0.85"
+                  />
+                ) : ping.kind === 'objective' ? (
+                  <rect
+                    x={-2.8}
+                    y={-2.8}
+                    width={5.6}
+                    height={5.6}
+                    transform="rotate(45)"
+                    fill={strokeColor}
+                    stroke="#020617"
+                    strokeWidth="0.85"
+                  />
+                ) : (
+                  <circle
+                    r={2.5}
+                    fill={strokeColor}
+                    stroke="#020617"
+                    strokeWidth="0.85"
+                  />
+                )}
               </g>
             );
           })}

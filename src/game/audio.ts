@@ -1,5 +1,10 @@
 import type { EnemyType, TacticalPingKind, WeaponId } from './types';
 
+export interface NarrativeAudioState {
+  active: boolean;
+  trackId: string | null;
+}
+
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -9,6 +14,12 @@ class AudioEngine {
   private jetpackOsc: OscillatorNode | null = null;
   private jetpackNoise: AudioBufferSourceNode | null = null;
   private jetpackGain: GainNode | null = null;
+
+  private narrativeActive = false;
+  private activeNarrativeTrackId: string | null = null;
+  private narrativeRequestToken = 0;
+  private narrativeFallbackTimer: number | null = null;
+  private narrativeListeners = new Set<(state: NarrativeAudioState) => void>();
 
   public unlock(): void {
     if (!this.ctx) {
@@ -29,6 +40,9 @@ class AudioEngine {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.02);
+    }
+    if (muted) {
+      this.stopNarrativeTrack(false);
     }
   }
 
@@ -1148,6 +1162,154 @@ class AudioEngine {
       this.jetpackGain.disconnect();
       this.jetpackGain = null;
     }
+    this.stopNarrativeTrack(false);
+  }
+
+  public getNarrativeState(): NarrativeAudioState {
+    return {
+      active: this.narrativeActive,
+      trackId: this.activeNarrativeTrackId,
+    };
+  }
+
+  public subscribeNarrativeState(listener: (state: NarrativeAudioState) => void): () => void {
+    this.narrativeListeners.add(listener);
+    listener(this.getNarrativeState());
+    return () => {
+      this.narrativeListeners.delete(listener);
+    };
+  }
+
+  private emitNarrativeState(): void {
+    const snapshot = this.getNarrativeState();
+    for (const listener of this.narrativeListeners) {
+      listener(snapshot);
+    }
+  }
+
+  private selectTacticalVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+    const voices = synth.getVoices();
+    if (!voices || voices.length === 0) return null;
+    const preferred =
+      voices.find((v) => /en[-_](US|GB)/i.test(v.lang) && /(google|samantha|daniel|david|alex|aria|guy)/i.test(v.name)) ??
+      voices.find((v) => /^en/i.test(v.lang)) ??
+      voices[0];
+    return preferred ?? null;
+  }
+
+  public playNarrativeTrack(
+    trackId: string,
+    text: string,
+    options?: { rate?: number; pitch?: number },
+  ): void {
+    const cleanedText = text.trim();
+    if (!cleanedText) return;
+
+    this.unlock();
+    this.stopNarrativeTrack(false);
+    if (this.muted) return;
+
+    const token = ++this.narrativeRequestToken;
+    this.narrativeActive = true;
+    this.activeNarrativeTrackId = trackId;
+    this.emitNarrativeState();
+
+    // Subtle Overlord comms open squelch via Web Audio
+    this.playRadioChirp();
+
+    const synth =
+      typeof window !== 'undefined' && 'speechSynthesis' in window
+        ? window.speechSynthesis
+        : null;
+
+    if (synth && typeof SpeechSynthesisUtterance !== 'undefined') {
+      try {
+        synth.cancel();
+        const utterance = new SpeechSynthesisUtterance(cleanedText);
+        utterance.rate = options?.rate ?? 0.98;
+        utterance.pitch = options?.pitch ?? 0.92;
+        utterance.volume = 0.9;
+
+        const voice = this.selectTacticalVoice(synth);
+        if (voice) {
+          utterance.voice = voice;
+          utterance.lang = voice.lang;
+        } else {
+          utterance.lang = 'en-US';
+        }
+
+        const finish = (playCloseTone: boolean) => {
+          if (this.narrativeRequestToken !== token) return;
+          this.narrativeActive = false;
+          this.activeNarrativeTrackId = null;
+          if (playCloseTone && !this.muted) {
+            this.playRadioSignoff();
+          }
+          this.emitNarrativeState();
+        };
+
+        utterance.onend = () => finish(true);
+        utterance.onerror = () => finish(false);
+
+        synth.speak(utterance);
+        return;
+      } catch {
+        // Fall through to Web Audio fallback timer below
+      }
+    }
+
+    // Fallback duration when SpeechSynthesis is unavailable
+    const estimatedMs = Math.max(2400, Math.min(9000, cleanedText.length * 42));
+    this.narrativeFallbackTimer = window.setTimeout(() => {
+      if (this.narrativeRequestToken !== token) return;
+      this.narrativeFallbackTimer = null;
+      this.narrativeActive = false;
+      this.activeNarrativeTrackId = null;
+      if (!this.muted) this.playRadioSignoff();
+      this.emitNarrativeState();
+    }, estimatedMs);
+  }
+
+  public stopNarrativeTrack(playCloseTone = false): void {
+    this.narrativeRequestToken++;
+    if (this.narrativeFallbackTimer !== null) {
+      window.clearTimeout(this.narrativeFallbackTimer);
+      this.narrativeFallbackTimer = null;
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+
+    const wasActive = this.narrativeActive;
+    this.narrativeActive = false;
+    this.activeNarrativeTrackId = null;
+
+    if (wasActive && playCloseTone && !this.muted) {
+      this.playRadioSignoff();
+    }
+    if (wasActive) {
+      this.emitNarrativeState();
+    }
+  }
+
+  private playRadioSignoff(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(980, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.065);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    osc.connect(gain).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.08);
   }
 }
 

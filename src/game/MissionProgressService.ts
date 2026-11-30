@@ -3,13 +3,26 @@ import {
   sanitizeWeaponLoadout,
 } from './attachments';
 import {
+  SKILL_CATALOG,
+  SKILL_ORDER,
+  SPECIAL_ATTACHMENT_IDS,
+  STARTING_COINS,
+  WEAPON_UNLOCK_REQUIREMENTS,
+  computeLevelFromXp,
+  getAttachmentCoinCost,
+  getWeaponsUnlockedByLevel,
+  isSpecialAttachment,
+} from './progression';
+import {
   TACTICAL_GEAR_ORDER,
   WEAPON_ORDER,
   type AttachmentId,
   type AttachmentSlot,
   type MissionCompletionRecord,
   type MissionProgressSummary,
+  type PlayerEconomyHud,
   type SavedCheckpointData,
+  type SkillId,
   type TacticalGearId,
   type WeaponAttachmentLoadout,
   type WeaponAttachmentMap,
@@ -27,6 +40,10 @@ interface PersistedStateV1 {
   missions: Record<string, MissionCompletionRecord>;
   checkpoints: Record<string, SavedCheckpointData>;
   weaponAttachments: WeaponAttachmentMap;
+  coins: number;
+  xp: number;
+  unlockedSkills: SkillId[];
+  unlockedSpecialAttachments: AttachmentId[];
 }
 
 function isWeaponId(val: unknown): val is WeaponId {
@@ -60,7 +77,35 @@ function createDefaultState(): PersistedStateV1 {
     },
     checkpoints: {},
     weaponAttachments: createDefaultWeaponAttachments(),
+    coins: STARTING_COINS,
+    xp: 0,
+    unlockedSkills: [],
+    unlockedSpecialAttachments: [],
   };
+}
+
+function sanitizeSkills(raw: unknown): SkillId[] {
+  const set = new Set<SkillId>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && (SKILL_ORDER as string[]).includes(item)) {
+        set.add(item as SkillId);
+      }
+    }
+  }
+  return SKILL_ORDER.filter((id) => set.has(id));
+}
+
+function sanitizeSpecialAttachments(raw: unknown): AttachmentId[] {
+  const set = new Set<AttachmentId>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && (SPECIAL_ATTACHMENT_IDS as string[]).includes(item)) {
+        set.add(item as AttachmentId);
+      }
+    }
+  }
+  return SPECIAL_ATTACHMENT_IDS.filter((id) => set.has(id));
 }
 
 function sanitizeWeaponAttachmentsMap(raw: unknown): WeaponAttachmentMap {
@@ -203,13 +248,31 @@ export class MissionProgressService {
         }
       }
 
+      const coins =
+        typeof parsed.coins === 'number' && Number.isFinite(parsed.coins)
+          ? Math.max(0, Math.floor(parsed.coins))
+          : STARTING_COINS;
+      const xp =
+        typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
+          ? Math.max(0, Math.floor(parsed.xp))
+          : 0;
+      const levelInfo = computeLevelFromXp(xp);
+      const levelWeapons = getWeaponsUnlockedByLevel(levelInfo.level);
+
       return {
         version: 1,
-        unlockedWeapons: sanitizeUnlockedWeapons(parsed.unlockedWeapons),
+        unlockedWeapons: sanitizeUnlockedWeapons([
+          ...(Array.isArray(parsed.unlockedWeapons) ? parsed.unlockedWeapons : []),
+          ...levelWeapons,
+        ]),
         jetpackUnlocked: Boolean(parsed.jetpackUnlocked),
         missions,
         checkpoints,
         weaponAttachments: sanitizeWeaponAttachmentsMap(parsed.weaponAttachments),
+        coins,
+        xp,
+        unlockedSkills: sanitizeSkills(parsed.unlockedSkills),
+        unlockedSpecialAttachments: sanitizeSpecialAttachments(parsed.unlockedSpecialAttachments),
       };
     } catch {
       return createDefaultState();
@@ -255,12 +318,151 @@ export class MissionProgressService {
     return clone;
   }
 
+  public getCoins(): number {
+    return this.state.coins;
+  }
+
+  public getXp(): number {
+    return this.state.xp;
+  }
+
+  public getUnlockedSkills(): SkillId[] {
+    return [...this.state.unlockedSkills];
+  }
+
+  public hasSkill(skillId: SkillId): boolean {
+    return this.state.unlockedSkills.includes(skillId);
+  }
+
+  public getUnlockedSpecialAttachments(): AttachmentId[] {
+    return [...this.state.unlockedSpecialAttachments];
+  }
+
+  public isAttachmentUnlocked(attachmentId: AttachmentId): boolean {
+    if (!isSpecialAttachment(attachmentId)) return true;
+    return this.state.unlockedSpecialAttachments.includes(attachmentId);
+  }
+
+  public addReward(
+    coinsDelta: number,
+    xpDelta: number,
+  ): {
+    coinsAdded: number;
+    xpAdded: number;
+    leveledUp: boolean;
+    previousLevel: number;
+    newLevel: number;
+    newlyUnlockedWeapons: WeaponId[];
+  } {
+    const coinsAdded = Math.max(0, Math.round(coinsDelta));
+    const xpAdded = Math.max(0, Math.round(xpDelta));
+    const prevLevel = computeLevelFromXp(this.state.xp).level;
+
+    this.state.coins += coinsAdded;
+    this.state.xp += xpAdded;
+
+    const nextInfo = computeLevelFromXp(this.state.xp);
+    const leveledUp = nextInfo.level > prevLevel;
+    const newlyUnlockedWeapons: WeaponId[] = [];
+
+    for (const wId of getWeaponsUnlockedByLevel(nextInfo.level)) {
+      if (!this.state.unlockedWeapons.includes(wId)) {
+        this.state.unlockedWeapons = sanitizeUnlockedWeapons([...this.state.unlockedWeapons, wId]);
+        newlyUnlockedWeapons.push(wId);
+      }
+    }
+
+    if (coinsAdded > 0 || xpAdded > 0 || newlyUnlockedWeapons.length > 0) {
+      this.persist();
+    }
+
+    return {
+      coinsAdded,
+      xpAdded,
+      leveledUp,
+      previousLevel: prevLevel,
+      newLevel: nextInfo.level,
+      newlyUnlockedWeapons,
+    };
+  }
+
+  public purchaseWeapon(weaponId: WeaponId): { ok: boolean; reason?: string } {
+    if (this.state.unlockedWeapons.includes(weaponId)) {
+      return { ok: false, reason: 'Already unlocked' };
+    }
+    const req = WEAPON_UNLOCK_REQUIREMENTS[weaponId];
+    if (!req || req.coinCost <= 0) {
+      return { ok: false, reason: 'Cannot purchase' };
+    }
+    if (this.state.coins < req.coinCost) {
+      return { ok: false, reason: 'Not enough coins' };
+    }
+    this.state.coins -= req.coinCost;
+    this.state.unlockedWeapons = sanitizeUnlockedWeapons([...this.state.unlockedWeapons, weaponId]);
+    this.persist();
+    return { ok: true };
+  }
+
+  public purchaseSpecialAttachment(attachmentId: AttachmentId): { ok: boolean; reason?: string } {
+    if (!isSpecialAttachment(attachmentId)) {
+      return { ok: true };
+    }
+    if (this.state.unlockedSpecialAttachments.includes(attachmentId)) {
+      return { ok: false, reason: 'Already unlocked' };
+    }
+    const cost = getAttachmentCoinCost(attachmentId);
+    if (this.state.coins < cost) {
+      return { ok: false, reason: 'Not enough coins' };
+    }
+    this.state.coins -= cost;
+    this.state.unlockedSpecialAttachments = sanitizeSpecialAttachments([
+      ...this.state.unlockedSpecialAttachments,
+      attachmentId,
+    ]);
+    this.persist();
+    return { ok: true };
+  }
+
+  public purchaseSkill(skillId: SkillId): { ok: boolean; reason?: string } {
+    if (this.state.unlockedSkills.includes(skillId)) {
+      return { ok: false, reason: 'Already unlocked' };
+    }
+    const spec = SKILL_CATALOG[skillId];
+    if (!spec) return { ok: false, reason: 'Unknown skill' };
+    if (this.state.coins < spec.coinCost) {
+      return { ok: false, reason: 'Not enough coins' };
+    }
+    this.state.coins -= spec.coinCost;
+    this.state.unlockedSkills = sanitizeSkills([...this.state.unlockedSkills, skillId]);
+    this.persist();
+    return { ok: true };
+  }
+
+  public getEconomySnapshot(matchCoinsEarned = 0, matchXpEarned = 0): PlayerEconomyHud {
+    const lvl = computeLevelFromXp(this.state.xp);
+    return {
+      coins: this.state.coins,
+      xp: this.state.xp,
+      level: lvl.level,
+      currentLevelXp: lvl.currentLevelXp,
+      xpForNextLevel: lvl.xpForNextLevel,
+      levelProgressRatio: lvl.levelProgressRatio,
+      matchCoinsEarned,
+      matchXpEarned,
+      unlockedSkills: [...this.state.unlockedSkills],
+      unlockedSpecialAttachments: [...this.state.unlockedSpecialAttachments],
+    };
+  }
+
   public setWeaponAttachment(
     weaponId: WeaponId,
     slot: AttachmentSlot,
     attachmentId: AttachmentId,
   ): WeaponAttachmentLoadout {
     const current = this.state.weaponAttachments[weaponId] ?? sanitizeWeaponLoadout(weaponId, null);
+    if (isSpecialAttachment(attachmentId) && !this.isAttachmentUnlocked(attachmentId)) {
+      return { ...current };
+    }
     const updated = sanitizeWeaponLoadout(weaponId, {
       ...current,
       [slot]: attachmentId,
@@ -343,6 +545,7 @@ export class MissionProgressService {
   public getMissionSummary(missionId = DEFAULT_MISSION_ID): MissionProgressSummary {
     const rec = this.state.missions[missionId] ?? createEmptyMissionRecord(missionId);
     const cp = this.state.checkpoints[missionId] ?? null;
+    const lvl = computeLevelFromXp(this.state.xp);
     return {
       missionId,
       completed: rec.completed,
@@ -355,6 +558,13 @@ export class MissionProgressService {
       jetpackUnlocked: this.state.jetpackUnlocked,
       savedCheckpoint: cp ? { ...cp } : null,
       weaponAttachments: this.getWeaponAttachments(),
+      coins: this.state.coins,
+      xp: this.state.xp,
+      level: lvl.level,
+      currentLevelXp: lvl.currentLevelXp,
+      xpForNextLevel: lvl.xpForNextLevel,
+      unlockedSkills: [...this.state.unlockedSkills],
+      unlockedSpecialAttachments: [...this.state.unlockedSpecialAttachments],
     };
   }
 
