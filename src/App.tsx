@@ -304,6 +304,7 @@ export function App() {
   const [tdmDifficulty, setTdmDifficulty] = useState<BotDifficulty>('standard');
   const [muted, setMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
+  const [narrativeVolume, setNarrativeVolume] = useState(() => audioEngine.getNarrativeVolume());
   const [sensitivity, setSensitivity] = useState(1.0);
   const [webglError, setWebglError] = useState(false);
 
@@ -472,6 +473,12 @@ export function App() {
     engineRef.current?.setSensitivity(val);
   }, []);
 
+  const handleNarrativeVolumeChange = useCallback((val: number) => {
+    const clamped = Math.max(0, Math.min(1, val));
+    setNarrativeVolume(clamped);
+    audioEngine.setNarrativeVolume(clamped);
+  }, []);
+
   return (
     <main className="relative w-full h-full overflow-hidden bg-slate-950">
       <div ref={canvasMountRef} className="w-full h-full" />
@@ -556,6 +563,7 @@ export function App() {
             hud={hud}
             muted={muted}
             musicMuted={musicMuted}
+            narrativeVolume={narrativeVolume}
             sensitivity={sensitivity}
             onRetryCheckpoint={handleRetryCheckpoint}
             onResume={handleResume}
@@ -564,6 +572,7 @@ export function App() {
             onBackToStart={handleBackToStart}
             onToggleMute={handleToggleMute}
             onToggleMusicMute={handleToggleMusicMute}
+            onNarrativeVolumeChange={handleNarrativeVolumeChange}
             onSensitivityChange={handleSensitivityChange}
             onChangeBackpackHotkey={handleChangeBackpackHotkey}
           />

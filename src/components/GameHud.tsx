@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Anchor,
@@ -75,35 +75,167 @@ const MINIMAP_PING_PULSE_PERIOD_MS = 1200;
 function buildActiveMinimapPings(
   tacticalPings: TacticalPingHud[],
   nowMs: number,
+  fallbackCreatedMap: Map<number, number>,
 ): MinimapPingMarker[] {
-  return tacticalPings
-    .map((ping): MinimapPingMarker => {
-      const createdAt = ping.createdAt || nowMs;
-      const expiresAt = ping.expiresAt || createdAt + MINIMAP_PING_PERSIST_MS;
-      const remainingMs = Math.max(0, expiresAt - nowMs);
-      const elapsedMs = Math.max(0, nowMs - createdAt);
-      const remainingRatio = Math.max(0, Math.min(1, remainingMs / MINIMAP_PING_PERSIST_MS));
-      const opacity =
-        remainingMs < MINIMAP_PING_FADE_MS
-          ? Math.max(0, remainingMs / MINIMAP_PING_FADE_MS)
-          : 1;
-      const pulsePhase = (elapsedMs % MINIMAP_PING_PULSE_PERIOD_MS) / MINIMAP_PING_PULSE_PERIOD_MS;
+  const liveIds = new Set<number>();
+  const active: MinimapPingMarker[] = [];
 
+  for (const ping of tacticalPings) {
+    liveIds.add(ping.id);
+    let createdAt = ping.createdAt;
+    if (!createdAt) {
+      const cached = fallbackCreatedMap.get(ping.id);
+      if (cached !== undefined) {
+        createdAt = cached;
+      } else {
+        createdAt = nowMs;
+        fallbackCreatedMap.set(ping.id, nowMs);
+      }
+    }
+    const maxExpiresAt = createdAt + MINIMAP_PING_PERSIST_MS;
+    const expiresAt = ping.expiresAt ? Math.min(ping.expiresAt, maxExpiresAt) : maxExpiresAt;
+    const elapsedMs = Math.max(0, nowMs - createdAt);
+    const remainingMs = expiresAt - nowMs;
+
+    if (elapsedMs >= MINIMAP_PING_PERSIST_MS || remainingMs <= 0) {
+      continue;
+    }
+
+    const remainingRatio = Math.max(0, Math.min(1, remainingMs / MINIMAP_PING_PERSIST_MS));
+    const opacity =
+      remainingMs < MINIMAP_PING_FADE_MS
+        ? Math.max(0, remainingMs / MINIMAP_PING_FADE_MS)
+        : 1;
+    const pulsePhase = (elapsedMs % MINIMAP_PING_PULSE_PERIOD_MS) / MINIMAP_PING_PULSE_PERIOD_MS;
+
+    active.push({
+      id: ping.id,
+      kind: ping.kind,
+      label: ping.label,
+      worldX: ping.worldX,
+      worldZ: ping.worldZ,
+      distance: ping.distance,
+      createdAt,
+      expiresAt,
+      opacity,
+      pulsePhase,
+      remainingRatio,
+    });
+  }
+
+  for (const id of Array.from(fallbackCreatedMap.keys())) {
+    if (!liveIds.has(id)) {
+      fallbackCreatedMap.delete(id);
+    }
+  }
+
+  return active;
+}
+
+function useMinimapTacticalPings(
+  baseLayout: MinimapLayout,
+  tacticalPings: TacticalPingHud[],
+): MinimapLayout {
+  const fallbackPingCreatedRef = useRef<Map<number, number>>(new Map());
+  const latestPingsRef = useRef<TacticalPingHud[]>(tacticalPings);
+  latestPingsRef.current = tacticalPings;
+
+  const [minimapLayout, setMinimapLayout] = useState<MinimapLayout>(() => ({
+    ...baseLayout,
+    activePings: buildActiveMinimapPings(
+      tacticalPings,
+      Date.now(),
+      fallbackPingCreatedRef.current,
+    ),
+  }));
+
+  // Monitor hud.tacticalPings and automatically fade out and remove markers from minimapLayout
+  // state once their 5-second duration has elapsed.
+  useEffect(() => {
+    const now = Date.now();
+    const initialPings = buildActiveMinimapPings(
+      tacticalPings,
+      now,
+      fallbackPingCreatedRef.current,
+    );
+    setMinimapLayout((prev) => {
+      const sameLayout =
+        prev.bounds === baseLayout.bounds &&
+        prev.rects === baseLayout.rects &&
+        prev.ramps === baseLayout.ramps &&
+        prev.tacticalMarkers === baseLayout.tacticalMarkers;
+      if (sameLayout && initialPings.length === 0 && (prev.activePings?.length ?? 0) === 0) {
+        return prev;
+      }
       return {
-        id: ping.id,
-        kind: ping.kind,
-        label: ping.label,
-        worldX: ping.worldX,
-        worldZ: ping.worldZ,
-        distance: ping.distance,
-        createdAt,
-        expiresAt,
-        opacity,
-        pulsePhase,
-        remainingRatio,
+        ...baseLayout,
+        activePings: initialPings,
       };
-    })
-    .filter((ping) => nowMs < ping.expiresAt);
+    });
+
+    if (initialPings.length === 0) return;
+
+    let rafId = 0;
+    let expiryTimer: number | null = null;
+    let cancelled = false;
+
+    const scheduleNextExpiryCleanup = (pings: MinimapPingMarker[], currentMs: number) => {
+      if (expiryTimer !== null) {
+        window.clearTimeout(expiryTimer);
+        expiryTimer = null;
+      }
+      if (pings.length === 0) return;
+      const earliestExpiry = pings.reduce(
+        (minExp, marker) => Math.min(minExp, marker.expiresAt),
+        Number.POSITIVE_INFINITY,
+      );
+      const delayMs = Math.max(0, earliestExpiry - currentMs + 16);
+      expiryTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        const cleanupNow = Date.now();
+        const remaining = buildActiveMinimapPings(
+          latestPingsRef.current,
+          cleanupNow,
+          fallbackPingCreatedRef.current,
+        );
+        setMinimapLayout((prev) => ({
+          ...prev,
+          activePings: remaining,
+        }));
+        scheduleNextExpiryCleanup(remaining, cleanupNow);
+      }, delayMs);
+    };
+
+    scheduleNextExpiryCleanup(initialPings, now);
+
+    const tick = () => {
+      if (cancelled) return;
+      const currentMs = Date.now();
+      const filteredPings = buildActiveMinimapPings(
+        latestPingsRef.current,
+        currentMs,
+        fallbackPingCreatedRef.current,
+      );
+      setMinimapLayout((prev) => ({
+        ...prev,
+        activePings: filteredPings,
+      }));
+      if (filteredPings.length > 0) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (expiryTimer !== null) {
+        window.clearTimeout(expiryTimer);
+      }
+    };
+  }, [baseLayout, tacticalPings]);
+
+  return minimapLayout;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -122,39 +254,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onTriggerPing,
   onActivateKillstreak,
 }) => {
-  const [minimapLayout, setMinimapLayout] = useState<MinimapLayout>(() => ({
-    ...hud.minimapLayout,
-    activePings: buildActiveMinimapPings(hud.tacticalPings, Date.now()),
-  }));
-
-  // Map through hud.tacticalPings with each ping's 5-second expiration property,
-  // smoothly fading markers out and filtering expired pings from minimapLayout state.
-  useEffect(() => {
-    const now = Date.now();
-    const initialPings = buildActiveMinimapPings(hud.tacticalPings, now);
-    setMinimapLayout({
-      ...hud.minimapLayout,
-      activePings: initialPings,
-    });
-
-    if (initialPings.length === 0) return;
-
-    let rafId = 0;
-    const tick = () => {
-      const currentMs = Date.now();
-      const filteredPings = buildActiveMinimapPings(hud.tacticalPings, currentMs);
-      setMinimapLayout((prev) => ({
-        ...prev,
-        activePings: filteredPings,
-      }));
-      if (filteredPings.length > 0) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [hud.minimapLayout, hud.tacticalPings]);
+  const minimapLayout = useMinimapTacticalPings(hud.minimapLayout, hud.tacticalPings);
 
   const activeWeaponData = hud.weapons.find((w) => w.id === hud.activeWeapon) ?? hud.weapons[0];
   const healthPct = Math.max(0, Math.min(100, (hud.health / hud.maxHealth) * 100));

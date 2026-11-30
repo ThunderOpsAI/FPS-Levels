@@ -79,6 +79,72 @@ const MISSION_VOICEOVER_KEYS: Record<MissionId, string> = {
   mission_03: 'vo_briefing_mission_03',
 };
 
+function useMissionVoiceover(
+  missionId: MissionId,
+  missionCode: string,
+  missionTitle: string,
+  missionNarrative: string,
+  muted: boolean,
+) {
+  const [narrativeState, setNarrativeState] = useState<NarrativeAudioState>(() =>
+    audioEngine.getNarrativeState(),
+  );
+  const [replayNonce, setReplayNonce] = useState(0);
+
+  const trackKey = MISSION_VOICEOVER_KEYS[missionId];
+  const isPlayingNarrative = narrativeState.active && narrativeState.trackId === trackKey;
+
+  useEffect(() => {
+    const unsubscribe = audioEngine.subscribeNarrativeState(setNarrativeState);
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  // Trigger narrative voice-over via audioEngine.playVoiceover() whenever a mission is selected,
+  // stopping any previously playing voice track first and on unmount or mission change.
+  useEffect(() => {
+    audioEngine.stopVoiceover(false);
+
+    if (muted || !trackKey) {
+      return;
+    }
+
+    const script = `${missionCode}: ${missionTitle}. ${missionNarrative}`;
+    audioEngine.playVoiceover(trackKey, script);
+
+    return () => {
+      audioEngine.stopVoiceover(false);
+    };
+  }, [missionId, trackKey, missionCode, missionTitle, missionNarrative, muted, replayNonce]);
+
+  const replayCurrentVoiceover = useCallback(() => {
+    if (!muted) {
+      setReplayNonce((n) => n + 1);
+    }
+  }, [muted]);
+
+  const togglePlayback = useCallback(() => {
+    if (narrativeState.active) {
+      audioEngine.stopVoiceover(true);
+    } else if (!muted && trackKey) {
+      const script = `${missionCode}: ${missionTitle}. ${missionNarrative}`;
+      audioEngine.playVoiceover(trackKey, script);
+    }
+  }, [narrativeState.active, muted, trackKey, missionCode, missionTitle, missionNarrative]);
+
+  const stopVoiceover = useCallback(() => {
+    audioEngine.stopVoiceover(false);
+  }, []);
+
+  return {
+    isPlayingNarrative,
+    replayCurrentVoiceover,
+    togglePlayback,
+    stopVoiceover,
+  };
+}
+
 export const MissionBriefing: React.FC<MissionBriefingProps> = ({
   hud,
   muted,
@@ -95,68 +161,39 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'briefing' | 'armory' | 'skills'>('briefing');
   const [selectedWeapon, setSelectedWeapon] = useState<WeaponId>('m4a1');
-  const [narrativeState, setNarrativeState] = useState<NarrativeAudioState>(() =>
-    audioEngine.getNarrativeState(),
+
+  const {
+    isPlayingNarrative,
+    replayCurrentVoiceover,
+    togglePlayback,
+    stopVoiceover,
+  } = useMissionVoiceover(
+    hud.missionId,
+    hud.missionCode,
+    hud.missionTitle,
+    hud.missionNarrative,
+    muted,
   );
-  const [selectionNonce, setSelectionNonce] = useState(0);
-
-  const voiceoverKey = MISSION_VOICEOVER_KEYS[hud.missionId];
-  const isPlayingNarrative =
-    narrativeState.active && narrativeState.trackId === voiceoverKey;
-
-  useEffect(() => {
-    const unsubscribe = audioEngine.subscribeNarrativeState(setNarrativeState);
-    return () => {
-      unsubscribe();
-      audioEngine.stopVoiceover(false);
-    };
-  }, []);
-
-  // Trigger narrative voice-over track via audioEngine.playVoiceover() using the mission's mapped key,
-  // clearing any previous track immediately upon mission selection change, mute, or unmount.
-  useEffect(() => {
-    audioEngine.stopVoiceover(false);
-    if (muted) {
-      return;
-    }
-
-    const script = `${hud.missionCode}: ${hud.missionTitle}. ${hud.missionNarrative}`;
-    audioEngine.playVoiceover(voiceoverKey, script);
-
-    return () => {
-      audioEngine.stopVoiceover(false);
-    };
-  }, [voiceoverKey, hud.missionCode, hud.missionTitle, hud.missionNarrative, muted, selectionNonce]);
-
-  const togglePlayback = useCallback(() => {
-    if (narrativeState.active) {
-      audioEngine.stopVoiceover(true);
-    } else if (!muted) {
-      const script = `${hud.missionCode}: ${hud.missionTitle}. ${hud.missionNarrative}`;
-      audioEngine.playVoiceover(voiceoverKey, script);
-    }
-  }, [narrativeState.active, muted, hud.missionCode, hud.missionTitle, hud.missionNarrative, voiceoverKey]);
 
   const handleMissionSelection = (id: MissionId) => {
-    audioEngine.stopVoiceover(false);
     onSelectMission(id);
-    if (!muted && id === hud.missionId) {
-      setSelectionNonce((n) => n + 1);
+    if (id === hud.missionId) {
+      replayCurrentVoiceover();
     }
   };
 
   const handleDeployStart = () => {
-    audioEngine.stopVoiceover(false);
+    stopVoiceover();
     onStart();
   };
 
   const handleResumeSaved = () => {
-    audioEngine.stopVoiceover(false);
+    stopVoiceover();
     onResumeCheckpoint();
   };
 
   const handleBackToStart = () => {
-    audioEngine.stopVoiceover(false);
+    stopVoiceover();
     onBackToStart();
   };
 

@@ -17,11 +17,50 @@ class AudioEngine {
 
   private narrativeActive = false;
   private activeNarrativeTrackId: string | null = null;
+  private narrativeVolume = AudioEngine.loadSavedNarrativeVolume();
   private narrativeRequestToken = 0;
   private narrativeSpeakTimer: number | null = null;
   private narrativeFallbackTimer: number | null = null;
+  private lastSpeechCancelAtMs = 0;
   private activeUtterance: SpeechSynthesisUtterance | null = null;
   private narrativeListeners = new Set<(state: NarrativeAudioState) => void>();
+
+  private static readonly NARRATIVE_VOLUME_STORAGE_KEY = 'fps_levels_narrative_volume';
+
+  private static loadSavedNarrativeVolume(): number {
+    if (typeof window === 'undefined') return 0.9;
+    try {
+      const raw = window.localStorage.getItem(AudioEngine.NARRATIVE_VOLUME_STORAGE_KEY);
+      if (raw !== null) {
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) {
+          return Math.max(0, Math.min(1, parsed));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 0.9;
+  }
+
+  public getNarrativeVolume(): number {
+    return this.narrativeVolume;
+  }
+
+  public setNarrativeVolume(volume: number): void {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.9));
+    this.narrativeVolume = clamped;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(AudioEngine.NARRATIVE_VOLUME_STORAGE_KEY, clamped.toFixed(2));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (clamped <= 0.001) {
+      this.stopNarrativeTrack(false);
+    }
+  }
 
   public unlock(): void {
     if (!this.ctx) {
@@ -397,15 +436,15 @@ class AudioEngine {
     osc.stop(now + 0.12);
   }
 
-  public playRadioChirp(): void {
-    if (!this.ctx || !this.masterGain) return;
+  public playRadioChirp(volumeScale = 1): void {
+    if (!this.ctx || !this.masterGain || volumeScale <= 0.001) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(1320, now);
     osc.frequency.setValueAtTime(1760, now + 0.045);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.09, now);
+    g.gain.setValueAtTime(0.09 * volumeScale, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
@@ -1238,27 +1277,31 @@ class AudioEngine {
         ? window.speechSynthesis
         : null;
     const wasSpeaking = Boolean(synth && (synth.speaking || synth.pending));
+    const recentlyCancelled =
+      typeof performance !== 'undefined' && performance.now() - this.lastSpeechCancelAtMs < 140;
 
     this.unlock();
     this.stopNarrativeTrack(false);
-    if (this.muted) return;
+    if (this.muted || this.narrativeVolume <= 0.001) return;
 
     const token = ++this.narrativeRequestToken;
     this.narrativeActive = true;
     this.activeNarrativeTrackId = trackId;
     this.emitNarrativeState();
 
-    // Subtle Overlord comms open squelch via Web Audio
-    this.playRadioChirp();
+    // Subtle Overlord comms open squelch via Web Audio scaled by narrative volume
+    this.playRadioChirp(this.narrativeVolume);
 
     if (synth && typeof SpeechSynthesisUtterance !== 'undefined') {
       const startSpeech = () => {
-        if (this.narrativeRequestToken !== token || this.muted) return;
+        if (this.narrativeRequestToken !== token || this.muted || this.narrativeVolume <= 0.001) {
+          return;
+        }
         try {
           const utterance = new SpeechSynthesisUtterance(cleanedText);
           utterance.rate = options?.rate ?? 0.98;
           utterance.pitch = options?.pitch ?? 0.92;
-          utterance.volume = 0.9;
+          utterance.volume = this.narrativeVolume;
 
           const voice = this.selectTacticalVoice(synth);
           if (voice) {
@@ -1289,12 +1332,12 @@ class AudioEngine {
         }
       };
 
-      if (wasSpeaking) {
-        // Brief handoff delay avoids Chromium swallowing speak() right after cancel()
+      if (wasSpeaking || recentlyCancelled) {
+        // Brief handoff delay prevents Chromium from silently dropping speak() right after cancel()
         this.narrativeSpeakTimer = window.setTimeout(() => {
           this.narrativeSpeakTimer = null;
           startSpeech();
-        }, 45);
+        }, 60);
       } else {
         startSpeech();
       }
@@ -1334,7 +1377,13 @@ class AudioEngine {
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
-        window.speechSynthesis.cancel();
+        const synth = window.speechSynthesis;
+        if (synth.speaking || synth.pending || this.narrativeActive) {
+          synth.cancel();
+          if (typeof performance !== 'undefined') {
+            this.lastSpeechCancelAtMs = performance.now();
+          }
+        }
       } catch {
         // ignore
       }
@@ -1353,14 +1402,14 @@ class AudioEngine {
   }
 
   private playRadioSignoff(): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.masterGain || this.narrativeVolume <= 0.001) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(980, now);
     osc.frequency.exponentialRampToValueAtTime(620, now + 0.065);
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.setValueAtTime(0.08 * this.narrativeVolume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
     osc.connect(gain).connect(this.masterGain);
     osc.start(now);
