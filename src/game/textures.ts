@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+import {
+  createPbrEnvironmentUniforms,
+  createTrimSheetMaterial,
+  derivePbrSetFromCanvas,
+  estimatePbrMemoryMB,
+  type PbrEnvironmentUniforms,
+  type PbrTextureSet,
+} from './rendering/PbrMaterialSystem';
 
 export interface LevelTextures {
   asphalt: THREE.CanvasTexture;
@@ -46,6 +54,10 @@ export interface LevelTextures {
   solarPanel: THREE.CanvasTexture;
   citadelTile: THREE.CanvasTexture;
   ochrePlaster: THREE.CanvasTexture;
+  pbrSets: Record<string, PbrTextureSet>;
+  pbrUniforms: PbrEnvironmentUniforms;
+  trimSheetMaterial: THREE.MeshStandardMaterial;
+  gpuMemoryMB: number;
 }
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -1212,7 +1224,7 @@ function createOchrePlasterFacadeTexture(anisotropy: number): THREE.CanvasTextur
 }
 
 export function createLevelTextures(maxAnisotropy: number): LevelTextures {
-  return {
+  const base = {
     asphalt: createAsphaltTexture(maxAnisotropy, false),
     asphaltEW: createAsphaltTexture(maxAnisotropy, true),
     asphaltIntersection: createAsphaltIntersectionTexture(maxAnisotropy),
@@ -1290,5 +1302,32 @@ export function createLevelTextures(maxAnisotropy: number): LevelTextures {
     solarPanel: createSolarPanelTexture(maxAnisotropy),
     citadelTile: createCitadelTileTexture(maxAnisotropy),
     ochrePlaster: createOchrePlasterFacadeTexture(maxAnisotropy),
+  };
+
+  const pbrUniforms = createPbrEnvironmentUniforms();
+  const pbrSets: Record<string, PbrTextureSet> = {};
+  for (const [key, tex] of Object.entries(base)) {
+    if (key === 'contactShadow' || key === 'skyTexture') continue;
+    const isMetal =
+      key.includes('Steel') ||
+      key.includes('container') ||
+      key === 'solarPanel' ||
+      key === 'industrialTank';
+    pbrSets[key] = derivePbrSetFromCanvas(tex, maxAnisotropy, {
+      baseRoughness: isMetal ? 0.42 : 0.78,
+      baseMetalness: isMetal ? 0.65 : 0.04,
+      normalStrength: 2.2,
+    });
+  }
+
+  const trimSheet = createTrimSheetMaterial(maxAnisotropy, pbrUniforms);
+  pbrSets.trimSheet = trimSheet.set;
+
+  return {
+    ...base,
+    pbrSets,
+    pbrUniforms,
+    trimSheetMaterial: trimSheet.material,
+    gpuMemoryMB: estimatePbrMemoryMB(pbrSets),
   };
 }

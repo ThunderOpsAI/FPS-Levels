@@ -11,12 +11,15 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { BotDifficulty, HudSnapshot, MissionId } from '../game/types';
+import type { AssetLoadProgress } from '../game/assets/AssetManager';
+import { AssetLoadingBar } from './AssetLoadingBar';
 
 interface StartScreenProps {
   hud: HudSnapshot;
   muted: boolean;
   selectedArena: MissionId;
   tdmDifficulty: BotDifficulty;
+  assetLoadProgress?: AssetLoadProgress;
   onSelectArena: (arenaId: MissionId) => void;
   onSelectDifficulty: (difficulty: BotDifficulty) => void;
   onEnterStoryMode: () => void;
@@ -65,6 +68,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   muted,
   selectedArena,
   tdmDifficulty,
+  assetLoadProgress,
   onSelectArena,
   onSelectDifficulty,
   onEnterStoryMode,
@@ -78,6 +82,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 bg-slate-950/60 backdrop-blur-[2px] overflow-y-auto">
+      <AssetLoadingBar progress={assetLoadProgress} />
       {/* Top Bar */}
       <header className="w-full max-w-6xl mx-auto flex items-center justify-between gap-4">
         <div>

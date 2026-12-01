@@ -44,9 +44,13 @@ import {
   type WeaponId,
 } from '../game/types';
 
+import type { AssetLoadProgress } from '../game/assets/AssetManager';
+import { AssetLoadingBar } from './AssetLoadingBar';
+
 interface MissionBriefingProps {
   hud: HudSnapshot;
   muted: boolean;
+  assetLoadProgress?: AssetLoadProgress;
   onStart: () => void;
   onResumeCheckpoint: () => void;
   onClearProgress: () => void;
@@ -148,6 +152,7 @@ function useMissionVoiceover(
 export const MissionBriefing: React.FC<MissionBriefingProps> = ({
   hud,
   muted,
+  assetLoadProgress,
   onStart,
   onResumeCheckpoint,
   onClearProgress,
@@ -269,6 +274,9 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center p-4 sm:p-6 bg-slate-950/65 overflow-y-auto">
       <div className="w-full max-w-5xl rounded-2xl bg-slate-950/95 border border-slate-700/80 p-6 sm:p-7 shadow-2xl">
+        <div className="mb-3">
+          <AssetLoadingBar progress={assetLoadProgress} />
+        </div>
         {/* Top Header Bar & Campaign Mission Selector */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">

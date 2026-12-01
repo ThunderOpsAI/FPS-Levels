@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using FPS.Online.Meta;
+using FPS.Core.Match;
 using Studio.Core.Ads;
 using Studio.Core.Billing;
 using Studio.Core.Firebase;
@@ -54,6 +55,8 @@ namespace VanguardBreach.View.Integration
         public bool ServicesReady { get; private set; }
         public HudLayoutProfile LoadedHudProfile { get; private set; }
         public PlayerProgressionService ProgressionService { get; private set; }
+
+        public const string SelectedGameModePrefKey = "vanguard_selected_game_mode";
 
         private async void Awake()
         {
@@ -137,7 +140,31 @@ namespace VanguardBreach.View.Integration
 
         public void LaunchBotTdmArena()
         {
-            SceneManager.LoadScene("MainScene");
+            LaunchArena(GameMode.TeamDeathmatch);
+        }
+
+        public void LaunchBotFreeForAllArena()
+        {
+            LaunchArena(GameMode.FreeForAll);
+        }
+
+        public void LaunchBotDominationArena()
+        {
+            LaunchArena(GameMode.Domination);
+        }
+
+        private static void LaunchArena(GameMode mode)
+        {
+            PlayerPrefs.SetInt(SelectedGameModePrefKey, (int)mode);
+            PlayerPrefs.Save();
+
+            if (Application.CanStreamedLevelBeLoaded("MainScene"))
+            {
+                SceneManager.LoadScene("MainScene");
+                return;
+            }
+
+            Debug.LogWarning("MainScene is not in Build Settings. The mode was selected but no multiplayer scene is currently built.");
         }
 
         private static void ConfigureLandscapeOrientation()

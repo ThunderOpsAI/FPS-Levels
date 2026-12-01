@@ -7,6 +7,8 @@ import { StartScreen } from './components/StartScreen';
 import { createDefaultWeaponAttachments, createEmptyLoadout } from './game/attachments';
 import { audioEngine } from './game/audio';
 import { FpsEngine } from './game/FpsEngine';
+import { assetManager, type AssetLoadProgress } from './game/assets/AssetManager';
+import { loadSavedQualityTier, type QualityTier } from './game/rendering/QualitySettings';
 import { STARTING_COINS } from './game/progression';
 import {
   KILLSTREAK_ORDER,
@@ -302,6 +304,22 @@ export function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [menuView, setMenuView] = useState<'start' | 'briefing'>('start');
   const [tdmDifficulty, setTdmDifficulty] = useState<BotDifficulty>('standard');
+  const [qualityTier, setQualityTier] = useState<QualityTier>(
+    () => loadSavedQualityTier() ?? 'medium',
+  );
+  const [assetLoadProgress, setAssetLoadProgress] = useState<AssetLoadProgress>({
+    loaded: 0,
+    total: 0,
+    ratio: 0,
+    currentId: null,
+    done: false,
+  });
+
+  useEffect(() => {
+    void assetManager.preload((progress) => {
+      setAssetLoadProgress(progress);
+    });
+  }, []);
   const [muted, setMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
   const [narrativeVolume, setNarrativeVolume] = useState(() => audioEngine.getNarrativeVolume());
@@ -502,6 +520,7 @@ export function App() {
           muted={muted}
           selectedArena={hud.missionId}
           tdmDifficulty={tdmDifficulty}
+          assetLoadProgress={assetLoadProgress}
           onSelectArena={handleSelectMission}
           onSelectDifficulty={setTdmDifficulty}
           onEnterStoryMode={handleEnterStoryMode}
@@ -514,6 +533,7 @@ export function App() {
         <MissionBriefing
           hud={hud}
           muted={muted}
+          assetLoadProgress={assetLoadProgress}
           onStart={handleStart}
           onResumeCheckpoint={handleResumeSavedCheckpoint}
           onClearProgress={handleClearSavedProgress}
@@ -565,6 +585,11 @@ export function App() {
             musicMuted={musicMuted}
             narrativeVolume={narrativeVolume}
             sensitivity={sensitivity}
+            qualityTier={qualityTier}
+            onQualityTierChange={(tier) => {
+              setQualityTier(tier);
+              engineRef.current?.setQualityTier(tier);
+            }}
             onRetryCheckpoint={handleRetryCheckpoint}
             onResume={handleResume}
             onRestart={handleRestartCurrentMode}

@@ -24,9 +24,12 @@ namespace VanguardBreach.View.Integration
         [SerializeField] private string localWeaponId = "wpn_ar9_pulse";
         [SerializeField] private MasterySkinTier masterySkinTier = MasterySkinTier.CobaltCircuit;
         [SerializeField] private bool initializeOnStart = true;
+        [SerializeField] private GameMode selectedGameMode = GameMode.TeamDeathmatch;
 
         private DefaultCatalogRegistry _catalog;
         private TdmMatchEngine _matchEngine;
+        private FreeForAllMatchEngine _freeForAllMatchEngine;
+        private DominationMatchEngine _dominationMatchEngine;
         private FPS.Online.Matchmaking.BotBackfillCoordinator _backfillCoordinator;
         private PlayerProgressionService _progression;
         private MatchTelemetryBuffer _telemetry;
@@ -49,9 +52,24 @@ namespace VanguardBreach.View.Integration
         public Material ActiveWeaponMaterial => _activeWeaponMaterial;
         public Material ActiveBarrierMaterial => _activeBarrierMaterial;
         public Material ActiveSilhouetteMaterial => _activeSilhouetteMaterial;
+        public GameMode SelectedGameMode => selectedGameMode;
+        public GameModeConfig SelectedGameModeConfig => GameModeConfig.ForMode(selectedGameMode);
+        public FreeForAllMatchEngine FreeForAllMatchEngine => _freeForAllMatchEngine;
+        public DominationMatchEngine DominationMatchEngine => _dominationMatchEngine;
+
+        public void SelectGameMode(GameMode mode)
+        {
+            selectedGameMode = mode;
+        }
 
         private void Start()
         {
+            int savedMode = PlayerPrefs.GetInt(StudioBootstrap.SelectedGameModePrefKey, (int)GameMode.TeamDeathmatch);
+            if (savedMode >= (int)GameMode.TeamDeathmatch && savedMode <= (int)GameMode.Domination)
+            {
+                selectedGameMode = (GameMode)savedMode;
+            }
+
             if (initializeOnStart)
             {
                 InitializeOfflineMatch(localOperatorId, localWeaponId, masterySkinTier);
@@ -70,7 +88,9 @@ namespace VanguardBreach.View.Integration
             masterySkinTier = skinTier;
 
             _catalog = new DefaultCatalogRegistry(OperatorCatalogLoader.LoadOrDefault());
-            _matchEngine = new TdmMatchEngine("match_offline_tdm", "arena_foundry");
+            _matchEngine = new TdmMatchEngine("match_offline_" + selectedGameMode.ToString().ToLowerInvariant(), "arena_foundry");
+            _freeForAllMatchEngine = selectedGameMode == GameMode.FreeForAll ? new FreeForAllMatchEngine() : null;
+            _dominationMatchEngine = selectedGameMode == GameMode.Domination ? new DominationMatchEngine() : null;
             _backfillCoordinator = new FPS.Online.Matchmaking.BotBackfillCoordinator();
             _progression = new PlayerProgressionService();
             _telemetry = new MatchTelemetryBuffer();

@@ -25,17 +25,37 @@ namespace VanguardBreach.Editor
 
         private static readonly string[] AdditionalScenePaths =
         {
-            "Assets/FPS/Scenes/IntroMenu.unity",
-            "Assets/FPS/Scenes/MainScene.unity",
-            "Assets/FPS/Scenes/SecondaryScene.unity",
-            "Assets/FPS/Scenes/WinScene.unity",
-            "Assets/FPS/Scenes/LoseScene.unity"
+            "Assets/Scenes/MainScene.unity"
         };
 
         [MenuItem("Vanguard Breach/Generate Boot Scene")]
         public static void GenerateBootSceneBatchmode()
         {
             GenerateBootSceneAndBuildSettings();
+        }
+
+        [MenuItem("Vanguard Breach/Generate Multiplayer Arena")]
+        public static void GenerateMultiplayerArena()
+        {
+            const string arenaPath = "Assets/Scenes/MainScene.unity";
+            Scene arenaScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var cameraGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener), typeof(UniversalAdditionalCameraData));
+            cameraGo.tag = "MainCamera";
+            cameraGo.transform.position = new Vector3(0f, 24f, -30f);
+            cameraGo.transform.rotation = Quaternion.Euler(38f, 0f, 0f);
+
+            new GameObject("ArenaRuntimeBootstrap", typeof(ArenaRuntimeBootstrap));
+            new GameObject("ArenaMatchRuntime", typeof(ArenaMatchRuntime));
+            new GameObject("VanguardTdmDirector", typeof(VanguardTdmDirector));
+
+            new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            EditorSceneManager.MarkSceneDirty(arenaScene);
+            EditorSceneManager.SaveScene(arenaScene, arenaPath);
+            AssetDatabase.Refresh();
+
+            UpdateEditorBuildSettings();
         }
 
         public static void GenerateBootSceneAndBuildSettings()
@@ -74,8 +94,10 @@ namespace VanguardBreach.Editor
             scaler.matchWidthOrHeight = 0.5f;
 
             CreateTitleLabel(canvasGo.transform);
-            CreateButton(canvasGo.transform, "Btn_PlayBotTdm", "PLAY 4v4 BOT TDM", new Vector2(0f, 30f), bootstrap.LaunchBotTdmArena);
-            CreateButton(canvasGo.transform, "Btn_PrivacyOptions", "PRIVACY OPTIONS", new Vector2(0f, -60f), bootstrap.OpenPrivacyOptionsForm);
+            CreateButton(canvasGo.transform, "Btn_PlayBotTdm", "PLAY 4v4 BOT TDM", new Vector2(0f, 80f), bootstrap.LaunchBotTdmArena);
+            CreateButton(canvasGo.transform, "Btn_PlayBotFFA", "PLAY BOT FREE-FOR-ALL", new Vector2(0f, 10f), bootstrap.LaunchBotFreeForAllArena);
+            CreateButton(canvasGo.transform, "Btn_PlayBotDomination", "PLAY BOT DOMINATION", new Vector2(0f, -60f), bootstrap.LaunchBotDominationArena);
+            CreateButton(canvasGo.transform, "Btn_PrivacyOptions", "PRIVACY OPTIONS", new Vector2(0f, -130f), bootstrap.OpenPrivacyOptionsForm);
 
             EditorSceneManager.MarkSceneDirty(bootScene);
             EditorSceneManager.SaveScene(bootScene, BootScenePath);

@@ -16,6 +16,7 @@ import {
   type BackpackSwapKeyCode,
   type HudSnapshot,
 } from '../game/types';
+import type { QualityTier } from '../game/rendering/QualitySettings';
 
 interface MenuOverlaysProps {
   hud: HudSnapshot;
@@ -23,6 +24,8 @@ interface MenuOverlaysProps {
   musicMuted: boolean;
   narrativeVolume: number;
   sensitivity: number;
+  qualityTier: QualityTier;
+  onQualityTierChange: (tier: QualityTier) => void;
   onRetryCheckpoint: () => void;
   onResume: () => void;
   onRestart: () => void;
@@ -47,6 +50,8 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
   musicMuted,
   narrativeVolume,
   sensitivity,
+  qualityTier,
+  onQualityTierChange,
   onRetryCheckpoint,
   onResume,
   onRestart,
@@ -124,6 +129,29 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
                 onChange={(e) => onSensitivityChange(parseFloat(e.target.value))}
                 className="mt-2 w-full accent-amber-400"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs text-slate-300">
+                <span>Graphics Quality</span>
+                <span className="font-mono uppercase text-amber-300">{qualityTier}</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(['low', 'medium', 'high', 'ultra'] as QualityTier[]).map((tier) => (
+                  <button
+                    key={tier}
+                    type="button"
+                    onClick={() => onQualityTierChange(tier)}
+                    className={`rounded border px-2 py-1 text-xs font-medium capitalize transition-colors ${
+                      qualityTier === tier
+                        ? 'border-amber-400 bg-amber-400/20 text-amber-200'
+                        : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    {tier}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center justify-between">

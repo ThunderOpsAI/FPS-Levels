@@ -1,5 +1,15 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CSM } from 'three/addons/csm/CSM.js';
+import { MissionEnvironmentManager } from './rendering/MissionEnvironment';
+import { PostProcessingPipeline } from './rendering/PostProcessingPipeline';
+import {
+  AdaptiveResolutionScaler,
+  detectQualityTier,
+  loadSavedQualityTier,
+  QUALITY_PRESETS,
+  saveQualityTier,
+  type QualityTier,
+} from './rendering/QualitySettings';
 import { AdaptiveAudioController } from './AdaptiveAudioController';
 import { resolveWeaponStats } from './attachments';
 import { audioEngine } from './audio';
@@ -458,6 +468,11 @@ export class FpsEngine {
   private disposed = false;
 
   private handleResizeBound: () => void;
+  private readonly missionEnv: MissionEnvironmentManager;
+  private readonly postProcessing: PostProcessingPipeline;
+  private csm: CSM | null = null;
+  private qualityTier: QualityTier;
+  private readonly resScaler = new AdaptiveResolutionScaler();
   private handleKeyDownBound: (e: KeyboardEvent) => void;
   private handleKeyUpBound: (e: KeyboardEvent) => void;
   private handleMouseMoveBound: (e: MouseEvent) => void;
@@ -501,11 +516,17 @@ export class FpsEngine {
 
     container.appendChild(this.renderer.domElement);
 
-    if (!this.isSoftwareGl) {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-    }
+    this.missionEnv = new MissionEnvironmentManager(this.renderer, this.scene, this.isSoftwareGl);
+    this.missionEnv.setMission('mission_01');
+    this.postProcessing = new PostProcessingPipeline(
+      this.renderer,
+      this.scene,
+      this.camera,
+      container.clientWidth,
+      container.clientHeight,
+    );
+    this.qualityTier = loadSavedQualityTier() ?? detectQualityTier(this.renderer, this.isSoftwareGl);
+    this.applyQualityTier(this.qualityTier, false);
 
     const maxAniso = this.isSoftwareGl ? 1 : Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.textures = createLevelTextures(maxAniso);
@@ -1209,6 +1230,8 @@ export class FpsEngine {
 
     this.scene.add(this.level.group);
     this.skyboxManager.setTheme(this.level.theme);
+    this.missionEnv.setMission(this.missionId);
+    this.postProcessing.setMission(this.missionId);
     this.skyboxManager.setTimeOfDay(this.level.initialTimeOfDay, false);
     this.skyboxManager.bindWorldSources({
       streetLamps: this.level.streetLamps,
@@ -2037,6 +2060,66 @@ export class FpsEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.postProcessing.setSize(w, h, this.renderer.getPixelRatio());
+    this.csm?.updateFrustums();
+  }
+
+  public getQualityTier(): QualityTier {
+    return this.qualityTier;
+  }
+
+  public getAverageFrameMs(): number {
+    return this.resScaler.averageFrameMs;
+  }
+
+  public setQualityTier(tier: QualityTier): void {
+    this.applyQualityTier(tier, true);
+  }
+
+  private applyQualityTier(tier: QualityTier, persist: boolean): void {
+    this.qualityTier = tier;
+    if (persist) {
+      saveQualityTier(tier);
+    }
+    this.resScaler.reset();
+    const preset = QUALITY_PRESETS[tier];
+    this.postProcessing.applyQualityPreset(preset);
+
+    if (preset.shadows === 'csm' && !this.isSoftwareGl) {
+      if (this.csm) {
+        this.csm.dispose();
+        this.csm = null;
+      }
+      this.csm = new CSM({
+        maxFar: 160,
+        cascades: preset.csmCascades,
+        mode: 'practical',
+        parent: this.scene,
+        shadowMapSize: preset.shadowMapSize,
+        lightDirection: new THREE.Vector3(-0.6, -1.0, -0.45).normalize(),
+        camera: this.camera,
+        lightMargin: 80,
+      });
+      for (const light of this.csm.lights) {
+        light.shadow.bias = -0.0005;
+        light.shadow.normalBias = 0.02;
+      }
+    } else if (this.csm) {
+      this.csm.dispose();
+      this.csm = null;
+    }
+
+    this.updateRendererResolution();
+  }
+
+  private updateRendererResolution(): void {
+    const preset = QUALITY_PRESETS[this.qualityTier];
+    const baseDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const effectiveDpr = Math.min(preset.pixelRatioCap, baseDpr) * this.resScaler.currentScale;
+    this.renderer.setPixelRatio(effectiveDpr);
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.postProcessing.setSize(w, h, effectiveDpr);
   }
 
   private handlePointerLockChange(): void {
@@ -2426,7 +2509,26 @@ export class FpsEngine {
       if (!active) this.muzzleFlashMesh.visible = false;
     }
 
-    this.renderer.render(this.scene, this.camera);
+    const weatherSnapshot = this.weatherManager.getHudState();
+    const isWetWeather =
+      weatherSnapshot.presetId === 'coastal_fog' ||
+      weatherSnapshot.presetId === 'siberian_blizzard';
+    this.textures.pbrUniforms.uWetness.value = isWetWeather ? 0.85 : 0.0;
+    this.textures.pbrUniforms.uSnowAmount.value = this.missionId === 'mission_02' ? 1.0 : 0.0;
+
+    this.missionEnv.updateBlend(
+      this.skyboxManager.getNightFactor(),
+      weatherSnapshot.presetId,
+      QUALITY_PRESETS[this.qualityTier].envMapIntensityScale,
+    );
+    this.postProcessing.setDamageAberration(this.damageFlashAlpha);
+    this.csm?.update();
+    this.postProcessing.render();
+
+    const scaled = this.resScaler.update(dt * 1000, dt);
+    if (scaled !== null) {
+      this.updateRendererResolution();
+    }
 
     if (this.simTime - this.lastHudPush >= 0.05) {
       this.lastHudPush = this.simTime;
@@ -5950,6 +6052,9 @@ export class FpsEngine {
   }
 
   public dispose(): void {
+    this.missionEnv.dispose();
+    this.postProcessing.dispose();
+    this.csm?.dispose();
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);

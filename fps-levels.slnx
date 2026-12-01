@@ -1,0 +1,21 @@
+﻿<Solution>
+  <Project Path="FPS.Core.csproj" />
+  <Project Path="Studio.Core.Ads.csproj" />
+  <Project Path="FPS.Tests.Core.Editor.csproj" />
+  <Project Path="FPS.Online.csproj" />
+  <Project Path="FPS.View.Art.csproj" />
+  <Project Path="FPS.View.UI.csproj" />
+  <Project Path="FPS.View.Integration.csproj" />
+  <Project Path="NavMeshComponents.csproj" />
+  <Project Path="FPS.Tests.Online.Editor.csproj" />
+  <Project Path="Studio.Core.PlayGames.csproj" />
+  <Project Path="Studio.Core.Foundation.csproj" />
+  <Project Path="FPS.Tests.Art.Editor.csproj" />
+  <Project Path="NavMeshComponentsEditor.csproj" />
+  <Project Path="FPS.View.Feel.csproj" />
+  <Project Path="FPS.Tests.FeelAndUi.Editor.csproj" />
+  <Project Path="FPS.Tests.Integration.Editor.csproj" />
+  <Project Path="Studio.Core.Firebase.csproj" />
+  <Project Path="Studio.Core.Billing.csproj" />
+  <Project Path="FPS.Editor.csproj" />
+</Solution>
