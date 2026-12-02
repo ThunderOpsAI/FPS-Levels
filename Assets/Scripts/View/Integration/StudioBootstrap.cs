@@ -57,6 +57,9 @@ namespace VanguardBreach.View.Integration
         public PlayerProgressionService ProgressionService { get; private set; }
 
         public const string SelectedGameModePrefKey = "vanguard_selected_game_mode";
+        public const string SelectedOperatorPrefKey = "vanguard_selected_operator";
+        public const string SelectedPrimaryWeaponPrefKey = "vanguard_selected_primary_weapon";
+        public const string SelectedSidearmPrefKey = "vanguard_selected_sidearm";
 
         private async void Awake()
         {
@@ -140,31 +143,22 @@ namespace VanguardBreach.View.Integration
 
         public void LaunchBotTdmArena()
         {
-            LaunchArena(GameMode.TeamDeathmatch);
+            CharacterLoadoutSelectionScreen.Open(GameMode.TeamDeathmatch);
         }
 
         public void LaunchBotFreeForAllArena()
         {
-            LaunchArena(GameMode.FreeForAll);
+            CharacterLoadoutSelectionScreen.Open(GameMode.FreeForAll);
         }
 
         public void LaunchBotDominationArena()
         {
-            LaunchArena(GameMode.Domination);
+            CharacterLoadoutSelectionScreen.Open(GameMode.Domination);
         }
 
-        private static void LaunchArena(GameMode mode)
+        public void LaunchStoryMode()
         {
-            PlayerPrefs.SetInt(SelectedGameModePrefKey, (int)mode);
-            PlayerPrefs.Save();
-
-            if (Application.CanStreamedLevelBeLoaded("MainScene"))
-            {
-                SceneManager.LoadScene("MainScene");
-                return;
-            }
-
-            Debug.LogWarning("MainScene is not in Build Settings. The mode was selected but no multiplayer scene is currently built.");
+            CharacterLoadoutSelectionScreen.Open(GameMode.Story);
         }
 
         private static void ConfigureLandscapeOrientation()

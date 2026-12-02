@@ -1,0 +1,29 @@
+{
+  "source_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\ar-9-pulse-rifle_unity_exchange.fbx",
+  "output_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\ar-9-pulse-rifle_mobile_15k.fbx",
+  "preview_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\ar-9-pulse-rifle_mobile_preview.png",
+  "source_vertices": 37842,
+  "source_faces": 75853,
+  "source_non_manifold_edges": 3,
+  "output_vertices": 7415,
+  "output_faces": 14999,
+  "output_triangles": 14999,
+  "output_non_manifold_edges": 3,
+  "uv_layers": [
+    "UVMap"
+  ],
+  "materials": [
+    "AR9_Pulse_Rifle_Mobile_Mat"
+  ],
+  "source_dimensions_blender_xyz": [
+    0.8,
+    0.064974,
+    0.293931
+  ],
+  "output_dimensions_blender_xyz": [
+    0.799991,
+    0.064811,
+    0.29389
+  ],
+  "status": "UV-unwrapped decimated review FBX; no texture bake, Unity import, or runtime test performed"
+}

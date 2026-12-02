@@ -72,7 +72,9 @@ namespace VanguardBreach.View.Integration
 
             if (initializeOnStart)
             {
-                InitializeOfflineMatch(localOperatorId, localWeaponId, masterySkinTier);
+                string savedOperator = PlayerPrefs.GetString(StudioBootstrap.SelectedOperatorPrefKey, localOperatorId);
+                string savedWeapon = PlayerPrefs.GetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, localWeaponId);
+                InitializeOfflineMatch(savedOperator, savedWeapon, masterySkinTier);
                 BindSceneActorsIfPresent();
             }
         }

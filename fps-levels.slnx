@@ -16,6 +16,6 @@
   <Project Path="FPS.Tests.FeelAndUi.Editor.csproj" />
   <Project Path="FPS.Tests.Integration.Editor.csproj" />
   <Project Path="Studio.Core.Firebase.csproj" />
-  <Project Path="Studio.Core.Billing.csproj" />
   <Project Path="FPS.Editor.csproj" />
+  <Project Path="Studio.Core.Billing.csproj" />
 </Solution>

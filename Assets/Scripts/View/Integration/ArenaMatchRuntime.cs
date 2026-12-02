@@ -1,6 +1,7 @@
 using FPS.Core.Match;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace VanguardBreach.View.Integration
 {
@@ -16,6 +17,8 @@ namespace VanguardBreach.View.Integration
         private float _remaining;
         private float _localHealth = 100f;
         private float _respawnTimer;
+        private string _localOperatorId = "op_vanguard";
+        private string _localWeaponId = "wpn_ar9_pulse";
         private TMP_Text _hudText;
         private TMP_Text _healthText;
 
@@ -29,6 +32,8 @@ namespace VanguardBreach.View.Integration
             matchDurationSec = config.MatchDurationSec;
             scoreLimit = config.ScoreLimit;
             _remaining = matchDurationSec;
+            _localOperatorId = PlayerPrefs.GetString(StudioBootstrap.SelectedOperatorPrefKey, _localOperatorId);
+            _localWeaponId = PlayerPrefs.GetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, _localWeaponId);
 
             switch (_mode)
             {
@@ -36,7 +41,8 @@ namespace VanguardBreach.View.Integration
                     _ffa = new FreeForAllMatchEngine();
                     for (int i = 0; i < FreeForAllMatchEngine.TotalSlots; i++)
                     {
-                        _ffa.AssignSlot(i, i == 0 ? "local_player" : "bot_" + i, i == 0 ? "PlayerOne" : "BOT-" + i, "op_vanguard", "wpn_ar9_pulse");
+                        _ffa.AssignSlot(i, i == 0 ? "local_player" : "bot_" + i, i == 0 ? "PlayerOne" : "BOT-" + i,
+                            i == 0 ? _localOperatorId : "op_vanguard", i == 0 ? _localWeaponId : "wpn_ar9_pulse");
                     }
                     break;
                 case GameMode.Domination:
@@ -50,8 +56,8 @@ namespace VanguardBreach.View.Integration
                         _tdm.AssignSlot(i, team, i == 0 ? CombatantType.Human : CombatantType.Bot,
                             i == 0 ? "local_player" : "bot_" + i,
                             i == 0 ? "PlayerOne" : "BOT-" + i,
-                            i == 0 ? "op_vanguard" : "op_aegis",
-                            "wpn_ar9_pulse");
+                            i == 0 ? _localOperatorId : "op_aegis",
+                            i == 0 ? _localWeaponId : "wpn_ar9_pulse");
                     }
                     _tdm.StartMatch(scoreLimit, matchDurationSec);
                     break;
@@ -104,7 +110,7 @@ namespace VanguardBreach.View.Integration
                 float localDistance = Vector3.Distance(local.transform.position, arena.CapturePoints[i]);
                 int bravoNearby = 0;
 
-                foreach (BotRuntime bot in arena.Bots)
+                foreach (ArenaRuntimeBootstrap.BotRuntime bot in arena.Bots)
                 {
                     if (bot.Team == TeamId.Bravo && Vector3.Distance(bot.Instance.transform.position, arena.CapturePoints[i]) < 4f)
                     {

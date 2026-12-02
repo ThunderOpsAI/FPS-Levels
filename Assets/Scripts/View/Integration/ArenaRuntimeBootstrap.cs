@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using FPS.Core.Catalog;
 using FPS.Core.Match;
 using UnityEngine;
+using VanguardBreach.View.Art;
 
 namespace VanguardBreach.View.Integration
 {
@@ -13,6 +15,7 @@ namespace VanguardBreach.View.Integration
         private readonly List<Vector3> _alphaSpawns = new List<Vector3>();
         private readonly List<Vector3> _bravoSpawns = new List<Vector3>();
         private readonly List<Vector3> _capturePoints = new List<Vector3>();
+        private OperatorRegistry _operators;
         private GameMode _mode;
 
         public IReadOnlyList<BotRuntime> Bots => _bots;
@@ -25,6 +28,7 @@ namespace VanguardBreach.View.Integration
         {
             int savedMode = PlayerPrefs.GetInt(StudioBootstrap.SelectedGameModePrefKey, (int)GameMode.TeamDeathmatch);
             _mode = (GameMode)Mathf.Clamp(savedMode, (int)GameMode.TeamDeathmatch, (int)GameMode.Domination);
+            _operators = OperatorCatalogLoader.LoadOrDefault();
 
             BuildArenaLayout();
             SpawnParticipants();
@@ -91,19 +95,49 @@ namespace VanguardBreach.View.Integration
 
             GameObject localPlayer = new GameObject("Local_Player", typeof(CharacterController), typeof(ArenaFirstPersonController));
             localPlayer.transform.position = _alphaSpawns[0];
+            string selectedOperator = PlayerPrefs.GetString(StudioBootstrap.SelectedOperatorPrefKey, "op_vanguard");
+            OperatorCharacterInstance localAvatar = OperatorViewLoader.SpawnOperator(
+                _operators,
+                selectedOperator,
+                TeamAffiliation.Alpha,
+                worldPosition: _alphaSpawns[0]);
+            localAvatar.transform.SetParent(localPlayer.transform, worldPositionStays: false);
+            localAvatar.transform.localPosition = Vector3.zero;
+            localAvatar.transform.localRotation = Quaternion.identity;
+            SetLayerRecursively(localAvatar.gameObject, 8);
+            ArenaFirstPersonController controller = localPlayer.GetComponent<ArenaFirstPersonController>();
+            if (controller.ViewCamera != null)
+            {
+                controller.ViewCamera.cullingMask &= ~(1 << 8);
+            }
         }
 
         private GameObject CreateBot(string name, Vector3 position, TeamId team)
         {
-            GameObject bot = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            TeamAffiliation affiliation = team == TeamId.Alpha ? TeamAffiliation.Alpha : TeamAffiliation.Bravo;
+            OperatorCharacterInstance character = OperatorViewLoader.SpawnOperator(
+                _operators,
+                "op_vanguard",
+                affiliation,
+                worldPosition: position);
+            GameObject bot = character.gameObject;
             bot.name = name;
-            bot.transform.position = position;
             bot.transform.localScale = new Vector3(0.8f, 1f, 0.8f);
-            bot.GetComponent<Renderer>().sharedMaterial = CreateColorMaterial(team == TeamId.Alpha
-                ? new Color(0.18f, 0.61f, 0.86f)
-                : new Color(0.90f, 0.29f, 0.25f));
+            CapsuleCollider hitbox = bot.AddComponent<CapsuleCollider>();
+            hitbox.height = 1.8f;
+            hitbox.radius = 0.34f;
+            hitbox.center = new Vector3(0f, 0.9f, 0f);
             bot.AddComponent<BotCombatant>().Initialize(team, position);
             return bot;
+        }
+
+        private static void SetLayerRecursively(GameObject root, int layer)
+        {
+            root.layer = layer;
+            foreach (Transform child in root.transform)
+            {
+                SetLayerRecursively(child.gameObject, layer);
+            }
         }
 
         private void UpdateBots()
@@ -126,13 +160,18 @@ namespace VanguardBreach.View.Integration
 
                 Vector3 direction = target - bot.Instance.transform.position;
                 direction.y = 0f;
-                if (direction.sqrMagnitude > 0.5f)
+                bool moving = direction.sqrMagnitude > 0.5f;
+                if (moving)
                 {
                     bot.Instance.transform.position += direction.normalized * botMoveSpeed * Time.deltaTime;
                     bot.Instance.transform.rotation = Quaternion.Slerp(
                         bot.Instance.transform.rotation,
                         Quaternion.LookRotation(direction.normalized),
                         6f * Time.deltaTime);
+                }
+                if (bot.Animator != null)
+                {
+                    bot.Animator.SetFloat("Speed", moving ? botMoveSpeed : 0f);
                 }
             }
         }
@@ -197,11 +236,13 @@ namespace VanguardBreach.View.Integration
         {
             public GameObject Instance { get; }
             public TeamId Team { get; }
+            public Animator Animator { get; }
 
             public BotRuntime(GameObject instance, TeamId team)
             {
                 Instance = instance;
                 Team = team;
+                Animator = instance != null ? instance.GetComponentInChildren<Animator>() : null;
             }
         }
     }

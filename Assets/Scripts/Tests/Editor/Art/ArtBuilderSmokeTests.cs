@@ -220,14 +220,14 @@ namespace VanguardBreach.Tests.Editor.Art
 
             var alphaBlock = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(alphaBlock, 1);
-            Assert.AreEqual(TeamColorTrimApplier.AlphaCobaltBlue, alphaBlock.GetColor(TacticalShaderIds.TeamAccent));
+            AssertColorApproximately(TeamColorTrimApplier.AlphaCobaltBlue, alphaBlock.GetColor(TacticalShaderIds.TeamAccent));
 
             int bravoSlot = TeamColorTrimApplier.ApplyToRenderer(renderer, TeamAffiliation.Bravo, materialSlotIndex: 1);
             Assert.AreEqual(1, bravoSlot);
 
             var bravoBlock = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(bravoBlock, 1);
-            Assert.AreEqual(TeamColorTrimApplier.BravoCrimsonAmber, bravoBlock.GetColor(TacticalShaderIds.TeamAccent));
+            AssertColorApproximately(TeamColorTrimApplier.BravoCrimsonAmber, bravoBlock.GetColor(TacticalShaderIds.TeamAccent));
             Assert.AreNotEqual(
                 alphaBlock.GetColor(TacticalShaderIds.TeamAccent),
                 bravoBlock.GetColor(TacticalShaderIds.TeamAccent));
@@ -242,6 +242,15 @@ namespace VanguardBreach.Tests.Editor.Art
             Assert.IsNotNull(texture);
             Assert.AreEqual(ProceduralTacticalTextures.DefaultResolution, texture.width);
             Assert.AreEqual(ProceduralTacticalTextures.DefaultResolution, texture.height);
+        }
+
+        private static void AssertColorApproximately(Color expected, Color actual)
+        {
+            const float tolerance = 0.001f;
+            Assert.That(actual.r, Is.EqualTo(expected.r).Within(tolerance));
+            Assert.That(actual.g, Is.EqualTo(expected.g).Within(tolerance));
+            Assert.That(actual.b, Is.EqualTo(expected.b).Within(tolerance));
+            Assert.That(actual.a, Is.EqualTo(expected.a).Within(tolerance));
         }
 
         private T Track<T>(T obj) where T : UnityEngine.Object

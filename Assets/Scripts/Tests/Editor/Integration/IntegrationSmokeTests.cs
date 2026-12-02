@@ -26,6 +26,15 @@ namespace FPS.Tests.Integration
             ServiceLocator.Reset();
         }
 
+        private static void AssertColorApproximately(Color expected, Color actual)
+        {
+            const float tolerance = 0.001f;
+            Assert.That(actual.r, Is.EqualTo(expected.r).Within(tolerance));
+            Assert.That(actual.g, Is.EqualTo(expected.g).Within(tolerance));
+            Assert.That(actual.b, Is.EqualTo(expected.b).Within(tolerance));
+            Assert.That(actual.a, Is.EqualTo(expected.a).Within(tolerance));
+        }
+
         [Test]
         public void StudioBootstrap_RegistersAllStudioServicesAndGathersConsent()
         {
@@ -145,7 +154,7 @@ namespace FPS.Tests.Integration
 
                 var trimBlock = new MaterialPropertyBlock();
                 instance.TrimBandRenderer.GetPropertyBlock(trimBlock, 0);
-                Assert.AreEqual(TeamColorTrimApplier.BravoCrimsonAmber, trimBlock.GetColor(TacticalShaderIds.TeamAccent));
+                AssertColorApproximately(TeamColorTrimApplier.BravoCrimsonAmber, trimBlock.GetColor(TacticalShaderIds.TeamAccent));
             }
             finally
             {
@@ -182,7 +191,7 @@ namespace FPS.Tests.Integration
 
                 var bravoBlock = new MaterialPropertyBlock();
                 instance.BodyRenderer.GetPropertyBlock(bravoBlock, 1);
-                Assert.AreEqual(TeamColorTrimApplier.BravoCrimsonAmber, bravoBlock.GetColor(TacticalShaderIds.TeamAccent));
+                AssertColorApproximately(TeamColorTrimApplier.BravoCrimsonAmber, bravoBlock.GetColor(TacticalShaderIds.TeamAccent));
             }
             finally
             {

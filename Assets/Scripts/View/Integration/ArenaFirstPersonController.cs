@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace VanguardBreach.View.Integration
 {
@@ -13,6 +14,7 @@ namespace VanguardBreach.View.Integration
 
         private CharacterController _characterController;
         private Camera _camera;
+        private Animator _bodyAnimator;
         private ArenaTouchControls _touchControls;
         private float _cameraPitch;
         private Vector3 _verticalVelocity;
@@ -61,13 +63,15 @@ namespace VanguardBreach.View.Integration
             UpdateLook();
             UpdateMove();
 
-            if (Input.GetKeyDown(KeyCode.Escape))
+            Keyboard keyboard = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
 
-            if ((Input.GetMouseButtonDown(0) && Cursor.lockState == CursorLockMode.Locked)
+            if ((mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked)
                 || (_touchControls != null && _touchControls.TryConsumeFire()))
             {
                 TryShoot();
@@ -78,7 +82,7 @@ namespace VanguardBreach.View.Integration
         {
             if (Cursor.lockState != CursorLockMode.Locked)
             {
-                if (Input.GetMouseButtonDown(0))
+                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
                 {
                     Cursor.lockState = CursorLockMode.Locked;
                     Cursor.visible = false;
@@ -86,8 +90,9 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
-            float yaw = Input.GetAxis("Mouse X") * mouseSensitivity;
-            float pitch = Input.GetAxis("Mouse Y") * mouseSensitivity;
+            Vector2 pointerDelta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+            float yaw = pointerDelta.x * mouseSensitivity * 0.02f;
+            float pitch = pointerDelta.y * mouseSensitivity * 0.02f;
 
             transform.Rotate(0f, yaw, 0f);
             _cameraPitch = Mathf.Clamp(_cameraPitch - pitch, -82f, 82f);
@@ -96,8 +101,11 @@ namespace VanguardBreach.View.Integration
 
         private void UpdateMove()
         {
-            float horizontal = Input.GetAxisRaw("Horizontal");
-            float vertical = Input.GetAxisRaw("Vertical");
+            Keyboard keyboard = Keyboard.current;
+            float horizontal = keyboard == null ? 0f : (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1f : 0f)
+                - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1f : 0f);
+            float vertical = keyboard == null ? 0f : (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1f : 0f)
+                - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1f : 0f);
 
             if (_touchControls != null)
             {
@@ -107,13 +115,22 @@ namespace VanguardBreach.View.Integration
 
             Vector3 planar = (transform.right * horizontal + transform.forward * vertical).normalized;
 
-            float speed = Input.GetKey(KeyCode.LeftShift) ? sprintSpeed : moveSpeed;
+            if (_bodyAnimator == null)
+            {
+                _bodyAnimator = GetComponentInChildren<Animator>();
+            }
+            if (_bodyAnimator != null)
+            {
+                _bodyAnimator.SetFloat("Speed", new Vector2(horizontal, vertical).magnitude);
+            }
+
+            float speed = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed) ? sprintSpeed : moveSpeed;
             Vector3 motion = planar * speed;
 
             if (_characterController.isGrounded)
             {
                 _verticalVelocity.y = -1f;
-                if (Input.GetButtonDown("Jump") || Input.GetKeyDown(KeyCode.Space))
+                if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame))
                 {
                     _verticalVelocity.y = jumpSpeed;
                 }
