@@ -130,9 +130,20 @@ def main():
 
     clean_mesh(obj)
     muzzle_pos = orient_and_scale(obj, args.size)
+    if args.category.lower() == "melee":
+        # Rotate -90 deg around Z so Blender +X (longest/striking axis) becomes Blender -Y (= Unity +Z forward)
+        obj.rotation_euler = (0.0, 0.0, math.radians(-90.0))
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        hit_y = min(v.y for v in bbox)
+        hit_x = (min(v.x for v in bbox) + max(v.x for v in bbox)) * 0.5
+        hit_z = (min(v.z for v in bbox) + max(v.z for v in bbox)) * 0.5
+        muzzle_pos = Vector((hit_x, hit_y, hit_z))
+        print(f"MELEE_BOUNDS: {obj.name} | bbox_min={[round(min(v[i] for v in bbox), 4) for i in range(3)]} | bbox_max={[round(max(v[i] for v in bbox), 4) for i in range(3)]} | HitEdge={[round(c, 4) for c in muzzle_pos]}")
 
-    # Add Muzzle empty
-    muzzle = bpy.data.objects.new("Muzzle", None)
+    # Add Muzzle (Firearm) or HitEdge (Melee) empty
+    empty_name = "HitEdge" if args.category.lower() == "melee" else "Muzzle"
+    muzzle = bpy.data.objects.new(empty_name, None)
     muzzle.empty_display_type = "PLAIN_AXES"
     muzzle.empty_display_size = 0.05
     muzzle.location = muzzle_pos
