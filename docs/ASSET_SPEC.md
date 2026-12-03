@@ -1,13 +1,13 @@
 # ASSET_SPEC.md - conventions for imported assets
 
-**Status: PROPOSED v1.** Nothing in this file is verified inside Unity yet. When the AR-9 has been imported, prefabbed and checked next to `op_vanguard`, change this line to `APPROVED` and note the date. Until then agents follow it but flag any conflict instead of inventing a rule.
+**Status: APPROVED (2026-12-03).** Verified in Unity 6 (`wpn_ar9_pulse` imported, prefabbed, and checked next to `op_vanguard`).
 
 ## Two tiers
 - **Tier A - static (do first, for everything).** One mesh, one material, correct scale, forward axis and pivot, the minimum empties, textures, prefab. Fast, and enough to see every asset in the game.
 - **Tier B - parts (later, per asset, when the game needs it).** Separate moving parts, sockets and hinge pivots, for reloads, attachments and animation. Do not start Tier B for an asset until its Tier A prefab works in Unity.
 
 ## Units, axes, pivots
-Units: metres. Unity axes: +Y up, +Z forward. Blender export settings must be chosen so that, after Unity import, the model's front points along +Z with rotation (0,0,0) and scale (1,1,1). The AR-9 pilot decides the exact exporter settings; record them here once verified: `[ ] export settings verified in Unity`.
+Units: metres. Unity axes: +Y up, +Z forward. Blender export settings must be chosen so that, after Unity import, the model's front points along +Z with rotation (0,0,0) and scale (1,1,1). Blender FBX exporter settings: `axis_forward="-Z"`, `axis_up="Y"`, `bake_space_transform=True`, `apply_scale_options="FBX_SCALE_ALL"` (with the model's front aligned to Blender `-Y`). `[x] export settings verified in Unity`.
 
 | Category | Pivot (origin) | Front (+Z) | Empties (Tier A) |
 |---|---|---|---|
