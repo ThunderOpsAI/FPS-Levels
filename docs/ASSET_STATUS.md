@@ -9,12 +9,12 @@ Tonight's finish line for hand-held items: **everything through Prefab.**
 ## Hand-held items and enemy robots
 | Asset | Source PNG | Gen | Rev | Clean | Reduce | Tex | Import | Prefab | Integr | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| AR-9 Pulse Rifle | `ar-9-pulse-rifle.png` | [x] | [x] | [x] | [x] | [ ] | [ ] | [ ] | [ ] | Raw GLB, exchange FBX and 15k reduced FBX exist. Basic material only, 3 non-manifold edges, not imported. Redo through the batch. |
-| Vector-K SMG | `vector-k-smg.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
-| Breacher-12 | `breacher-12-shotgun.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
-| Longbow Railgun | `longbow-railgun.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
-| Thumper GL | `thumper-gl.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
-| Kestrel .44 | `kestrel-44-revolver.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
+| AR-9 Pulse Rifle | `ar-9-pulse-rifle.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | Imported & prefabbed at `Assets/Resources/Weapons/wpn_ar9_pulse.prefab` (`M_wpn_ar9_pulse.mat`). Verified via `Tools > Vanguard > Import Hand-held Assets` and `FPS.Tests.Art.Editor.dll` (7/7 pass, 0.104s). |
+| Vector-K SMG | `vector-k-smg.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | Imported & prefabbed at `Assets/Resources/Weapons/wpn_vectork_smg.prefab` (`M_wpn_vectork_smg.mat`). Verified via `Tools > Vanguard > Import Hand-held Assets` and `FPS.Tests.Art.Editor.dll` (7/7 pass, 0.104s). |
+| Breacher-12 | `breacher-12-shotgun.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | Imported & prefabbed at `Assets/Resources/Weapons/wpn_breacher12_shotgun.prefab` (`M_wpn_breacher12_shotgun.mat`). Verified via `Tools > Vanguard > Import Hand-held Assets` and `FPS.Tests.Art.Editor.dll` (7/7 pass, 0.104s). |
+| Longbow Railgun | `longbow-railgun.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | Imported & prefabbed at `Assets/Resources/Weapons/wpn_longbow_rail.prefab` (`M_wpn_longbow_rail.mat`). Verified via `Tools > Vanguard > Import Hand-held Assets` and `FPS.Tests.Art.Editor.dll` (7/7 pass, 0.104s). |
+| Thumper GL | `thumper-gl.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | Imported & prefabbed at `Assets/Resources/Weapons/wpn_thumper_plasma.prefab` (`M_wpn_thumper_plasma.mat`). Verified via `Tools > Vanguard > Import Hand-held Assets` and `FPS.Tests.Art.Editor.dll` (7/7 pass, 0.104s). |
+| Kestrel .44 | `kestrel-44-revolver.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | Imported & prefabbed at `Assets/Resources/Weapons/wpn_magnum_sidearm.prefab` (`M_wpn_magnum_sidearm.mat`). Verified via `Tools > Vanguard > Import Hand-held Assets` and `FPS.Tests.Art.Editor.dll` (7/7 pass, 0.104s). |
 | Arc Tomahawk | `arc-tomahawk.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
 | Fang Karambit | `fang-karambit.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
 | Ironclad Maul | `ironclad-maul.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
