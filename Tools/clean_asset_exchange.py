@@ -129,25 +129,57 @@ def main():
     obj.name = args.input.stem.replace("_hunyuan3d-2mini_raw", "")
 
     clean_mesh(obj)
-    muzzle_pos = orient_and_scale(obj, args.size)
-    if args.category.lower() == "melee":
-        # Rotate -90 deg around Z so Blender +X (longest/striking axis) becomes Blender -Y (= Unity +Z forward)
-        obj.rotation_euler = (0.0, 0.0, math.radians(-90.0))
+    if args.category.lower() == "grenade":
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        obj.rotation_mode = "XYZ"
+        dims = obj.dimensions
+        if dims.x > dims.y and dims.x > dims.z:
+            # Horizontal body with nose/front at -X -> rotate +90 deg around Z so -X becomes -Y (Unity +Z)
+            obj.rotation_euler = (0.0, 0.0, math.radians(90.0))
+        else:
+            # Upright body with top at +Z -> rotate +90 deg around X so +Z becomes -Y (Unity +Z)
+            obj.rotation_euler = (math.radians(90.0), 0.0, 0.0)
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
-        bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-        hit_y = min(v.y for v in bbox)
-        hit_x = (min(v.x for v in bbox) + max(v.x for v in bbox)) * 0.5
-        hit_z = (min(v.z for v in bbox) + max(v.z for v in bbox)) * 0.5
-        muzzle_pos = Vector((hit_x, hit_y, hit_z))
-        print(f"MELEE_BOUNDS: {obj.name} | bbox_min={[round(min(v[i] for v in bbox), 4) for i in range(3)]} | bbox_max={[round(max(v[i] for v in bbox), 4) for i in range(3)]} | HitEdge={[round(c, 4) for c in muzzle_pos]}")
 
-    # Add Muzzle (Firearm) or HitEdge (Melee) empty
-    empty_name = "HitEdge" if args.category.lower() == "melee" else "Muzzle"
-    muzzle = bpy.data.objects.new(empty_name, None)
-    muzzle.empty_display_type = "PLAIN_AXES"
-    muzzle.empty_display_size = 0.05
-    muzzle.location = muzzle_pos
-    bpy.context.collection.objects.link(muzzle)
+        max_dim = max(obj.dimensions.x, obj.dimensions.y, obj.dimensions.z)
+        if max_dim > 0:
+            s = args.size / max_dim
+            obj.scale = (s, s, s)
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+
+        bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        center = Vector((
+            (min(v.x for v in bbox) + max(v.x for v in bbox)) * 0.5,
+            (min(v.y for v in bbox) + max(v.y for v in bbox)) * 0.5,
+            (min(v.z for v in bbox) + max(v.z for v in bbox)) * 0.5,
+        ))
+        for v in obj.data.vertices:
+            v.co -= center
+        obj.data.update()
+        bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        print(f"GRENADE_BOUNDS: {obj.name} | bbox_min={[round(min(v[i] for v in bbox), 4) for i in range(3)]} | bbox_max={[round(max(v[i] for v in bbox), 4) for i in range(3)]}")
+    else:
+        muzzle_pos = orient_and_scale(obj, args.size)
+        if args.category.lower() == "melee":
+            # Rotate -90 deg around Z so Blender +X (longest/striking axis) becomes Blender -Y (= Unity +Z forward)
+            obj.rotation_euler = (0.0, 0.0, math.radians(-90.0))
+            bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+            bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+            hit_y = min(v.y for v in bbox)
+            hit_x = (min(v.x for v in bbox) + max(v.x for v in bbox)) * 0.5
+            hit_z = (min(v.z for v in bbox) + max(v.z for v in bbox)) * 0.5
+            muzzle_pos = Vector((hit_x, hit_y, hit_z))
+            print(f"MELEE_BOUNDS: {obj.name} | bbox_min={[round(min(v[i] for v in bbox), 4) for i in range(3)]} | bbox_max={[round(max(v[i] for v in bbox), 4) for i in range(3)]} | HitEdge={[round(c, 4) for c in muzzle_pos]}")
+
+        # Add Muzzle (Firearm) or HitEdge (Melee) empty
+        empty_name = "HitEdge" if args.category.lower() == "melee" else "Muzzle"
+        muzzle = bpy.data.objects.new(empty_name, None)
+        muzzle.empty_display_type = "PLAIN_AXES"
+        muzzle.empty_display_size = 0.05
+        muzzle.location = muzzle_pos
+        bpy.context.collection.objects.link(muzzle)
 
     nm = count_non_manifold(obj.data)
     args.output.parent.mkdir(parents=True, exist_ok=True)

@@ -17,6 +17,7 @@ def parse_args():
     p.add_argument("--exchange-fbx", required=True, type=Path)
     p.add_argument("--id", required=True, help="Game ID, e.g. wpn_ar9_pulse")
     p.add_argument("--tex-size", type=int, default=2048)
+    p.add_argument("--category", default="Firearm", help="Asset category")
     p.add_argument("--output-dir", required=True, type=Path)
     return p.parse_args(raw)
 
@@ -66,31 +67,45 @@ def main():
     low = low_objs[0]
     low.name = args.id
 
-    # 2. Import exchange FBX to grab Muzzle empty
+    # 2. Import exchange FBX to grab Muzzle empty (and high-poly mesh for grenade normal bake)
     before = set(scene.objects)
     bpy.ops.import_scene.fbx(filepath=str(args.exchange_fbx.resolve()))
     added = set(scene.objects) - before
     muzzle_pos = Vector((0.0, 0.3, 0.05))
+    exchange_meshes = []
     for o in added:
         if o.type == "EMPTY" and "Muzzle" in o.name:
             muzzle_pos = o.location.copy()
-        bpy.data.objects.remove(o, do_unlink=True)
+        if args.category.lower() == "grenade" and o.type == "MESH":
+            exchange_meshes.append(o)
+        else:
+            bpy.data.objects.remove(o, do_unlink=True)
 
-    # 3. Import raw GLB as high-poly source for normal bake
-    before = set(scene.objects)
-    bpy.ops.import_scene.gltf(filepath=str(args.raw_glb.resolve()))
-    high_objs = [o for o in (set(scene.objects) - before) if o.type == "MESH"]
+    # 3. High-poly source for normal bake (already oriented exchange mesh for grenades; raw GLB otherwise)
     high = None
-    if high_objs:
+    if args.category.lower() == "grenade" and exchange_meshes:
         bpy.ops.object.select_all(action="DESELECT")
-        for h in high_objs:
+        for h in exchange_meshes:
             h.select_set(True)
-        bpy.context.view_layer.objects.active = high_objs[0]
-        if len(high_objs) > 1:
+        bpy.context.view_layer.objects.active = exchange_meshes[0]
+        if len(exchange_meshes) > 1:
             bpy.ops.object.join()
         high = bpy.context.view_layer.objects.active
         high.name = f"{args.id}_High"
-        match_high_to_low(high, low)
+    else:
+        before = set(scene.objects)
+        bpy.ops.import_scene.gltf(filepath=str(args.raw_glb.resolve()))
+        high_objs = [o for o in (set(scene.objects) - before) if o.type == "MESH"]
+        if high_objs:
+            bpy.ops.object.select_all(action="DESELECT")
+            for h in high_objs:
+                h.select_set(True)
+            bpy.context.view_layer.objects.active = high_objs[0]
+            if len(high_objs) > 1:
+                bpy.ops.object.join()
+            high = bpy.context.view_layer.objects.active
+            high.name = f"{args.id}_High"
+            match_high_to_low(high, low)
 
     sz = args.tex_size
 
@@ -171,7 +186,7 @@ def main():
         scene.cycles.bake_type = "NORMAL"
         scene.render.bake.normal_space = "TANGENT"
         scene.render.bake.use_selected_to_active = True
-        scene.render.bake.cage_extrusion = 0.05
+        scene.render.bake.cage_extrusion = 0.015 if args.category.lower() == "grenade" else 0.05
         scene.render.bake.margin = 4
         bpy.ops.object.bake(type="NORMAL")
         bpy.data.objects.remove(high, do_unlink=True)
@@ -194,12 +209,13 @@ def main():
     # Clean up temporary bake node
     nt.nodes.remove(tex_node)
 
-    # Add Muzzle empty
-    muzzle = bpy.data.objects.new("Muzzle", None)
-    muzzle.empty_display_type = "PLAIN_AXES"
-    muzzle.empty_display_size = 0.05
-    muzzle.location = muzzle_pos
-    bpy.context.collection.objects.link(muzzle)
+    # Add Muzzle empty for non-grenade assets
+    if args.category.lower() != "grenade":
+        muzzle = bpy.data.objects.new("Muzzle", None)
+        muzzle.empty_display_type = "PLAIN_AXES"
+        muzzle.empty_display_size = 0.05
+        muzzle.location = muzzle_pos
+        bpy.context.collection.objects.link(muzzle)
 
     # Stats
     bm = bmesh.new()
