@@ -1,3 +1,6 @@
+> **This README describes the separate Three.js web prototype ("FPS Levels"), not the Unity game.**
+> The Unity game docs are `AGENTS.md`, `CONTEXT.md` and `docs/ASSET_SPEC.md`.
+
 # FPS Levels
 
 A Call of Duty-inspired 3D first-person tactical campaign game built with React, TypeScript, Tailwind CSS, and Three.js with 100% procedural PBR textures, geometry, weather, and Web Audio synthesis.

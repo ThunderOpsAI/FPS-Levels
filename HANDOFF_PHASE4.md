@@ -1,3 +1,6 @@
+> **This README describes the separate Three.js web prototype ("FPS Levels"), not the Unity game.**
+> The Unity game docs are `AGENTS.md`, `CONTEXT.md` and `docs/ASSET_SPEC.md`.
+
 # Handoff: FPS Levels — Visual Overhaul (Phase 4+)
 
 **Repo:** `ThunderOpsAI/FPS-Levels` (`React 19 + TypeScript + Three.js r172 + Vite`)  

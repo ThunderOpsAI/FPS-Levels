@@ -1,0 +1,50 @@
+# ASSET_STATUS.md - what is actually done
+
+Tick a box only with evidence (a file path, Unity Console line, test result, screenshot) and put it in Notes. `n/a` in Integr means the item has no catalog entry yet, so it cannot be integrated.
+
+Gen = raw 3D generated. Rev = reviewed by a human. Clean = cleaned exchange FBX. Reduce = reduced to budget with UVs. Tex = normal, base and mask baked. Import = imported in Unity with settings. Prefab = prefab saved under Resources. Integr = wired into the game.
+
+Tonight's finish line for hand-held items: **everything through Prefab.**
+
+## Hand-held items and enemy robots
+| Asset | Source PNG | Gen | Rev | Clean | Reduce | Tex | Import | Prefab | Integr | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| AR-9 Pulse Rifle | `ar-9-pulse-rifle.png` | [x] | [x] | [x] | [x] | [ ] | [ ] | [ ] | [ ] | Raw GLB, exchange FBX and 15k reduced FBX exist. Basic material only, 3 non-manifold edges, not imported. Redo through the batch. |
+| Vector-K SMG | `vector-k-smg.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
+| Breacher-12 | `breacher-12-shotgun.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
+| Longbow Railgun | `longbow-railgun.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
+| Thumper GL | `thumper-gl.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
+| Kestrel .44 | `kestrel-44-revolver.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | |
+| Arc Tomahawk | `arc-tomahawk.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Fang Karambit | `fang-karambit.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Ironclad Maul | `ironclad-maul.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Sentinel Shock Baton | `sentinel-shock-baton.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Splitcore Bloom | `gren_01_splitcore_bloom.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Ember Hound | `gren_02_ember_hound.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Gravwell | `gren_03_gravwell.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Null Pulse | `gren_04_null_pulse.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Veil Canister | `gren_05_veil_canister.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Viper Lattice | `tac_01_viper_lattice.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Wisp Decoy | `tac_02_wisp_decoy.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Palisade Projector | `tac_03_palisade_projector.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Seeker Eye | `tac_04_seeker_eye.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Firefly Drone | `tac_05_firefly_drone.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Hunter-Killer Micro-Swarm drone | `enm_swarm_drone.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Quadruped Breacher Hound | `enm_hound.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Tactical Overwatch Node (airborne) | `enm_overwatch_node.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+
+## Operators
+| Operator | Concept PNG | Concept | Gen | Rig | Import | Prefab | Notes |
+|---|---|---|---|---|---|---|---|
+| Vanguard | `01_Vanguard_Assault_Concept.png` | [x] | [x] | [x] | [x] | [x] | Rigged, imported, prefab exists (heuristic weights, see case study) |
+| Phantom | `00_Recon_Phantom_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
+| Aegis | `02_Aegis_Heavy_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] | Skull balaclava is very close to a famous CoD character. Change it before release. |
+| Pulse | `03_Pulse_Medic_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
+| Marksman Sniper | `04_Marksman_Sniper_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
+| Breacher | - | [ ] | [ ] | [ ] | [ ] | [ ] | NO CONCEPT ART YET (slot 05) |
+| Cyber Infiltrator | - | [ ] | [ ] | [ ] | [ ] | [ ] | NO CONCEPT ART YET (slot 06) |
+| Arctic Operator | `07_Arctic_Operator_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
+| Urban Mercenary | - | [ ] | [ ] | [ ] | [ ] | [ ] | NO CONCEPT ART YET (slot 08) |
+| Spec-Ops Commander | `09_SpecOps_Commander_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
+
+Operators not listed above have no pipeline state yet. Concept slot numbers: 00 Phantom, 01 Vanguard, 02 Aegis, 03 Pulse, 04 Marksman, 05 Breacher, 06 Cyber Infiltrator, 07 Arctic, 08 Urban Mercenary, 09 Commander.
