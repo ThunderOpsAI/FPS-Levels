@@ -1,0 +1,38 @@
+{
+  "source_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\tac_02_wisp_decoy.png",
+  "prepared_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\tac_02_wisp_decoy_input_rgba.png",
+  "raw_mesh": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\tac_02_wisp_decoy_hunyuan3d-2mini_raw.glb",
+  "provider": "Local Tencent Hunyuan3D-2mini",
+  "subfolder": "hunyuan3d-dit-v2-mini",
+  "background_removal": "BRIA RMBG via rembg",
+  "settings": {
+    "steps": 30,
+    "guidance_scale": 5.0,
+    "octree_resolution": 256,
+    "num_chunks": 8000,
+    "seed": 1234,
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "precision": "pipeline default FP16",
+    "batch_order": 2,
+    "batch_size": 5
+  },
+  "mesh": {
+    "vertices": 199530,
+    "faces": 399084,
+    "bounds": [
+      [
+        -0.7507023811340332,
+        -1.0003042221069336,
+        -0.7186341881752014
+      ],
+      [
+        0.7421649098396301,
+        0.9953468441963196,
+        0.7108372449874878
+      ]
+    ]
+  },
+  "elapsed_seconds": 24.82,
+  "stage": "raw generated geometry; not yet DCC-cleaned, Unity-imported, or runtime-verified",
+  "release_terms": "pending review; do not treat as release-cleared"
+}

@@ -1,0 +1,38 @@
+{
+  "source_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\gren_03_gravwell.png",
+  "prepared_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\gren_03_gravwell_input_rgba.png",
+  "raw_mesh": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\gren_03_gravwell_hunyuan3d-2mini_raw.glb",
+  "provider": "Local Tencent Hunyuan3D-2mini",
+  "subfolder": "hunyuan3d-dit-v2-mini",
+  "background_removal": "BRIA RMBG via rembg",
+  "settings": {
+    "steps": 30,
+    "guidance_scale": 5.0,
+    "octree_resolution": 256,
+    "num_chunks": 8000,
+    "seed": 1234,
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "precision": "pipeline default FP16",
+    "batch_order": 3,
+    "batch_size": 5
+  },
+  "mesh": {
+    "vertices": 164216,
+    "faces": 328432,
+    "bounds": [
+      [
+        -0.4792763590812683,
+        -1.0007635354995728,
+        -0.46515145897865295
+      ],
+      [
+        0.4714830815792084,
+        0.9923811554908752,
+        0.45724284648895264
+      ]
+    ]
+  },
+  "elapsed_seconds": 24.77,
+  "stage": "raw generated geometry; not yet DCC-cleaned, Unity-imported, or runtime-verified",
+  "release_terms": "pending review; do not treat as release-cleared"
+}

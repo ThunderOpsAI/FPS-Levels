@@ -1,0 +1,38 @@
+{
+  "source_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\longbow-railgun.png",
+  "prepared_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\longbow-railgun_input_rgba.png",
+  "raw_mesh": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\longbow-railgun_hunyuan3d-2mini_raw.glb",
+  "provider": "Local Tencent Hunyuan3D-2mini",
+  "subfolder": "hunyuan3d-dit-v2-mini",
+  "background_removal": "BRIA RMBG via rembg",
+  "settings": {
+    "steps": 30,
+    "guidance_scale": 5.0,
+    "octree_resolution": 256,
+    "num_chunks": 8000,
+    "seed": 1234,
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "precision": "pipeline default FP16",
+    "batch_order": 3,
+    "batch_size": 5
+  },
+  "mesh": {
+    "vertices": 24578,
+    "faces": 49176,
+    "bounds": [
+      [
+        -0.9997547268867493,
+        -0.2452886700630188,
+        -0.0734647735953331
+      ],
+      [
+        0.9925514459609985,
+        0.23432500660419464,
+        0.06672454625368118
+      ]
+    ]
+  },
+  "elapsed_seconds": 24.07,
+  "stage": "raw generated geometry; not yet DCC-cleaned, Unity-imported, or runtime-verified",
+  "release_terms": "pending review; do not treat as release-cleared"
+}

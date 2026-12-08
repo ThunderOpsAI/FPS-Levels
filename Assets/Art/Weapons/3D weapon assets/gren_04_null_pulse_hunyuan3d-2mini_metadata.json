@@ -1,0 +1,38 @@
+{
+  "source_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\gren_04_null_pulse.png",
+  "prepared_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\gren_04_null_pulse_input_rgba.png",
+  "raw_mesh": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\gren_04_null_pulse_hunyuan3d-2mini_raw.glb",
+  "provider": "Local Tencent Hunyuan3D-2mini",
+  "subfolder": "hunyuan3d-dit-v2-mini",
+  "background_removal": "BRIA RMBG via rembg",
+  "settings": {
+    "steps": 30,
+    "guidance_scale": 5.0,
+    "octree_resolution": 256,
+    "num_chunks": 8000,
+    "seed": 1234,
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "precision": "pipeline default FP16",
+    "batch_order": 4,
+    "batch_size": 5
+  },
+  "mesh": {
+    "vertices": 193744,
+    "faces": 387484,
+    "bounds": [
+      [
+        -0.5689353346824646,
+        -1.0002461671829224,
+        -0.5741864442825317
+      ],
+      [
+        0.5605416297912598,
+        0.9923862814903259,
+        0.5651386976242065
+      ]
+    ]
+  },
+  "elapsed_seconds": 24.35,
+  "stage": "raw generated geometry; not yet DCC-cleaned, Unity-imported, or runtime-verified",
+  "release_terms": "pending review; do not treat as release-cleared"
+}

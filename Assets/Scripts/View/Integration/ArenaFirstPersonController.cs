@@ -16,10 +16,14 @@ namespace VanguardBreach.View.Integration
         private Camera _camera;
         private Animator _bodyAnimator;
         private ArenaTouchControls _touchControls;
+        private FirstPersonWeaponViewmodel _weaponViewmodel;
+        private WeaponMuzzleVfx _muzzleVfx;
+        private int _currentWeaponIndex;
         private float _cameraPitch;
         private Vector3 _verticalVelocity;
 
         public Camera ViewCamera => _camera;
+        public FirstPersonWeaponViewmodel WeaponViewmodel => _weaponViewmodel;
 
         public void ApplyTouchLook(Vector2 delta)
         {
@@ -44,6 +48,15 @@ namespace VanguardBreach.View.Integration
             _camera.nearClipPlane = 0.05f;
             cameraGo.tag = "MainCamera";
             cameraGo.AddComponent<AudioListener>();
+
+            _weaponViewmodel = cameraGo.AddComponent<FirstPersonWeaponViewmodel>();
+            _weaponViewmodel.Initialize(cameraGo.transform);
+            _muzzleVfx = cameraGo.AddComponent<WeaponMuzzleVfx>();
+
+            string initialWeapon = PlayerPrefs.GetString(
+                StudioBootstrap.SelectedPrimaryWeaponPrefKey,
+                FirstPersonWeaponViewmodel.FirearmIds[0]);
+            EquipWeaponById(initialWeapon);
         }
 
         private void OnEnable()
@@ -70,6 +83,8 @@ namespace VanguardBreach.View.Integration
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
+
+            UpdateWeaponSwitch(keyboard, mouse);
 
             if ((mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked)
                 || (_touchControls != null && _touchControls.TryConsumeFire()))
@@ -147,8 +162,11 @@ namespace VanguardBreach.View.Integration
         private void TryShoot()
         {
             Ray ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            Vector3 targetPoint = ray.origin + ray.direction * 120f;
+
             if (Physics.Raycast(ray, out RaycastHit hit, 120f))
             {
+                targetPoint = hit.point;
                 var damageable = hit.collider.GetComponentInParent<BotCombatant>();
                 if (damageable != null)
                 {
@@ -164,6 +182,78 @@ namespace VanguardBreach.View.Integration
                     Destroy(impact, 0.08f);
                 }
             }
+
+            if (_weaponViewmodel != null)
+            {
+                _weaponViewmodel.NotifyFired();
+                if (_muzzleVfx != null)
+                {
+                    Vector3 muzzleOrigin = _weaponViewmodel.GetMuzzleWorldOrigin(_camera.transform);
+                    Vector3 muzzleForward = _weaponViewmodel.GetMuzzleWorldForward(_camera.transform);
+                    _muzzleVfx.PlayShot(muzzleOrigin, muzzleForward, targetPoint);
+                }
+            }
+        }
+
+        private void UpdateWeaponSwitch(Keyboard keyboard, Mouse mouse)
+        {
+            if (keyboard != null)
+            {
+                if (keyboard.digit1Key.wasPressedThisFrame) { EquipWeaponAtIndex(0); return; }
+                if (keyboard.digit2Key.wasPressedThisFrame) { EquipWeaponAtIndex(1); return; }
+                if (keyboard.digit3Key.wasPressedThisFrame) { EquipWeaponAtIndex(2); return; }
+                if (keyboard.digit4Key.wasPressedThisFrame) { EquipWeaponAtIndex(3); return; }
+                if (keyboard.digit5Key.wasPressedThisFrame) { EquipWeaponAtIndex(4); return; }
+                if (keyboard.digit6Key.wasPressedThisFrame) { EquipWeaponAtIndex(5); return; }
+                if (keyboard.qKey.wasPressedThisFrame)
+                {
+                    EquipWeaponAtIndex((_currentWeaponIndex + 1) % FirstPersonWeaponViewmodel.FirearmIds.Length);
+                    return;
+                }
+            }
+
+            if (mouse != null)
+            {
+                float scrollY = mouse.scroll.ReadValue().y;
+                if (scrollY > 0.1f)
+                {
+                    EquipWeaponAtIndex((_currentWeaponIndex + 1) % FirstPersonWeaponViewmodel.FirearmIds.Length);
+                }
+                else if (scrollY < -0.1f)
+                {
+                    int prev = (_currentWeaponIndex - 1 + FirstPersonWeaponViewmodel.FirearmIds.Length) % FirstPersonWeaponViewmodel.FirearmIds.Length;
+                    EquipWeaponAtIndex(prev);
+                }
+            }
+        }
+
+        private void EquipWeaponAtIndex(int index)
+        {
+            if (index < 0 || index >= FirstPersonWeaponViewmodel.FirearmIds.Length)
+            {
+                return;
+            }
+
+            _currentWeaponIndex = index;
+            if (_weaponViewmodel != null)
+            {
+                _weaponViewmodel.EquipWeapon(FirstPersonWeaponViewmodel.FirearmIds[index]);
+            }
+        }
+
+        private void EquipWeaponById(string weaponId)
+        {
+            string[] ids = FirstPersonWeaponViewmodel.FirearmIds;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (ids[i] == weaponId)
+                {
+                    EquipWeaponAtIndex(i);
+                    return;
+                }
+            }
+
+            EquipWeaponAtIndex(0);
         }
     }
 }

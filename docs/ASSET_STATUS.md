@@ -6,6 +6,12 @@ Gen = raw 3D generated. Rev = reviewed by a human. Clean = cleaned exchange FBX.
 
 Tonight's finish line for hand-held items: **everything through Prefab.**
 
+## Roadmap Order
+- **Parts A–D (DONE):** Firearms (6), Melee (4), Grenades (5), Tactical (5) imported & prefabbed.
+- **Part E (NEXT):** Wire 6 Firearms into live gameplay (`docs/HANDOFF_PART_E_WEAPONS_INTEGRATION.md`).
+- **Part F:** Wire Melee (4), Grenades (5), and Tactical Equipment (5) into gameplay.
+- **Part G:** Enemy Robots 3D pipeline (3 items: `enm_swarm_drone`, `enm_hound`, `enm_overwatch_node`).
+
 ## Hand-held items and enemy robots
 | Asset | Source PNG | Gen | Rev | Clean | Reduce | Tex | Import | Prefab | Integr | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
