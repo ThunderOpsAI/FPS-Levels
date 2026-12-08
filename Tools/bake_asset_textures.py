@@ -73,17 +73,19 @@ def main():
     added = set(scene.objects) - before
     muzzle_pos = Vector((0.0, 0.3, 0.05))
     exchange_meshes = []
+    cat = args.category.lower()
+    use_exchange_high = cat in ("grenade", "tactical")
     for o in added:
         if o.type == "EMPTY" and "Muzzle" in o.name:
             muzzle_pos = o.location.copy()
-        if args.category.lower() == "grenade" and o.type == "MESH":
+        if use_exchange_high and o.type == "MESH":
             exchange_meshes.append(o)
         else:
             bpy.data.objects.remove(o, do_unlink=True)
 
-    # 3. High-poly source for normal bake (already oriented exchange mesh for grenades; raw GLB otherwise)
+    # 3. High-poly source for normal bake (already oriented exchange mesh for grenades/tactical; raw GLB otherwise)
     high = None
-    if args.category.lower() == "grenade" and exchange_meshes:
+    if use_exchange_high and exchange_meshes:
         bpy.ops.object.select_all(action="DESELECT")
         for h in exchange_meshes:
             h.select_set(True)
@@ -186,7 +188,7 @@ def main():
         scene.cycles.bake_type = "NORMAL"
         scene.render.bake.normal_space = "TANGENT"
         scene.render.bake.use_selected_to_active = True
-        scene.render.bake.cage_extrusion = 0.015 if args.category.lower() == "grenade" else 0.05
+        scene.render.bake.cage_extrusion = 0.015 if use_exchange_high else 0.05
         scene.render.bake.margin = 4
         bpy.ops.object.bake(type="NORMAL")
         bpy.data.objects.remove(high, do_unlink=True)
@@ -209,8 +211,8 @@ def main():
     # Clean up temporary bake node
     nt.nodes.remove(tex_node)
 
-    # Add Muzzle empty for non-grenade assets
-    if args.category.lower() != "grenade":
+    # Add Muzzle empty for non-grenade/tactical assets
+    if not use_exchange_high:
         muzzle = bpy.data.objects.new("Muzzle", None)
         muzzle.empty_display_type = "PLAIN_AXES"
         muzzle.empty_display_size = 0.05

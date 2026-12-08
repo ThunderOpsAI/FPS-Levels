@@ -129,19 +129,21 @@ def main():
     obj.name = args.input.stem.replace("_hunyuan3d-2mini_raw", "")
 
     clean_mesh(obj)
-    if args.category.lower() == "grenade":
+    cat = args.category.lower()
+    if cat in ("grenade", "tactical"):
         bpy.context.view_layer.objects.active = obj
         obj.select_set(True)
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         obj.rotation_mode = "XYZ"
-        dims = obj.dimensions
-        if dims.x > dims.y and dims.x > dims.z:
-            # Horizontal body with nose/front at -X -> rotate +90 deg around Z so -X becomes -Y (Unity +Z)
-            obj.rotation_euler = (0.0, 0.0, math.radians(90.0))
-        else:
-            # Upright body with top at +Z -> rotate +90 deg around X so +Z becomes -Y (Unity +Z)
-            obj.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        if cat == "grenade":
+            dims = obj.dimensions
+            if dims.x > dims.y and dims.x > dims.z:
+                # Horizontal body with nose/front at -X -> rotate +90 deg around Z so -X becomes -Y (Unity +Z)
+                obj.rotation_euler = (0.0, 0.0, math.radians(90.0))
+            else:
+                # Upright body with top at +Z -> rotate +90 deg around X so +Z becomes -Y (Unity +Z)
+                obj.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+            bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
 
         max_dim = max(obj.dimensions.x, obj.dimensions.y, obj.dimensions.z)
         if max_dim > 0:
@@ -150,16 +152,21 @@ def main():
             bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 
         bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-        center = Vector((
+        center_z = (
+            (min(v.z for v in bbox) + max(v.z for v in bbox)) * 0.5
+            if (cat == "grenade" or "firefly" in obj.name.lower())
+            else min(v.z for v in bbox)
+        )
+        pivot = Vector((
             (min(v.x for v in bbox) + max(v.x for v in bbox)) * 0.5,
             (min(v.y for v in bbox) + max(v.y for v in bbox)) * 0.5,
-            (min(v.z for v in bbox) + max(v.z for v in bbox)) * 0.5,
+            center_z,
         ))
         for v in obj.data.vertices:
-            v.co -= center
+            v.co -= pivot
         obj.data.update()
         bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-        print(f"GRENADE_BOUNDS: {obj.name} | bbox_min={[round(min(v[i] for v in bbox), 4) for i in range(3)]} | bbox_max={[round(max(v[i] for v in bbox), 4) for i in range(3)]}")
+        print(f"{cat.upper()}_BOUNDS: {obj.name} | bbox_min={[round(min(v[i] for v in bbox), 4) for i in range(3)]} | bbox_max={[round(max(v[i] for v in bbox), 4) for i in range(3)]}")
     else:
         muzzle_pos = orient_and_scale(obj, args.size)
         if args.category.lower() == "melee":

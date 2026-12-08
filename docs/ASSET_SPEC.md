@@ -37,11 +37,11 @@ Sizes are targets from the concept proportions. Triangle budgets are starting po
 | Gravwell | `gren_03_gravwell.png` | `gren_gravwell` | 0.10 m | centre | 4k | 1024 | Resources/Equipment |
 | Null Pulse | `gren_04_null_pulse.png` | `gren_null_pulse` | 0.12 m | centre | 4k | 1024 | Resources/Equipment |
 | Veil Canister | `gren_05_veil_canister.png` | `gren_veil_canister` | 0.14 m | centre | 4k | 1024 | Resources/Equipment |
-| Viper Lattice | `tac_01_viper_lattice.png` | `tac_viper_lattice` | 0.25 m | bottom centre | 6k | 1024 | Resources/Equipment |
+| Viper Lattice | `tac_01_viper_lattice.png` | `tac_viper_lattice` | 0.18 m | bottom centre | 6k | 1024 | Resources/Equipment |
 | Wisp Decoy | `tac_02_wisp_decoy.png` | `tac_wisp_decoy` | 0.10 m | bottom centre | 4k | 1024 | Resources/Equipment |
-| Palisade Projector | `tac_03_palisade_projector.png` | `tac_palisade_projector` | 0.45 m | bottom centre | 8k | 1024 | Resources/Equipment |
-| Seeker Eye | `tac_04_seeker_eye.png` | `tac_seeker_eye` | 0.07 m | bottom centre | 3k | 1024 | Resources/Equipment |
-| Firefly Drone | `tac_05_firefly_drone.png` | `tac_firefly_drone` | 0.14 m | centre | 6k | 1024 | Resources/Equipment |
+| Palisade Projector | `tac_03_palisade_projector.png` | `tac_palisade_projector` | 0.24 m | bottom centre | 8k | 1024 | Resources/Equipment |
+| Seeker Eye | `tac_04_seeker_eye.png` | `tac_seeker_eye` | 0.10 m | bottom centre | 3k | 1024 | Resources/Equipment |
+| Firefly Drone | `tac_05_firefly_drone.png` | `tac_firefly_drone` | 0.20 m | centre | 6k | 1024 | Resources/Equipment |
 | Hunter-Killer Micro-Swarm drone | `enm_swarm_drone.png` | `enm_swarm_drone` | 0.28 m | centre | 7k | 1024 | Resources/Enemies |
 | Quadruped Breacher Hound | `enm_hound.png` | `enm_hound` | 0.80 m | feet centre | 12k | 2048 | Resources/Enemies |
 | Tactical Overwatch Node (airborne) | `enm_overwatch_node.png` | `enm_overwatch_node` | 0.90 m | centre | 10k | 2048 | Resources/Enemies |
