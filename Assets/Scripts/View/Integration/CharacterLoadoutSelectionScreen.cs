@@ -25,6 +25,7 @@ namespace VanguardBreach.View.Integration
         };
 
         private GameMode _mode;
+        private GameMode _lastMultiplayerMode = GameMode.TeamDeathmatch;
         private int _weaponIndex;
         private TMP_Text _modeText;
         private TMP_Text _weaponText;
@@ -32,8 +33,17 @@ namespace VanguardBreach.View.Integration
         private Button _storyButton;
         private Button _multiplayerButton;
 
+        public GameMode SelectedMode => _mode;
+
         public static void Open(GameMode initialMode)
         {
+            CharacterLoadoutSelectionScreen existing = FindFirstObjectByType<CharacterLoadoutSelectionScreen>();
+            if (existing != null)
+            {
+                existing.SetMode(initialMode);
+                return;
+            }
+
             var screenObject = new GameObject("CharacterLoadoutSelection", typeof(CharacterLoadoutSelectionScreen));
             screenObject.GetComponent<CharacterLoadoutSelectionScreen>().Build(initialMode);
         }
@@ -41,6 +51,10 @@ namespace VanguardBreach.View.Integration
         private void Build(GameMode initialMode)
         {
             _mode = initialMode;
+            if (initialMode != GameMode.Story)
+            {
+                _lastMultiplayerMode = initialMode;
+            }
             _weaponIndex = Mathf.Max(0, System.Array.IndexOf(PrimaryWeaponIds,
                 PlayerPrefs.GetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, PrimaryWeaponIds[0])));
 
@@ -64,8 +78,8 @@ namespace VanguardBreach.View.Integration
             _modeText = MakeText("ModeLabel", transform, "", 22,
                 new Vector2(0.06f, 0.68f), new Vector2(0.55f, 0.75f), Color.white, TextAlignmentOptions.Left);
 
-            _storyButton = MakeButton("StoryMode", transform, "STORY", new Vector2(0.66f, 0.68f), new Vector2(0.79f, 0.75f), () => SetMode(GameMode.Story));
-            _multiplayerButton = MakeButton("MultiplayerMode", transform, "MULTIPLAYER", new Vector2(0.80f, 0.68f), new Vector2(0.94f, 0.75f), () => SetMode(GameMode.TeamDeathmatch));
+            _storyButton = MakeButton("StoryMode", transform, "SOLO / STORY", new Vector2(0.66f, 0.68f), new Vector2(0.79f, 0.75f), () => SetMode(GameMode.Story));
+            _multiplayerButton = MakeButton("MultiplayerMode", transform, "BOT ARENA", new Vector2(0.80f, 0.68f), new Vector2(0.94f, 0.75f), () => SetMode(_lastMultiplayerMode));
 
             MakeText("RosterHeader", transform, "AVAILABLE OPERATORS", 18,
                 new Vector2(0.06f, 0.59f), new Vector2(0.94f, 0.64f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
@@ -94,10 +108,17 @@ namespace VanguardBreach.View.Integration
             UpdateLabels();
         }
 
-        private void SetMode(GameMode mode)
+        public void SetMode(GameMode mode)
         {
             _mode = mode;
-            _statusText.text = string.Empty;
+            if (mode != GameMode.Story)
+            {
+                _lastMultiplayerMode = mode;
+            }
+            if (_statusText != null)
+            {
+                _statusText.text = string.Empty;
+            }
             UpdateLabels();
         }
 
@@ -110,15 +131,32 @@ namespace VanguardBreach.View.Integration
         private void UpdateLabels()
         {
             bool story = _mode == GameMode.Story;
-            _modeText.text = story ? "MODE   /   STORY CAMPAIGN" : "MODE   /   OFFLINE MULTIPLAYER";
+            _modeText.text = FormatModeLabel(_mode);
             _weaponText.text = PrimaryWeaponNames[_weaponIndex];
             SetButtonSelected(_storyButton, story);
             SetButtonSelected(_multiplayerButton, !story);
         }
 
+        private static string FormatModeLabel(GameMode mode)
+        {
+            switch (mode)
+            {
+                case GameMode.Story:
+                    return "MODE   /   SOLO STORY — MISSION 01: BREACH DRILL";
+                case GameMode.FreeForAll:
+                    return "MODE   /   BOT FREE-FOR-ALL";
+                case GameMode.Domination:
+                    return "MODE   /   4v4 BOT DOMINATION";
+                default:
+                    return "MODE   /   4v4 BOT TEAM DEATHMATCH";
+            }
+        }
+
         private void Continue()
         {
-            string targetScene = _mode == GameMode.Story ? StoryScene : MultiplayerScene;
+            string targetScene = _mode == GameMode.Story && Application.CanStreamedLevelBeLoaded(StoryScene)
+                ? StoryScene
+                : MultiplayerScene;
             PlayerPrefs.SetInt(StudioBootstrap.SelectedGameModePrefKey, (int)_mode);
             PlayerPrefs.SetString(StudioBootstrap.SelectedOperatorPrefKey, "op_vanguard");
             PlayerPrefs.SetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, PrimaryWeaponIds[_weaponIndex]);

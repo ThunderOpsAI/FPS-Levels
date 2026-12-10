@@ -65,7 +65,7 @@ namespace VanguardBreach.View.Integration
         private void Start()
         {
             int savedMode = PlayerPrefs.GetInt(StudioBootstrap.SelectedGameModePrefKey, (int)GameMode.TeamDeathmatch);
-            if (savedMode >= (int)GameMode.TeamDeathmatch && savedMode <= (int)GameMode.Domination)
+            if (savedMode >= (int)GameMode.TeamDeathmatch && savedMode <= (int)GameMode.Story)
             {
                 selectedGameMode = (GameMode)savedMode;
             }
@@ -268,8 +268,9 @@ namespace VanguardBreach.View.Integration
                 int totalSec = Mathf.CeilToInt(_matchEngine.RemainingSeconds);
                 int mins = totalSec / 60;
                 int secs = totalSec % 60;
-                _hudRefs.ScoreBarText.text =
-                    $"ALPHA {_matchEngine.AlphaScore}  |  {mins:00}:{secs:00}  |  {_matchEngine.BravoScore} BRAVO";
+                _hudRefs.ScoreBarText.text = selectedGameMode == GameMode.Story
+                    ? $"SOLO CAMPAIGN  |  {mins:00}:{secs:00}  |  BREACH DRILL"
+                    : $"ALPHA {_matchEngine.AlphaScore}  |  {mins:00}:{secs:00}  |  {_matchEngine.BravoScore} BRAVO";
             }
 
             if (_hudRefs.KillFeedText != null)

@@ -8,8 +8,11 @@ using Studio.Core.Billing;
 using Studio.Core.Firebase;
 using Studio.Core.Foundation;
 using Studio.Core.PlayGames;
+using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using VanguardBreach.View.UI;
 
 namespace VanguardBreach.View.Integration
@@ -63,6 +66,8 @@ namespace VanguardBreach.View.Integration
 
         private async void Awake()
         {
+            BindBootHubButtonsIfNeeded();
+
             if (initializeOnAwake)
             {
                 await InitializeServicesAsync(useMemorySave: false);
@@ -71,6 +76,84 @@ namespace VanguardBreach.View.Integration
                     SceneManager.LoadScene(nextSceneName);
                 }
             }
+        }
+
+        public void BindBootHubButtonsIfNeeded()
+        {
+            EnsureSoloStoryButtonOnBootCanvas();
+            BindSceneButton("Btn_PlaySoloStory", LaunchStoryMode);
+            BindSceneButton("Btn_PlayBotTdm", LaunchBotTdmArena);
+            BindSceneButton("Btn_PlayBotFFA", LaunchBotFreeForAllArena);
+            BindSceneButton("Btn_PlayBotDomination", LaunchBotDominationArena);
+            BindSceneButton("Btn_PrivacyOptions", OpenPrivacyOptionsForm);
+        }
+
+        private void EnsureSoloStoryButtonOnBootCanvas()
+        {
+            if (GameObject.Find("Btn_PlaySoloStory") != null)
+            {
+                return;
+            }
+
+            GameObject canvasGo = GameObject.Find("BootHubCanvas");
+            if (canvasGo == null)
+            {
+                return;
+            }
+
+            var btnGo = new GameObject("Btn_PlaySoloStory", typeof(RectTransform), typeof(Image), typeof(Button));
+            btnGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform rt = btnGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, 150f);
+            rt.sizeDelta = new Vector2(360f, 68f);
+
+            Image img = btnGo.GetComponent<Image>();
+            img.color = new Color(0.14f, 0.42f, 0.68f, 0.95f);
+
+            Button btn = btnGo.GetComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(LaunchStoryMode);
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            labelGo.transform.SetParent(btnGo.transform, false);
+            RectTransform lrt = labelGo.GetComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = Vector2.zero;
+            lrt.offsetMax = Vector2.zero;
+
+            TMP_Text tmp = labelGo.GetComponent<TextMeshProUGUI>();
+            tmp.text = "PLAY SOLO / STORY";
+            tmp.fontSize = 24f;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = Color.white;
+            tmp.raycastTarget = false;
+
+            GameObject titleGo = GameObject.Find("TitleText");
+            if (titleGo != null && titleGo.TryGetComponent(out RectTransform titleRt) && titleRt.anchoredPosition.y < 195f)
+            {
+                titleRt.anchoredPosition = new Vector2(0f, 220f);
+            }
+        }
+
+        private static void BindSceneButton(string buttonObjectName, UnityAction action)
+        {
+            GameObject buttonGo = GameObject.Find(buttonObjectName);
+            if (buttonGo == null)
+            {
+                return;
+            }
+
+            Button button = buttonGo.GetComponent<Button>();
+            if (button == null || button.onClick.GetPersistentEventCount() > 0)
+            {
+                return;
+            }
+
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(action);
         }
 
         public async Task<bool> InitializeServicesAsync(bool useMemorySave)

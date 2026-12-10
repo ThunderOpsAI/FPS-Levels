@@ -10,7 +10,9 @@ using Studio.Core.Firebase;
 using Studio.Core.Foundation;
 using Studio.Core.PlayGames;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UI;
 using VanguardBreach.Editor;
 using VanguardBreach.View.Art;
 using VanguardBreach.View.Feel;
@@ -119,6 +121,54 @@ namespace FPS.Tests.Integration
             Assert.GreaterOrEqual(EditorBuildSettings.scenes.Length, 1);
             Assert.AreEqual(BootSceneGenerator.BootScenePath, EditorBuildSettings.scenes[0].path);
             Assert.IsTrue(EditorBuildSettings.scenes[0].enabled);
+        }
+
+        [Test]
+        public void BootScene_ButtonsSerializePersistentListeners_IncludingSoloStoryMode()
+        {
+            BootSceneGenerator.GenerateBootSceneAndBuildSettings();
+            EditorSceneManager.OpenScene(BootSceneGenerator.BootScenePath, OpenSceneMode.Single);
+
+            (string ButtonName, string MethodName)[] expectedButtons =
+            {
+                ("Btn_PlaySoloStory", nameof(StudioBootstrap.LaunchStoryMode)),
+                ("Btn_PlayBotTdm", nameof(StudioBootstrap.LaunchBotTdmArena)),
+                ("Btn_PlayBotFFA", nameof(StudioBootstrap.LaunchBotFreeForAllArena)),
+                ("Btn_PlayBotDomination", nameof(StudioBootstrap.LaunchBotDominationArena)),
+                ("Btn_PrivacyOptions", nameof(StudioBootstrap.OpenPrivacyOptionsForm))
+            };
+
+            foreach ((string btnName, string methodName) in expectedButtons)
+            {
+                GameObject btnGo = GameObject.Find(btnName);
+                Assert.IsNotNull(btnGo, "Expected button on BootHubCanvas: " + btnName);
+                Button btn = btnGo.GetComponent<Button>();
+                Assert.IsNotNull(btn, "Expected Button component on: " + btnName);
+                Assert.AreEqual(1, btn.onClick.GetPersistentEventCount(),
+                    "Expected serialized persistent onClick listener on: " + btnName);
+                Assert.IsInstanceOf<StudioBootstrap>(btn.onClick.GetPersistentTarget(0),
+                    "Expected StudioBootstrap target on: " + btnName);
+                Assert.AreEqual(methodName, btn.onClick.GetPersistentMethodName(0),
+                    "Expected bound method on: " + btnName);
+            }
+
+            Button soloButton = GameObject.Find("Btn_PlaySoloStory").GetComponent<Button>();
+            var bootstrap = (StudioBootstrap)soloButton.onClick.GetPersistentTarget(0);
+            bootstrap.LaunchStoryMode();
+
+            CharacterLoadoutSelectionScreen screen = Object.FindFirstObjectByType<CharacterLoadoutSelectionScreen>();
+            try
+            {
+                Assert.IsNotNull(screen, "Expected LaunchStoryMode to open CharacterLoadoutSelectionScreen.");
+                Assert.AreEqual(GameMode.Story, screen.SelectedMode);
+            }
+            finally
+            {
+                if (screen != null)
+                {
+                    Object.DestroyImmediate(screen.gameObject);
+                }
+            }
         }
 
         [Test]

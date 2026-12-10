@@ -1,4 +1,7 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using InputTouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace VanguardBreach.View.Integration
 {
@@ -23,51 +26,63 @@ namespace VanguardBreach.View.Integration
 
         private void Update()
         {
-            if (Application.isMobilePlatform || Input.touchCount > 0)
+            Touchscreen touchscreen = Touchscreen.current;
+            if (touchscreen != null)
             {
-                ProcessTouches();
+                ProcessTouches(touchscreen);
             }
         }
 
-        private void ProcessTouches()
+        private void ProcessTouches(Touchscreen touchscreen)
         {
             MoveInput = Vector2.zero;
+            float screenWidth = Mathf.Max(1f, Screen.width);
+            float screenHeight = Mathf.Max(1f, Screen.height);
 
-            for (int i = 0; i < Input.touchCount; i++)
+            var touches = touchscreen.touches;
+            for (int i = 0; i < touches.Count; i++)
             {
-                Touch touch = Input.GetTouch(i);
-                Vector2 normalized = new Vector2(touch.position.x / Screen.width, touch.position.y / Screen.height);
+                TouchControl touch = touches[i];
+                InputTouchPhase phase = touch.phase.ReadValue();
+                if (phase == InputTouchPhase.None)
+                {
+                    continue;
+                }
 
-                if (touch.phase == TouchPhase.Began)
+                int fingerId = touch.touchId.ReadValue();
+                Vector2 position = touch.position.ReadValue();
+                Vector2 normalized = new Vector2(position.x / screenWidth, position.y / screenHeight);
+
+                if (phase == InputTouchPhase.Began)
                 {
                     if (leftZone.Contains(normalized) && _moveTouchId < 0)
                     {
-                        _moveTouchId = touch.fingerId;
-                        _moveOrigin = touch.position;
+                        _moveTouchId = fingerId;
+                        _moveOrigin = position;
                     }
                     else if (rightZone.Contains(normalized) && _lookTouchId < 0)
                     {
-                        _lookTouchId = touch.fingerId;
-                        _lookOrigin = touch.position;
+                        _lookTouchId = fingerId;
+                        _lookOrigin = position;
                     }
                 }
 
-                if (touch.fingerId == _moveTouchId)
+                if (fingerId == _moveTouchId)
                 {
-                    Vector2 delta = touch.position - _moveOrigin;
+                    Vector2 delta = position - _moveOrigin;
                     MoveInput = Vector2.ClampMagnitude(delta / 120f, 1f);
-                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                    if (phase == InputTouchPhase.Ended || phase == InputTouchPhase.Canceled)
                     {
                         _moveTouchId = -1;
                         MoveInput = Vector2.zero;
                     }
                 }
 
-                if (touch.fingerId == _lookTouchId)
+                if (fingerId == _lookTouchId)
                 {
-                    _lookDelta = touch.position - _lookOrigin;
-                    _lookOrigin = touch.position;
-                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                    _lookDelta = position - _lookOrigin;
+                    _lookOrigin = position;
+                    if (phase == InputTouchPhase.Ended || phase == InputTouchPhase.Canceled)
                     {
                         _lookTouchId = -1;
                         _lookDelta = Vector2.zero;
@@ -84,12 +99,22 @@ namespace VanguardBreach.View.Integration
 
         public bool TryConsumeFire()
         {
-            for (int i = 0; i < Input.touchCount; i++)
+            Touchscreen touchscreen = Touchscreen.current;
+            if (touchscreen == null)
             {
-                Touch touch = Input.GetTouch(i);
-                if (touch.phase == TouchPhase.Began)
+                return false;
+            }
+
+            float screenWidth = Mathf.Max(1f, Screen.width);
+            float screenHeight = Mathf.Max(1f, Screen.height);
+            var touches = touchscreen.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                TouchControl touch = touches[i];
+                if (touch.phase.ReadValue() == InputTouchPhase.Began)
                 {
-                    Vector2 normalized = new Vector2(touch.position.x / Screen.width, touch.position.y / Screen.height);
+                    Vector2 position = touch.position.ReadValue();
+                    Vector2 normalized = new Vector2(position.x / screenWidth, position.y / screenHeight);
                     if (rightZone.Contains(normalized))
                     {
                         return true;

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using UnityEditor;
+using UnityEditor.Events;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -94,10 +95,11 @@ namespace VanguardBreach.Editor
             scaler.matchWidthOrHeight = 0.5f;
 
             CreateTitleLabel(canvasGo.transform);
-            CreateButton(canvasGo.transform, "Btn_PlayBotTdm", "PLAY 4v4 BOT TDM", new Vector2(0f, 80f), bootstrap.LaunchBotTdmArena);
-            CreateButton(canvasGo.transform, "Btn_PlayBotFFA", "PLAY BOT FREE-FOR-ALL", new Vector2(0f, 10f), bootstrap.LaunchBotFreeForAllArena);
-            CreateButton(canvasGo.transform, "Btn_PlayBotDomination", "PLAY BOT DOMINATION", new Vector2(0f, -60f), bootstrap.LaunchBotDominationArena);
-            CreateButton(canvasGo.transform, "Btn_PrivacyOptions", "PRIVACY OPTIONS", new Vector2(0f, -130f), bootstrap.OpenPrivacyOptionsForm);
+            CreateButton(canvasGo.transform, "Btn_PlaySoloStory", "PLAY SOLO / STORY", new Vector2(0f, 115f), bootstrap.LaunchStoryMode);
+            CreateButton(canvasGo.transform, "Btn_PlayBotTdm", "PLAY 4v4 BOT TDM", new Vector2(0f, 40f), bootstrap.LaunchBotTdmArena);
+            CreateButton(canvasGo.transform, "Btn_PlayBotFFA", "PLAY BOT FREE-FOR-ALL", new Vector2(0f, -35f), bootstrap.LaunchBotFreeForAllArena);
+            CreateButton(canvasGo.transform, "Btn_PlayBotDomination", "PLAY BOT DOMINATION", new Vector2(0f, -110f), bootstrap.LaunchBotDominationArena);
+            CreateButton(canvasGo.transform, "Btn_PrivacyOptions", "PRIVACY OPTIONS", new Vector2(0f, -185f), bootstrap.OpenPrivacyOptionsForm);
 
             EditorSceneManager.MarkSceneDirty(bootScene);
             EditorSceneManager.SaveScene(bootScene, BootScenePath);
@@ -131,7 +133,7 @@ namespace VanguardBreach.Editor
             RectTransform rt = titleGo.GetComponent<RectTransform>();
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(0f, 150f);
+            rt.anchoredPosition = new Vector2(0f, 200f);
             rt.sizeDelta = new Vector2(900f, 90f);
 
             TMP_Text tmp = titleGo.GetComponent<TextMeshProUGUI>();
@@ -160,7 +162,8 @@ namespace VanguardBreach.Editor
             img.color = new Color(0.14f, 0.42f, 0.68f, 0.95f);
 
             Button btn = btnGo.GetComponent<Button>();
-            btn.onClick.AddListener(onClick);
+            btn.targetGraphic = img;
+            UnityEventTools.AddPersistentListener(btn.onClick, onClick);
 
             var labelGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
             labelGo.transform.SetParent(btnGo.transform, false);

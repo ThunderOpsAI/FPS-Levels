@@ -15,6 +15,7 @@ namespace VanguardBreach.View.Integration
         private Vector3 _spawnPosition;
         private TeamId _team;
         private GameObject _localPlayer;
+        private ArenaMatchRuntime _matchRuntime;
 
         public float Health => _health;
         public TeamId Team => _team;
@@ -45,6 +46,18 @@ namespace VanguardBreach.View.Integration
             }
 
             if (_localPlayer == null)
+            {
+                return;
+            }
+
+            if (_matchRuntime == null)
+            {
+                _matchRuntime = Object.FindFirstObjectByType<ArenaMatchRuntime>();
+            }
+
+            bool hostileToLocalPlayer = _team != TeamId.Alpha
+                || (_matchRuntime != null && _matchRuntime.Mode == GameMode.FreeForAll);
+            if (!hostileToLocalPlayer)
             {
                 return;
             }

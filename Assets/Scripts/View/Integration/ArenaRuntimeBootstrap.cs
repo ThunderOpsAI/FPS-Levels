@@ -15,6 +15,8 @@ namespace VanguardBreach.View.Integration
         private readonly List<Vector3> _alphaSpawns = new List<Vector3>();
         private readonly List<Vector3> _bravoSpawns = new List<Vector3>();
         private readonly List<Vector3> _capturePoints = new List<Vector3>();
+        private readonly List<Vector3> _storyCheckpoints = new List<Vector3>();
+        private readonly List<Renderer> _storyCheckpointRenderers = new List<Renderer>();
         private OperatorRegistry _operators;
         private GameMode _mode;
 
@@ -22,12 +24,13 @@ namespace VanguardBreach.View.Integration
         public IReadOnlyList<Vector3> AlphaSpawns => _alphaSpawns;
         public IReadOnlyList<Vector3> BravoSpawns => _bravoSpawns;
         public IReadOnlyList<Vector3> CapturePoints => _capturePoints;
+        public IReadOnlyList<Vector3> StoryCheckpoints => _storyCheckpoints;
         public GameMode Mode => _mode;
 
         private void Start()
         {
             int savedMode = PlayerPrefs.GetInt(StudioBootstrap.SelectedGameModePrefKey, (int)GameMode.TeamDeathmatch);
-            _mode = (GameMode)Mathf.Clamp(savedMode, (int)GameMode.TeamDeathmatch, (int)GameMode.Domination);
+            _mode = (GameMode)Mathf.Clamp(savedMode, (int)GameMode.TeamDeathmatch, (int)GameMode.Story);
             _operators = OperatorCatalogLoader.LoadOrDefault();
 
             BuildArenaLayout();
@@ -79,18 +82,60 @@ namespace VanguardBreach.View.Integration
                     CreateCapturePoint("CapturePoint_" + (char)('A' + i), _capturePoints[i]);
                 }
             }
+            else if (_mode == GameMode.Story)
+            {
+                _storyCheckpoints.Add(new Vector3(-3f, 0.5f, -6f));
+                _storyCheckpoints.Add(new Vector3(3f, 0.5f, 2f));
+                _storyCheckpoints.Add(new Vector3(0f, 0.5f, 12f));
+
+                for (int i = 0; i < _storyCheckpoints.Count; i++)
+                {
+                    _storyCheckpointRenderers.Add(
+                        CreateObjectiveBeacon("StoryCheckpoint_" + (i + 1), _storyCheckpoints[i], new Color(0.18f, 0.85f, 0.98f)));
+                }
+            }
+        }
+
+        public void MarkStoryCheckpointReached(int index)
+        {
+            if (index >= 0 && index < _storyCheckpointRenderers.Count && _storyCheckpointRenderers[index] != null)
+            {
+                _storyCheckpointRenderers[index].sharedMaterial = CreateColorMaterial(new Color(0.22f, 0.92f, 0.42f));
+            }
         }
 
         private void SpawnParticipants()
         {
-            for (int i = 0; i < 7; i++)
-            {
-                TeamId team = i < 3 ? TeamId.Alpha : TeamId.Bravo;
-                List<Vector3> spawns = team == TeamId.Alpha ? _alphaSpawns : _bravoSpawns;
-                Vector3 position = spawns[i % spawns.Count];
-                position.z += team == TeamId.Alpha ? 1.5f : -1.5f;
+            DemoteExistingSceneCameras();
 
-                _bots.Add(new BotRuntime(CreateBot("BOT_" + (i + 1), position, team), team));
+            if (_mode == GameMode.Story)
+            {
+                Vector3[] ambushPositions =
+                {
+                    new Vector3(-5f, 1f, -3f),
+                    new Vector3(6f, 1f, -4f),
+                    new Vector3(-7f, 1f, 4f),
+                    new Vector3(7f, 1f, 5f),
+                    new Vector3(-4f, 1f, 12f),
+                    new Vector3(4f, 1f, 12f)
+                };
+
+                for (int i = 0; i < ambushPositions.Length; i++)
+                {
+                    _bots.Add(new BotRuntime(CreateBot("BOT_" + (i + 1), ambushPositions[i], TeamId.Bravo), TeamId.Bravo));
+                }
+            }
+            else
+            {
+                for (int i = 0; i < 7; i++)
+                {
+                    TeamId team = i < 3 ? TeamId.Alpha : TeamId.Bravo;
+                    List<Vector3> spawns = team == TeamId.Alpha ? _alphaSpawns : _bravoSpawns;
+                    Vector3 position = spawns[i % spawns.Count];
+                    position.z += team == TeamId.Alpha ? 1.5f : -1.5f;
+
+                    _bots.Add(new BotRuntime(CreateBot("BOT_" + (i + 1), position, team), team));
+                }
             }
 
             GameObject localPlayer = new GameObject("Local_Player", typeof(CharacterController), typeof(ArenaFirstPersonController));
@@ -151,6 +196,11 @@ namespace VanguardBreach.View.Integration
                     int index = Mathf.Abs(bot.Instance.GetInstanceID()) % _capturePoints.Count;
                     target = _capturePoints[index];
                 }
+                else if (_mode == GameMode.Story && _storyCheckpoints.Count > 0)
+                {
+                    int index = Mathf.Abs(bot.Instance.GetInstanceID()) % _storyCheckpoints.Count;
+                    target = _storyCheckpoints[index];
+                }
                 else
                 {
                     target = bot.Team == TeamId.Alpha
@@ -174,6 +224,34 @@ namespace VanguardBreach.View.Integration
                     bot.Animator.SetFloat("Speed", moving ? botMoveSpeed : 0f);
                 }
             }
+        }
+
+        private static void DemoteExistingSceneCameras()
+        {
+            Camera[] cameras = FindObjectsByType<Camera>(FindObjectsSortMode.None);
+            foreach (Camera cam in cameras)
+            {
+                cam.depth = -10f;
+                if (cam.TryGetComponent(out AudioListener listener))
+                {
+                    listener.enabled = false;
+                }
+            }
+        }
+
+        private Renderer CreateObjectiveBeacon(string name, Vector3 position, Color color)
+        {
+            GameObject point = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            point.name = name;
+            point.transform.position = position;
+            point.transform.localScale = new Vector3(2.4f, 0.10f, 2.4f);
+            if (point.TryGetComponent(out Collider col))
+            {
+                col.enabled = false;
+            }
+            Renderer renderer = point.GetComponent<Renderer>();
+            renderer.sharedMaterial = CreateColorMaterial(color);
+            return renderer;
         }
 
         private void CreateCapturePoint(string name, Vector3 position)

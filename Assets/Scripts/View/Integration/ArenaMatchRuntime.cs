@@ -1,6 +1,11 @@
+using System;
+using System.IO;
 using FPS.Core.Match;
+using FPS.Core.Story;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace VanguardBreach.View.Integration
@@ -13,6 +18,7 @@ namespace VanguardBreach.View.Integration
         private TdmMatchEngine _tdm;
         private FreeForAllMatchEngine _ffa;
         private DominationMatchEngine _domination;
+        private StoryMissionEngine _story;
         private GameMode _mode;
         private float _remaining;
         private float _localHealth = 100f;
@@ -23,11 +29,12 @@ namespace VanguardBreach.View.Integration
         private TMP_Text _healthText;
 
         public GameMode Mode => _mode;
+        public StoryMissionEngine StoryEngine => _story;
 
         private void Start()
         {
             int savedMode = PlayerPrefs.GetInt(StudioBootstrap.SelectedGameModePrefKey, (int)GameMode.TeamDeathmatch);
-            _mode = (GameMode)Mathf.Clamp(savedMode, (int)GameMode.TeamDeathmatch, (int)GameMode.Domination);
+            _mode = (GameMode)Mathf.Clamp(savedMode, (int)GameMode.TeamDeathmatch, (int)GameMode.Story);
             GameModeConfig config = GameModeConfig.ForMode(_mode);
             matchDurationSec = config.MatchDurationSec;
             scoreLimit = config.ScoreLimit;
@@ -37,6 +44,12 @@ namespace VanguardBreach.View.Integration
 
             switch (_mode)
             {
+                case GameMode.Story:
+                    StoryMissionRegistry storyRegistry = LoadStoryRegistryOrDefault();
+                    StoryMissionDefinition mission = storyRegistry.GetAll()[0];
+                    _story = new StoryMissionEngine();
+                    _story.StartMission(mission, StoryDifficulty.Standard);
+                    break;
                 case GameMode.FreeForAll:
                     _ffa = new FreeForAllMatchEngine();
                     for (int i = 0; i < FreeForAllMatchEngine.TotalSlots; i++)
@@ -66,6 +79,24 @@ namespace VanguardBreach.View.Integration
             CreateHud();
         }
 
+        private static StoryMissionRegistry LoadStoryRegistryOrDefault()
+        {
+            string fullPath = Path.Combine(Application.streamingAssetsPath, StoryMissionRegistry.DefaultCatalogRelativePath);
+            if (!string.IsNullOrEmpty(fullPath) && !fullPath.Contains("://") && File.Exists(fullPath))
+            {
+                try
+                {
+                    return StoryMissionRegistry.LoadFromFile(fullPath);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[ArenaMatchRuntime] Failed to parse '{fullPath}', using default story catalog: {ex.Message}");
+                }
+            }
+
+            return StoryMissionRegistry.CreateDefault();
+        }
+
         private void Update()
         {
             _remaining = Mathf.Max(0f, _remaining - Time.deltaTime);
@@ -77,12 +108,34 @@ namespace VanguardBreach.View.Integration
 
             if (_domination != null)
             {
-                var arena = Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+                var arena = UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
                 if (arena != null)
                 {
                     ApplyDominationPointOwnership(arena);
                 }
                 _domination.Tick(Time.deltaTime);
+            }
+
+            if (_story != null)
+            {
+                _story.Tick(Time.deltaTime);
+                var arena = UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+                if (arena != null)
+                {
+                    UpdateStoryCheckpoints(arena);
+                }
+                if (_remaining <= 0f && _story.Status == StoryMissionStatus.InProgress)
+                {
+                    _story.FailMission();
+                }
+            }
+
+            if (Keyboard.current != null && Keyboard.current.backspaceKey.wasPressedThisFrame)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                SceneManager.LoadScene("Boot");
+                return;
             }
 
             if (_respawnTimer > 0f)
@@ -95,6 +148,34 @@ namespace VanguardBreach.View.Integration
             }
 
             UpdateHud();
+        }
+
+        private void UpdateStoryCheckpoints(ArenaRuntimeBootstrap arena)
+        {
+            if (_story.Status != StoryMissionStatus.InProgress)
+            {
+                return;
+            }
+
+            GameObject local = GameObject.Find("Local_Player");
+            if (local == null)
+            {
+                return;
+            }
+
+            int nextIdx = _story.PrimaryCompletedCount;
+            if (nextIdx >= 0 && nextIdx < arena.StoryCheckpoints.Count)
+            {
+                float dist = Vector3.Distance(local.transform.position, arena.StoryCheckpoints[nextIdx]);
+                if (dist <= 3.5f)
+                {
+                    string cpId = nextIdx < _story.ActiveMission.Checkpoints.Count
+                        ? _story.ActiveMission.Checkpoints[nextIdx]
+                        : $"cp_{nextIdx + 1}";
+                    arena.MarkStoryCheckpointReached(nextIdx);
+                    _story.AdvancePrimaryObjective(cpId);
+                }
+            }
         }
 
         private void ApplyDominationPointOwnership(ArenaRuntimeBootstrap arena)
@@ -172,6 +253,10 @@ namespace VanguardBreach.View.Integration
                     _ffa.RecordElimination(0, victimSlot);
                 }
             }
+            else if (_story != null && killerSlot == 0)
+            {
+                _story.RecordEnemyEliminated(wasHeadshot: false);
+            }
         }
 
         private int FindVictimSlot(string victimName)
@@ -193,9 +278,9 @@ namespace VanguardBreach.View.Integration
             GameObject local = GameObject.Find("Local_Player");
             if (local != null)
             {
-                var arena = Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+                var arena = UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
                 local.transform.position = arena != null && arena.AlphaSpawns.Count > 0
-                    ? arena.AlphaSpawns[Random.Range(0, arena.AlphaSpawns.Count)]
+                    ? arena.AlphaSpawns[UnityEngine.Random.Range(0, arena.AlphaSpawns.Count)]
                     : Vector3.zero;
                 local.SetActive(true);
             }
@@ -253,6 +338,25 @@ namespace VanguardBreach.View.Integration
             else if (_domination != null)
             {
                 _hudText.text = _mode + "  |  ALPHA " + _domination.AlphaScore + "  " + seconds / 60 + ":" + (seconds % 60).ToString("00") + "  " + _domination.BravoScore + " BRAVO";
+            }
+            else if (_story != null)
+            {
+                if (_story.Status == StoryMissionStatus.Completed)
+                {
+                    _hudText.text = "SOLO MISSION COMPLETE — " + _story.ActiveMission.Title.ToUpperInvariant()
+                        + "  |  KILLS " + _story.EnemiesEliminated;
+                }
+                else if (_story.Status == StoryMissionStatus.Failed)
+                {
+                    _hudText.text = "SOLO MISSION FAILED — TIME EXPIRED";
+                }
+                else
+                {
+                    _hudText.text = "SOLO: " + _story.ActiveMission.Title.ToUpperInvariant()
+                        + "  |  CHECKPOINT " + _story.PrimaryCompletedCount + "/" + _story.ActiveMission.PrimaryTargetCount
+                        + "  |  " + seconds / 60 + ":" + (seconds % 60).ToString("00")
+                        + "  |  KILLS " + _story.EnemiesEliminated;
+                }
             }
 
             _healthText.text = "HP " + Mathf.CeilToInt(_localHealth).ToString("000");
