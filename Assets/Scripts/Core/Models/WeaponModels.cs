@@ -196,4 +196,56 @@ namespace FPS.Core.Models
             SignatureParamB = signatureParamB;
         }
     }
+
+    /// <summary>
+    /// Category for melee weapons, grenades, and tactical equipment.
+    /// </summary>
+    public enum EquipmentCategory
+    {
+        Melee = 0,
+        Grenade = 1,
+        Tactical = 2
+    }
+
+    /// <summary>
+    /// Immutable specification for a melee weapon, grenade, or tactical equipment item.
+    /// </summary>
+    [Serializable]
+    public sealed class EquipmentDefinition
+    {
+        public string Id { get; }
+        public string DisplayName { get; }
+        public EquipmentCategory Category { get; }
+        public string PrefabPath { get; }
+        public float Damage { get; }
+        public float RangeOrRadiusMeters { get; }
+        public float CooldownSec { get; }
+        public float FuseOrDurationSec { get; }
+        public int MaxCharges { get; }
+        public string AbilityOverlapNote { get; }
+
+        public EquipmentDefinition(
+            string id,
+            string displayName,
+            EquipmentCategory category,
+            string prefabPath,
+            float damage,
+            float rangeOrRadiusMeters,
+            float cooldownSec,
+            float fuseOrDurationSec,
+            int maxCharges,
+            string abilityOverlapNote = "")
+        {
+            Id = id ?? throw new ArgumentNullException(nameof(id));
+            DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
+            Category = category;
+            PrefabPath = prefabPath ?? throw new ArgumentNullException(nameof(prefabPath));
+            Damage = damage;
+            RangeOrRadiusMeters = rangeOrRadiusMeters;
+            CooldownSec = cooldownSec;
+            FuseOrDurationSec = fuseOrDurationSec;
+            MaxCharges = maxCharges;
+            AbilityOverlapNote = abilityOverlapNote ?? string.Empty;
+        }
+    }
 }

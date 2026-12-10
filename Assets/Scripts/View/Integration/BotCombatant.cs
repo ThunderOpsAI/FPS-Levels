@@ -130,7 +130,7 @@ namespace VanguardBreach.View.Integration
         private void Respawn()
         {
             _health = maxHealth;
-            transform.localScale = new Vector3(0.8f, 1f, 0.8f);
+            transform.localScale = Vector3.one;
             transform.position = _spawnPosition;
         }
     }

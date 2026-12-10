@@ -160,14 +160,15 @@ namespace VanguardBreach.View.Integration
         private GameObject CreateBot(string name, Vector3 position, TeamId team)
         {
             TeamAffiliation affiliation = team == TeamId.Alpha ? TeamAffiliation.Alpha : TeamAffiliation.Bravo;
+            string operatorId = team == TeamId.Bravo ? "op_mercenary" : "op_aegis";
             OperatorCharacterInstance character = OperatorViewLoader.SpawnOperator(
                 _operators,
-                "op_vanguard",
+                operatorId,
                 affiliation,
                 worldPosition: position);
             GameObject bot = character.gameObject;
             bot.name = name;
-            bot.transform.localScale = new Vector3(0.8f, 1f, 0.8f);
+            bot.transform.localScale = Vector3.one;
             CapsuleCollider hitbox = bot.AddComponent<CapsuleCollider>();
             hitbox.height = 1.8f;
             hitbox.radius = 0.34f;

@@ -255,5 +255,35 @@ namespace FPS.Tests.Integration
                 Object.DestroyImmediate(trimMat);
             }
         }
+
+        [Test]
+        public void EquipmentPrefabs_AllFourteenLoadFromResources_AndFallbackOperatorUsesVanguardPrefab()
+        {
+            var catalog = new FPS.Core.Catalog.DefaultCatalogRegistry();
+            foreach (EquipmentDefinition item in catalog.GetAllEquipment())
+            {
+                GameObject prefab = Resources.Load<GameObject>(item.PrefabPath);
+                Assert.IsNotNull(prefab, $"Missing equipment prefab at Resources/{item.PrefabPath}");
+            }
+
+            OperatorCharacterInstance enemyInstance = null;
+            try
+            {
+                enemyInstance = OperatorViewLoader.SpawnOperator(
+                    catalog.Operators,
+                    "op_mercenary",
+                    TeamAffiliation.Bravo);
+
+                Assert.IsNotNull(enemyInstance);
+                Assert.IsFalse(enemyInstance.IsPlaceholderRig, "Enemy bots should resolve to op_vanguard prefab, not placeholder rig.");
+            }
+            finally
+            {
+                if (enemyInstance != null)
+                {
+                    Object.DestroyImmediate(enemyInstance.gameObject);
+                }
+            }
+        }
     }
 }

@@ -18,7 +18,11 @@ namespace VanguardBreach.View.Integration
         private ArenaTouchControls _touchControls;
         private FirstPersonWeaponViewmodel _weaponViewmodel;
         private WeaponMuzzleVfx _muzzleVfx;
+        private ArenaEquipmentRuntime _equipmentRuntime;
         private int _currentWeaponIndex;
+        private int _currentMeleeIndex;
+        private int _currentGrenadeIndex;
+        private int _currentTacticalIndex;
         private float _cameraPitch;
         private Vector3 _verticalVelocity;
 
@@ -52,6 +56,7 @@ namespace VanguardBreach.View.Integration
             _weaponViewmodel = cameraGo.AddComponent<FirstPersonWeaponViewmodel>();
             _weaponViewmodel.Initialize(cameraGo.transform);
             _muzzleVfx = cameraGo.AddComponent<WeaponMuzzleVfx>();
+            _equipmentRuntime = gameObject.AddComponent<ArenaEquipmentRuntime>();
 
             string initialWeapon = PlayerPrefs.GetString(
                 StudioBootstrap.SelectedPrimaryWeaponPrefKey,
@@ -85,11 +90,64 @@ namespace VanguardBreach.View.Integration
             }
 
             UpdateWeaponSwitch(keyboard, mouse);
+            UpdateEquipmentActions(keyboard);
 
             if ((mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked)
                 || (_touchControls != null && _touchControls.TryConsumeFire()))
             {
                 TryShoot();
+            }
+        }
+
+        private void UpdateEquipmentActions(Keyboard keyboard)
+        {
+            if (_equipmentRuntime == null)
+            {
+                return;
+            }
+
+            if (keyboard != null)
+            {
+                if (keyboard.digit7Key.wasPressedThisFrame)
+                {
+                    _currentMeleeIndex = (_currentMeleeIndex + 1) % FirstPersonWeaponViewmodel.MeleeIds.Length;
+                    _weaponViewmodel?.EquipResourcePrefab("Weapons/" + FirstPersonWeaponViewmodel.MeleeIds[_currentMeleeIndex], FirstPersonWeaponViewmodel.MeleeIds[_currentMeleeIndex]);
+                }
+                if (keyboard.digit8Key.wasPressedThisFrame)
+                {
+                    _currentGrenadeIndex = (_currentGrenadeIndex + 1) % FirstPersonWeaponViewmodel.GrenadeIds.Length;
+                    _weaponViewmodel?.EquipResourcePrefab("Equipment/" + FirstPersonWeaponViewmodel.GrenadeIds[_currentGrenadeIndex], FirstPersonWeaponViewmodel.GrenadeIds[_currentGrenadeIndex]);
+                }
+                if (keyboard.digit9Key.wasPressedThisFrame)
+                {
+                    _currentTacticalIndex = (_currentTacticalIndex + 1) % FirstPersonWeaponViewmodel.TacticalIds.Length;
+                    _weaponViewmodel?.EquipResourcePrefab("Equipment/" + FirstPersonWeaponViewmodel.TacticalIds[_currentTacticalIndex], FirstPersonWeaponViewmodel.TacticalIds[_currentTacticalIndex]);
+                }
+                if (keyboard.rKey.wasPressedThisFrame)
+                {
+                    EquipWeaponAtIndex(_currentWeaponIndex);
+                }
+            }
+
+            bool meleeTrigger = (keyboard != null && keyboard.vKey.wasPressedThisFrame)
+                || (_touchControls != null && _touchControls.TryConsumeMelee());
+            if (meleeTrigger)
+            {
+                _equipmentRuntime.TryMelee(FirstPersonWeaponViewmodel.MeleeIds[_currentMeleeIndex], _camera.transform, _weaponViewmodel);
+            }
+
+            bool grenadeTrigger = (keyboard != null && keyboard.gKey.wasPressedThisFrame)
+                || (_touchControls != null && _touchControls.TryConsumeGrenade());
+            if (grenadeTrigger)
+            {
+                _equipmentRuntime.TryThrowGrenade(FirstPersonWeaponViewmodel.GrenadeIds[_currentGrenadeIndex], _camera.transform);
+            }
+
+            bool tacticalTrigger = (keyboard != null && keyboard.eKey.wasPressedThisFrame)
+                || (_touchControls != null && _touchControls.TryConsumeTactical());
+            if (tacticalTrigger)
+            {
+                _equipmentRuntime.TryDeployTactical(FirstPersonWeaponViewmodel.TacticalIds[_currentTacticalIndex], _camera.transform);
             }
         }
 

@@ -16,6 +16,9 @@ namespace VanguardBreach.View.Integration
         private Vector2 _moveOrigin;
         private Vector2 _lookOrigin;
         private Vector2 _lookDelta;
+        private bool _meleePressed;
+        private bool _grenadePressed;
+        private bool _tacticalPressed;
 
         public Vector2 MoveInput { get; private set; }
 
@@ -122,6 +125,62 @@ namespace VanguardBreach.View.Integration
                 }
             }
             return false;
+        }
+
+        public bool TryConsumeMelee()
+        {
+            if (!_meleePressed)
+            {
+                return false;
+            }
+            _meleePressed = false;
+            return true;
+        }
+
+        public bool TryConsumeGrenade()
+        {
+            if (!_grenadePressed)
+            {
+                return false;
+            }
+            _grenadePressed = false;
+            return true;
+        }
+
+        public bool TryConsumeTactical()
+        {
+            if (!_tacticalPressed)
+            {
+                return false;
+            }
+            _tacticalPressed = false;
+            return true;
+        }
+
+        private void OnGUI()
+        {
+            if (Touchscreen.current == null && Application.platform != RuntimePlatform.Android)
+            {
+                return;
+            }
+
+            float w = 96f;
+            float h = 44f;
+            float rightX = Screen.width - w - 16f;
+            float baseY = Screen.height - 170f;
+
+            if (GUI.Button(new Rect(rightX, baseY, w, h), "MELEE"))
+            {
+                _meleePressed = true;
+            }
+            if (GUI.Button(new Rect(rightX - (w + 10f), baseY, w, h), "GRENADE"))
+            {
+                _grenadePressed = true;
+            }
+            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), baseY, w, h), "TACTICAL"))
+            {
+                _tacticalPressed = true;
+            }
         }
     }
 }

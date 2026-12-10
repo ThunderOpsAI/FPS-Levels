@@ -167,7 +167,13 @@ namespace VanguardBreach.View.Integration
                 return customPrefabResolver(modelPrefabPath);
             }
 
-            return Resources.Load<GameObject>(modelPrefabPath);
+            GameObject prefab = Resources.Load<GameObject>(modelPrefabPath);
+            if (prefab == null && !string.Equals(modelPrefabPath, "Operators/op_vanguard", StringComparison.Ordinal))
+            {
+                prefab = Resources.Load<GameObject>("Operators/op_vanguard");
+            }
+
+            return prefab;
         }
 
         private static OperatorCharacterInstance InstantiateFromPrefab(

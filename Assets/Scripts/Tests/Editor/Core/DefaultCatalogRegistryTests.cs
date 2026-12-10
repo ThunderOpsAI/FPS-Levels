@@ -116,5 +116,28 @@ namespace FPS.Tests.Core
                 Assert.IsNotEmpty(_registry.GetModsForWeaponSlot(weapon.Id, ModSlotType.Magazine));
             }
         }
+
+        [Test]
+        public void Equipment_ContainsAllFourteenMeleeGrenadesAndTacticals()
+        {
+            Assert.AreEqual(14, _registry.GetAllEquipment().Count);
+            Assert.AreEqual(4, _registry.GetEquipmentByCategory(EquipmentCategory.Melee).Count);
+            Assert.AreEqual(5, _registry.GetEquipmentByCategory(EquipmentCategory.Grenade).Count);
+            Assert.AreEqual(5, _registry.GetEquipmentByCategory(EquipmentCategory.Tactical).Count);
+
+            string[] expectedIds =
+            {
+                "mel_arc_tomahawk", "mel_fang_karambit", "mel_ironclad_maul", "mel_sentinel_baton",
+                "gren_splitcore_bloom", "gren_ember_hound", "gren_gravwell", "gren_null_pulse", "gren_veil_canister",
+                "tac_viper_lattice", "tac_wisp_decoy", "tac_palisade_projector", "tac_seeker_eye", "tac_firefly_drone"
+            };
+
+            foreach (string id in expectedIds)
+            {
+                Assert.IsTrue(_registry.TryGetEquipment(id, out EquipmentDefinition def), $"Missing equipment {id}");
+                Assert.IsNotEmpty(def.PrefabPath);
+                Assert.Greater(def.CooldownSec, 0f);
+            }
+        }
     }
 }

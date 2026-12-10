@@ -1,6 +1,6 @@
 # CONTEXT.md - project snapshot
 
-Last verified against the repo on 2026-12-02. Anything marked (verify) was reported by earlier agent runs and not re-checked.
+Last verified against the repo on 2026-12-11. Anything marked (verify) was reported by earlier agent runs and not re-checked.
 
 ## What this is
 A near-future 4v4 hero-based tactical shooter for Android, built in Unity 6 (`6000.0.85f2`) with URP 17.4. The repo is called `FPS-Levels`; the Unity `productName` is still "FPS Game"; docs and code use "Vanguard Breach". **The final title is not decided** (near-future setting, around 2046). Treat all three names as the same Unity project.
@@ -19,7 +19,7 @@ The game already has an operator roster with abilities, a weapon catalog, bot op
 | Path | What |
 |---|---|
 | `Assets/Scripts/Core/` | gameplay core (`FPS.Core`). Do not touch for art. |
-| `Assets/Scripts/Core/Catalog/DefaultCatalogRegistry.cs` | weapon catalog (6 weapons) |
+| `Assets/Scripts/Core/Catalog/DefaultCatalogRegistry.cs` | weapon catalog (6 weapons) + equipment catalog (4 melee, 5 grenades, 5 tacticals; `TUNING-UNVERIFIED`) |
 | `Assets/Scripts/Core/Catalog/OperatorRegistry.cs` | operator catalog (10 operators, abilities, accent colours, `modelPrefabPath`) |
 | `Assets/Scripts/Editor/` | editor tools: `VanguardOperatorAssetSetup.cs`, `BootSceneGenerator.cs` |
 | `Assets/Shaders/` | URP shaders, including `VanguardWeaponSurface` |
@@ -28,7 +28,7 @@ The game already has an operator roster with abilities, a weapon catalog, bot op
 | `Assets/Art/Weapons/` | concept PNGs for weapons, melee, grenades, tactical, enemy robots |
 | `Assets/Art/Weapons/3D weapon assets/` | generated 3D outputs (so far AR-9 only) |
 | `Assets/Resources/Operators/` | operator prefabs (only `op_vanguard` exists) |
-| `Assets/Resources/Weapons|Equipment|Enemies/` | PLANNED prefab folders, see `docs/ASSET_SPEC.md` |
+| `Assets/Resources/Weapons|Equipment/` | 6 firearm prefabs, 4 melee prefabs, 5 grenade prefabs, 5 tactical prefabs |
 | `Assets/Scenes/` | `Boot` and `MainScene` (one arena scene found; an older note said two arenas, not verified) |
 | `Tools/` | `generate_hunyuan_weapon.py` (accepts several `--input`), `prepare_weapon_mobile.py`, `rig_vanguard.py` (Vanguard paths hard-coded) |
 | `docs/` | spec, status, third-party licences |
@@ -36,11 +36,11 @@ The game already has an operator roster with abilities, a weapon catalog, bot op
 Assemblies: `FPS.Core`, `FPS.Editor`, `FPS.Online`, `FPS.View.Art`, `FPS.View.Feel`, `FPS.View.Integration`, `FPS.View.UI`, plus test assemblies (`FPS.Tests.Art.Editor` and others). The old Unity FPS Microgame assemblies (`fps.Game`, `fps.Gameplay`, `fps.AI`, `fps.UI`) are gone.
 
 ## Art inventory
-- **Operators:** 10 in the registry. Concept art exists for 7 (Phantom, Vanguard, Aegis, Pulse, Marksman, Arctic, Commander). Missing: Breacher (05), Cyber Infiltrator (06), Urban Mercenary (08). One 3D prefab exists (Vanguard, heuristic skin weights).
-- **Weapons in the registry (6):** `wpn_ar9_pulse`, `wpn_vectork_smg`, `wpn_breacher12_shotgun`, `wpn_longbow_rail`, `wpn_thumper_plasma`, `wpn_magnum_sidearm`. Concept art exists for all six. 3D: AR-9 only, partial (reduced FBX, no textures, not imported).
-- **Art-only items (NOT in any catalog yet):** 4 melee, 5 grenades, 5 tactical items, 3 enemy robots. Concept art exists for all of them. No gameplay data, no code.
+- **Operators:** 10 in the registry. Concept art exists for 7 (Phantom, Vanguard, Aegis, Pulse, Marksman, Arctic, Commander). Missing: Breacher (05), Cyber Infiltrator (06), Urban Mercenary (08). One 3D prefab exists (`op_vanguard`); `OperatorViewLoader` falls back to `Operators/op_vanguard` for all operators until individual prefabs are added.
+- **Weapons in the registry (6):** `wpn_ar9_pulse`, `wpn_vectork_smg`, `wpn_breacher12_shotgun`, `wpn_longbow_rail`, `wpn_thumper_plasma`, `wpn_magnum_sidearm`. All 6 prefabbed and wired (`FirstPersonWeaponViewmodel.cs`, `WeaponMuzzleVfx.cs`, `ArenaFirstPersonController.cs`).
+- **Melee (4), Grenades (5), Tactical (5):** All 14 prefabbed and wired in `DefaultCatalogRegistry.cs` (`TUNING-UNVERIFIED`), `ArenaEquipmentRuntime.cs`, `FirstPersonWeaponViewmodel.cs`, and `ArenaTouchControls.cs` (Unity compile & PlayMode pending). Enemy robots (3) remain concept-only.
 - **Shader:** `VanguardBreach/URP/WeaponSurface` takes `_BaseMap`, `_BumpMap`, `_CamoMap` (mask: R = circuit/accent, G = panel, B = heat vent), `_AccentColor`, emission, and has heat, frost and burn states. Metallic and smoothness are plain values, so no roughness or metal map is needed.
-- **Unity has no weapon viewmodel, socket or muzzle code yet.** Conventions for those are PROPOSED in `docs/ASSET_SPEC.md`.
+- **Deployment:** `vercel.json` points to prebuilt `Builds/WebGL` with Brotli headers (Three.js `src/` retired from deploy, kept in repo).
 
 ## Asset pipeline in one line
 Concept PNG (Gemini) -> `Tools/generate_hunyuan_weapon.py` (local Hunyuan3D-2mini, ~30 s per asset) -> Blender 5.3 cleanup and reduction -> textures -> Unity FBX import -> prefab. Details: `new skills/3d-asset-generation/` and `docs/ASSET_SPEC.md`.

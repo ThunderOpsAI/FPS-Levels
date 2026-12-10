@@ -20,19 +20,48 @@ namespace VanguardBreach.View.Integration
             "wpn_magnum_sidearm"
         };
 
+        public static readonly string[] MeleeIds =
+        {
+            "mel_arc_tomahawk",
+            "mel_fang_karambit",
+            "mel_ironclad_maul",
+            "mel_sentinel_baton"
+        };
+
+        public static readonly string[] GrenadeIds =
+        {
+            "gren_splitcore_bloom",
+            "gren_ember_hound",
+            "gren_gravwell",
+            "gren_null_pulse",
+            "gren_veil_canister"
+        };
+
+        public static readonly string[] TacticalIds =
+        {
+            "tac_viper_lattice",
+            "tac_wisp_decoy",
+            "tac_palisade_projector",
+            "tac_seeker_eye",
+            "tac_firefly_drone"
+        };
+
         private static readonly Vector3 DefaultHipOffset = new Vector3(0.22f, -0.22f, 0.42f);
 
         private Transform _socket;
         private GameObject _currentInstance;
         private Transform _muzzleTransform;
+        private Transform _hitEdgeTransform;
         private string _equippedWeaponId;
         private float _kickOffsetZ;
         private float _kickPitchDegrees;
+        private float _swingRollDegrees;
 
         public string EquippedWeaponId => _equippedWeaponId;
         public Transform Socket => _socket;
         public GameObject CurrentInstance => _currentInstance;
         public Transform MuzzleTransform => _muzzleTransform;
+        public Transform HitEdgeTransform => _hitEdgeTransform;
 
         public void Initialize(Transform cameraTransform)
         {
@@ -51,7 +80,12 @@ namespace VanguardBreach.View.Integration
 
         public bool EquipWeapon(string weaponId)
         {
-            if (string.IsNullOrEmpty(weaponId))
+            return EquipResourcePrefab("Weapons/" + weaponId, weaponId);
+        }
+
+        public bool EquipResourcePrefab(string resourcePath, string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId) || string.IsNullOrEmpty(resourcePath))
             {
                 return false;
             }
@@ -61,24 +95,25 @@ namespace VanguardBreach.View.Integration
                 Initialize(transform);
             }
 
-            GameObject prefab = Resources.Load<GameObject>("Weapons/" + weaponId);
+            GameObject prefab = Resources.Load<GameObject>(resourcePath);
             if (prefab == null)
             {
-                Debug.LogWarning("[FirstPersonWeaponViewmodel] Missing weapon prefab at Resources/Weapons/" + weaponId);
+                Debug.LogWarning("[FirstPersonWeaponViewmodel] Missing prefab at Resources/" + resourcePath);
                 return false;
             }
 
             ClearCurrentWeapon();
 
             _currentInstance = Instantiate(prefab, _socket, false);
-            _currentInstance.name = weaponId;
+            _currentInstance.name = itemId;
             _currentInstance.transform.localPosition = Vector3.zero;
             _currentInstance.transform.localRotation = Quaternion.identity;
             _currentInstance.transform.localScale = Vector3.one;
 
             DisableColliders(_currentInstance);
             _muzzleTransform = FindChildRecursive(_currentInstance.transform, "Muzzle");
-            _equippedWeaponId = weaponId;
+            _hitEdgeTransform = FindChildRecursive(_currentInstance.transform, "HitEdge");
+            _equippedWeaponId = itemId;
             return true;
         }
 
@@ -99,6 +134,7 @@ namespace VanguardBreach.View.Integration
             }
 
             _muzzleTransform = null;
+            _hitEdgeTransform = null;
             _equippedWeaponId = null;
         }
 
@@ -138,6 +174,13 @@ namespace VanguardBreach.View.Integration
             _kickPitchDegrees = -3.5f;
         }
 
+        public void NotifyMeleeSwing()
+        {
+            _kickOffsetZ = 0.16f;
+            _kickPitchDegrees = 22f;
+            _swingRollDegrees = -35f;
+        }
+
         private void Update()
         {
             if (_socket == null)
@@ -147,9 +190,10 @@ namespace VanguardBreach.View.Integration
 
             _kickOffsetZ = Mathf.Lerp(_kickOffsetZ, 0f, 16f * Time.deltaTime);
             _kickPitchDegrees = Mathf.Lerp(_kickPitchDegrees, 0f, 16f * Time.deltaTime);
+            _swingRollDegrees = Mathf.Lerp(_swingRollDegrees, 0f, 14f * Time.deltaTime);
 
             _socket.localPosition = DefaultHipOffset + new Vector3(0f, 0f, _kickOffsetZ);
-            _socket.localRotation = Quaternion.Euler(_kickPitchDegrees, 0f, 0f);
+            _socket.localRotation = Quaternion.Euler(_kickPitchDegrees, 0f, _swingRollDegrees);
         }
 
         private static void DisableColliders(GameObject root)

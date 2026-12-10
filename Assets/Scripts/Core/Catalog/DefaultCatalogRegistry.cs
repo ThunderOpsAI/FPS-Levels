@@ -26,8 +26,10 @@ namespace FPS.Core.Catalog
         private readonly OperatorRegistry _operatorRegistry;
         private readonly Dictionary<string, WeaponDefinition> _weapons;
         private readonly Dictionary<string, WeaponAttachmentMod> _mods;
+        private readonly Dictionary<string, EquipmentDefinition> _equipment;
         private readonly List<WeaponDefinition> _weaponList;
         private readonly List<WeaponAttachmentMod> _modList;
+        private readonly List<EquipmentDefinition> _equipmentList;
 
         public OperatorRegistry Operators => _operatorRegistry;
 
@@ -36,6 +38,7 @@ namespace FPS.Core.Catalog
             _operatorRegistry = operatorRegistry ?? OperatorRegistry.CreateDefault();
             _weaponList = BuildWeapons();
             _modList = BuildMods();
+            _equipmentList = BuildEquipment();
 
             _weapons = new Dictionary<string, WeaponDefinition>(_weaponList.Count, StringComparer.Ordinal);
             foreach (WeaponDefinition weapon in _weaponList)
@@ -48,6 +51,12 @@ namespace FPS.Core.Catalog
             {
                 _mods.Add(mod.Id, mod);
             }
+
+            _equipment = new Dictionary<string, EquipmentDefinition>(_equipmentList.Count, StringComparer.Ordinal);
+            foreach (EquipmentDefinition item in _equipmentList)
+            {
+                _equipment.Add(item.Id, item);
+            }
         }
 
         public IReadOnlyList<OperatorDefinition> GetAllOperators() => _operatorRegistry.GetAll();
@@ -55,6 +64,33 @@ namespace FPS.Core.Catalog
         public IReadOnlyList<WeaponDefinition> GetAllWeapons() => _weaponList;
 
         public IReadOnlyList<WeaponAttachmentMod> GetAllMods() => _modList;
+
+        public IReadOnlyList<EquipmentDefinition> GetAllEquipment() => _equipmentList;
+
+        public IReadOnlyList<EquipmentDefinition> GetEquipmentByCategory(EquipmentCategory category)
+        {
+            var result = new List<EquipmentDefinition>();
+            foreach (EquipmentDefinition item in _equipmentList)
+            {
+                if (item.Category == category)
+                {
+                    result.Add(item);
+                }
+            }
+
+            return result;
+        }
+
+        public bool TryGetEquipment(string equipmentId, out EquipmentDefinition definition)
+        {
+            if (string.IsNullOrEmpty(equipmentId))
+            {
+                definition = null;
+                return false;
+            }
+
+            return _equipment.TryGetValue(equipmentId, out definition);
+        }
 
         public bool TryGetOperator(string operatorId, out OperatorDefinition definition)
         {
@@ -263,6 +299,175 @@ namespace FPS.Core.Catalog
                     projectileSpeed: 36.0f,
                     splashRadiusMeters: 3.5f,
                     availableModIds: CombineModIds("sig_thumper_proximity_mine", "sig_thumper_vortex_pull"))
+            };
+        }
+
+        private static List<EquipmentDefinition> BuildEquipment()
+        {
+            return new List<EquipmentDefinition>
+            {
+                // Melee (4) — Assets/Resources/Weapons/<id>.prefab
+                new EquipmentDefinition(
+                    id: "mel_arc_tomahawk",
+                    displayName: "Arc Tomahawk",
+                    category: EquipmentCategory.Melee,
+                    prefabPath: "Weapons/mel_arc_tomahawk",
+                    damage: 70.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 2.4f, // TUNING-UNVERIFIED
+                    cooldownSec: 0.75f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 0.25f, // TUNING-UNVERIFIED
+                    maxCharges: 1), // TUNING-UNVERIFIED
+
+                new EquipmentDefinition(
+                    id: "mel_fang_karambit",
+                    displayName: "Fang Karambit",
+                    category: EquipmentCategory.Melee,
+                    prefabPath: "Weapons/mel_fang_karambit",
+                    damage: 55.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 2.0f, // TUNING-UNVERIFIED
+                    cooldownSec: 0.45f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 0.18f, // TUNING-UNVERIFIED
+                    maxCharges: 1), // TUNING-UNVERIFIED
+
+                new EquipmentDefinition(
+                    id: "mel_ironclad_maul",
+                    displayName: "Ironclad Maul",
+                    category: EquipmentCategory.Melee,
+                    prefabPath: "Weapons/mel_ironclad_maul",
+                    damage: 95.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 2.6f, // TUNING-UNVERIFIED
+                    cooldownSec: 1.05f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 0.35f, // TUNING-UNVERIFIED
+                    maxCharges: 1), // TUNING-UNVERIFIED
+
+                new EquipmentDefinition(
+                    id: "mel_sentinel_baton",
+                    displayName: "Sentinel Shock Baton",
+                    category: EquipmentCategory.Melee,
+                    prefabPath: "Weapons/mel_sentinel_baton",
+                    damage: 65.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 2.3f, // TUNING-UNVERIFIED
+                    cooldownSec: 0.65f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 0.22f, // TUNING-UNVERIFIED
+                    maxCharges: 1), // TUNING-UNVERIFIED
+
+                // Grenades (5) — Assets/Resources/Equipment/<id>.prefab
+                new EquipmentDefinition(
+                    id: "gren_splitcore_bloom",
+                    displayName: "Splitcore Bloom",
+                    category: EquipmentCategory.Grenade,
+                    prefabPath: "Equipment/gren_splitcore_bloom",
+                    damage: 90.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 5.0f, // TUNING-UNVERIFIED
+                    cooldownSec: 12.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 1.6f, // TUNING-UNVERIFIED
+                    maxCharges: 2), // TUNING-UNVERIFIED
+
+                new EquipmentDefinition(
+                    id: "gren_ember_hound",
+                    displayName: "Ember Hound",
+                    category: EquipmentCategory.Grenade,
+                    prefabPath: "Equipment/gren_ember_hound",
+                    damage: 75.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 4.5f, // TUNING-UNVERIFIED
+                    cooldownSec: 14.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 1.8f, // TUNING-UNVERIFIED
+                    maxCharges: 1), // TUNING-UNVERIFIED
+
+                new EquipmentDefinition(
+                    id: "gren_gravwell",
+                    displayName: "Gravwell",
+                    category: EquipmentCategory.Grenade,
+                    prefabPath: "Equipment/gren_gravwell",
+                    damage: 45.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 5.5f, // TUNING-UNVERIFIED
+                    cooldownSec: 15.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 1.5f, // TUNING-UNVERIFIED
+                    maxCharges: 1), // TUNING-UNVERIFIED
+
+                new EquipmentDefinition(
+                    id: "gren_null_pulse",
+                    displayName: "Null Pulse",
+                    category: EquipmentCategory.Grenade,
+                    prefabPath: "Equipment/gren_null_pulse",
+                    damage: 35.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 6.0f, // TUNING-UNVERIFIED
+                    cooldownSec: 14.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 1.4f, // TUNING-UNVERIFIED
+                    maxCharges: 1, // TUNING-UNVERIFIED
+                    abilityOverlapNote: "Overlaps Cyber Infiltrator hack-spike EMP/disrupt"),
+
+                new EquipmentDefinition(
+                    id: "gren_veil_canister",
+                    displayName: "Veil Canister",
+                    category: EquipmentCategory.Grenade,
+                    prefabPath: "Equipment/gren_veil_canister",
+                    damage: 0.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 5.5f, // TUNING-UNVERIFIED
+                    cooldownSec: 13.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 1.2f, // TUNING-UNVERIFIED
+                    maxCharges: 2, // TUNING-UNVERIFIED
+                    abilityOverlapNote: "Overlaps Urban Mercenary smoke wall"),
+
+                // Tactical Equipment (5) — Assets/Resources/Equipment/<id>.prefab
+                new EquipmentDefinition(
+                    id: "tac_viper_lattice",
+                    displayName: "Viper Lattice",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_viper_lattice",
+                    damage: 55.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 3.5f, // TUNING-UNVERIFIED
+                    cooldownSec: 16.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 12.0f, // TUNING-UNVERIFIED
+                    maxCharges: 1, // TUNING-UNVERIFIED
+                    abilityOverlapNote: "Overlaps Breacher shaped charge"),
+
+                new EquipmentDefinition(
+                    id: "tac_wisp_decoy",
+                    displayName: "Wisp Decoy",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_wisp_decoy",
+                    damage: 0.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 4.0f, // TUNING-UNVERIFIED
+                    cooldownSec: 14.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 10.0f, // TUNING-UNVERIFIED
+                    maxCharges: 1), // TUNING-UNVERIFIED
+
+                new EquipmentDefinition(
+                    id: "tac_palisade_projector",
+                    displayName: "Palisade Projector",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_palisade_projector",
+                    damage: 0.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 2.5f, // TUNING-UNVERIFIED
+                    cooldownSec: 18.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 14.0f, // TUNING-UNVERIFIED
+                    maxCharges: 1, // TUNING-UNVERIFIED
+                    abilityOverlapNote: "Overlaps Aegis barrier"),
+
+                new EquipmentDefinition(
+                    id: "tac_seeker_eye",
+                    displayName: "Seeker Eye",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_seeker_eye",
+                    damage: 0.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 12.0f, // TUNING-UNVERIFIED
+                    cooldownSec: 16.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 12.0f, // TUNING-UNVERIFIED
+                    maxCharges: 1, // TUNING-UNVERIFIED
+                    abilityOverlapNote: "Overlaps Phantom recon scan"),
+
+                new EquipmentDefinition(
+                    id: "tac_firefly_drone",
+                    displayName: "Firefly Drone",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_firefly_drone",
+                    damage: 25.0f, // TUNING-UNVERIFIED
+                    rangeOrRadiusMeters: 10.0f, // TUNING-UNVERIFIED
+                    cooldownSec: 18.0f, // TUNING-UNVERIFIED
+                    fuseOrDurationSec: 10.0f, // TUNING-UNVERIFIED
+                    maxCharges: 1, // TUNING-UNVERIFIED
+                    abilityOverlapNote: "Overlaps Phantom recon scan")
             };
         }
 
