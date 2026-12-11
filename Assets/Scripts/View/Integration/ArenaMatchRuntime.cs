@@ -25,6 +25,8 @@ namespace VanguardBreach.View.Integration
         private float _respawnTimer;
         private string _localOperatorId = "op_vanguard";
         private string _localWeaponId = "wpn_ar9_pulse";
+        private int _storyMissionIndex;
+        private bool _transitioningToNextLevel;
         private TMP_Text _hudText;
         private TMP_Text _healthText;
 
@@ -46,7 +48,12 @@ namespace VanguardBreach.View.Integration
             {
                 case GameMode.Story:
                     StoryMissionRegistry storyRegistry = LoadStoryRegistryOrDefault();
-                    StoryMissionDefinition mission = storyRegistry.GetAll()[0];
+                    var missions = storyRegistry.GetAll();
+                    _storyMissionIndex = Mathf.Clamp(
+                        PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0),
+                        0,
+                        Mathf.Max(0, missions.Count - 1));
+                    StoryMissionDefinition mission = missions[_storyMissionIndex];
                     _story = new StoryMissionEngine();
                     _story.StartMission(mission, StoryDifficulty.Standard);
                     break;
@@ -127,6 +134,25 @@ namespace VanguardBreach.View.Integration
                 if (_remaining <= 0f && _story.Status == StoryMissionStatus.InProgress)
                 {
                     _story.FailMission();
+                }
+            }
+
+            if (_story != null && _story.Status == StoryMissionStatus.Completed && _storyMissionIndex == 0 && !_transitioningToNextLevel)
+            {
+                if (Keyboard.current != null && Keyboard.current.nKey.wasPressedThisFrame)
+                {
+                    _transitioningToNextLevel = true;
+                    PlayerPrefs.SetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 1);
+                    PlayerPrefs.Save();
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                    CutsceneOverlayPlayer.Play(
+                        "level_2.mp4",
+                        "MISSION 02: SIGNAL BLACKOUT",
+                        "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES",
+                        startMutedForAutoplay: false,
+                        onComplete: () => SceneManager.LoadScene("MainScene"));
+                    return;
                 }
             }
 
@@ -343,8 +369,9 @@ namespace VanguardBreach.View.Integration
             {
                 if (_story.Status == StoryMissionStatus.Completed)
                 {
+                    string nextHint = _storyMissionIndex == 0 ? "  |  [N] LEVEL 2: SIGNAL BLACKOUT" : "  |  [BACKSPACE] MENU";
                     _hudText.text = "SOLO MISSION COMPLETE — " + _story.ActiveMission.Title.ToUpperInvariant()
-                        + "  |  KILLS " + _story.EnemiesEliminated;
+                        + "  |  KILLS " + _story.EnemiesEliminated + nextHint;
                 }
                 else if (_story.Status == StoryMissionStatus.Failed)
                 {

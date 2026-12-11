@@ -26,10 +26,13 @@ namespace VanguardBreach.View.Integration
 
         private GameMode _mode;
         private GameMode _lastMultiplayerMode = GameMode.TeamDeathmatch;
+        private int _storyMissionIndex;
         private int _weaponIndex;
         private TMP_Text _modeText;
         private TMP_Text _weaponText;
         private TMP_Text _statusText;
+        private Button _missionButton;
+        private TMP_Text _missionButtonLabel;
         private Button _storyButton;
         private Button _multiplayerButton;
 
@@ -55,6 +58,7 @@ namespace VanguardBreach.View.Integration
             {
                 _lastMultiplayerMode = initialMode;
             }
+            _storyMissionIndex = Mathf.Clamp(PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0), 0, 1);
             _weaponIndex = Mathf.Max(0, System.Array.IndexOf(PrimaryWeaponIds,
                 PlayerPrefs.GetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, PrimaryWeaponIds[0])));
 
@@ -76,8 +80,10 @@ namespace VanguardBreach.View.Integration
             MakeText("Title", transform, "SELECT YOUR OPERATOR", 48,
                 new Vector2(0.06f, 0.77f), new Vector2(0.94f, 0.88f), Color.white, TextAlignmentOptions.Left);
             _modeText = MakeText("ModeLabel", transform, "", 22,
-                new Vector2(0.06f, 0.68f), new Vector2(0.55f, 0.75f), Color.white, TextAlignmentOptions.Left);
+                new Vector2(0.06f, 0.68f), new Vector2(0.53f, 0.75f), Color.white, TextAlignmentOptions.Left);
 
+            _missionButton = MakeButton("StoryMissionToggle", transform, "MISSION 01", new Vector2(0.54f, 0.68f), new Vector2(0.65f, 0.75f), ToggleStoryMission);
+            _missionButtonLabel = _missionButton.GetComponentInChildren<TMP_Text>();
             _storyButton = MakeButton("StoryMode", transform, "SOLO / STORY", new Vector2(0.66f, 0.68f), new Vector2(0.79f, 0.75f), () => SetMode(GameMode.Story));
             _multiplayerButton = MakeButton("MultiplayerMode", transform, "BOT ARENA", new Vector2(0.80f, 0.68f), new Vector2(0.94f, 0.75f), () => SetMode(_lastMultiplayerMode));
 
@@ -122,6 +128,12 @@ namespace VanguardBreach.View.Integration
             UpdateLabels();
         }
 
+        private void ToggleStoryMission()
+        {
+            _storyMissionIndex = _storyMissionIndex == 0 ? 1 : 0;
+            UpdateLabels();
+        }
+
         private void CycleWeapon(int direction)
         {
             _weaponIndex = (_weaponIndex + direction + PrimaryWeaponIds.Length) % PrimaryWeaponIds.Length;
@@ -131,18 +143,28 @@ namespace VanguardBreach.View.Integration
         private void UpdateLabels()
         {
             bool story = _mode == GameMode.Story;
-            _modeText.text = FormatModeLabel(_mode);
+            _modeText.text = FormatModeLabel(_mode, _storyMissionIndex);
             _weaponText.text = PrimaryWeaponNames[_weaponIndex];
+            if (_missionButton != null)
+            {
+                _missionButton.gameObject.SetActive(story);
+            }
+            if (_missionButtonLabel != null)
+            {
+                _missionButtonLabel.text = _storyMissionIndex == 1 ? "MISSION 02" : "MISSION 01";
+            }
             SetButtonSelected(_storyButton, story);
             SetButtonSelected(_multiplayerButton, !story);
         }
 
-        private static string FormatModeLabel(GameMode mode)
+        private static string FormatModeLabel(GameMode mode, int storyMissionIndex)
         {
             switch (mode)
             {
                 case GameMode.Story:
-                    return "MODE   /   SOLO STORY — MISSION 01: BREACH DRILL";
+                    return storyMissionIndex == 1
+                        ? "MODE   /   SOLO STORY — MISSION 02: SIGNAL BLACKOUT"
+                        : "MODE   /   SOLO STORY — MISSION 01: BREACH DRILL";
                 case GameMode.FreeForAll:
                     return "MODE   /   BOT FREE-FOR-ALL";
                 case GameMode.Domination:
@@ -158,6 +180,7 @@ namespace VanguardBreach.View.Integration
                 ? StoryScene
                 : MultiplayerScene;
             PlayerPrefs.SetInt(StudioBootstrap.SelectedGameModePrefKey, (int)_mode);
+            PlayerPrefs.SetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, _storyMissionIndex);
             PlayerPrefs.SetString(StudioBootstrap.SelectedOperatorPrefKey, "op_vanguard");
             PlayerPrefs.SetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, PrimaryWeaponIds[_weaponIndex]);
             PlayerPrefs.SetString(StudioBootstrap.SelectedSidearmPrefKey, "wpn_magnum_sidearm");
@@ -168,7 +191,20 @@ namespace VanguardBreach.View.Integration
                 _statusText.text = $"Selection saved. {targetScene} is missing from Build Settings, so the game cannot continue yet.";
                 return;
             }
-            SceneManager.LoadScene(targetScene);
+
+            bool isLevel2 = _mode == GameMode.Story && _storyMissionIndex == 1;
+            string videoFile = isLevel2 ? "level_2.mp4" : "level_1.mp4";
+            string title = isLevel2 ? "MISSION 02: SIGNAL BLACKOUT" : "MISSION 01: BREACH DRILL";
+            string subtitle = isLevel2
+                ? "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES"
+                : "FOUNDRY SECTOR 04  //  BREACH & SECURE 3 CHECKPOINTS";
+
+            CutsceneOverlayPlayer.Play(
+                videoFile,
+                title,
+                subtitle,
+                startMutedForAutoplay: false,
+                onComplete: () => SceneManager.LoadScene(targetScene));
         }
 
         private TMP_Text MakeText(string name, Transform parent, string value, float fontSize,

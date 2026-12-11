@@ -38,13 +38,13 @@ namespace VanguardBreach.View.Integration
             public Material AnchorMat;
         }
 
-        public static BuildOutput Build(float arenaHalfSize, GameMode mode)
+        public static BuildOutput Build(float arenaHalfSize, GameMode mode, int storyMissionIndex = 0)
         {
             var output = new BuildOutput();
             float half = Mathf.Max(28f, arenaHalfSize);
             var root = new GameObject("Arena_Geometry").transform;
 
-            SetupLighting();
+            SetupLighting(mode == GameMode.Story && storyMissionIndex == 1);
             Palette palette = CreatePalette();
 
             // 1. Floor & 11m Fortress Perimeter Walls (72m x 72m)
@@ -130,7 +130,7 @@ namespace VanguardBreach.View.Integration
             }
 
             // 11. Spawns, Mode Objectives, and Bot Patrol Waypoints
-            PopulateSpawnsAndObjectives(root, output, mode);
+            PopulateSpawnsAndObjectives(root, output, mode, storyMissionIndex);
 
             return output;
         }
@@ -247,7 +247,7 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        private static void PopulateSpawnsAndObjectives(Transform root, BuildOutput output, GameMode mode)
+        private static void PopulateSpawnsAndObjectives(Transform root, BuildOutput output, GameMode mode, int storyMissionIndex)
         {
             // Alpha & Bravo Spawns inside/beside their bunkers
             for (int i = 0; i < 4; i++)
@@ -285,9 +285,20 @@ namespace VanguardBreach.View.Integration
             }
             else if (mode == GameMode.Story)
             {
-                output.StoryCheckpoints.Add(new Vector3(-25f, 0.3f, 12f)); // Checkpoint 1: Infiltrate Cargo Bay
-                output.StoryCheckpoints.Add(new Vector3(0f, 4.75f, 0f));   // Checkpoint 2: Secure Central Core
-                output.StoryCheckpoints.Add(new Vector3(24f, 0.3f, 24f));  // Checkpoint 3: Breach Bravo Bunker
+                if (storyMissionIndex == 1)
+                {
+                    // Mission 02: Signal Blackout (elevated rooftop & catwalk uplink nodes)
+                    output.StoryCheckpoints.Add(new Vector3(-25f, 5.15f, 19f)); // Uplink 1: Cargo Bay Rooftop
+                    output.StoryCheckpoints.Add(new Vector3(0f, 8.65f, 0f));    // Uplink 2: Central Sniper Bridge
+                    output.StoryCheckpoints.Add(new Vector3(25f, 8.65f, -2f));  // Uplink 3: East High Catwalk
+                }
+                else
+                {
+                    // Mission 01: Breach Drill
+                    output.StoryCheckpoints.Add(new Vector3(-25f, 0.3f, 12f)); // Checkpoint 1: Infiltrate Cargo Bay
+                    output.StoryCheckpoints.Add(new Vector3(0f, 4.75f, 0f));   // Checkpoint 2: Secure Central Core
+                    output.StoryCheckpoints.Add(new Vector3(24f, 0.3f, 24f));  // Checkpoint 3: Breach Bravo Bunker
+                }
 
                 for (int i = 0; i < output.StoryCheckpoints.Count; i++)
                 {
@@ -529,7 +540,7 @@ namespace VanguardBreach.View.Integration
             return material;
         }
 
-        private static void SetupLighting()
+        private static void SetupLighting(bool orbitalDockPreset)
         {
             var lightGo = new GameObject("Arena_DirectionalLight");
             Light light = lightGo.AddComponent<Light>();
@@ -537,7 +548,9 @@ namespace VanguardBreach.View.Integration
             light.shadows = LightShadows.Hard;
             lightGo.transform.rotation = Quaternion.Euler(50f, -34f, 0f);
 
-            TacticalArenaLightingHelper.ApplyArenaLightingPreset(ArenaLightingPreset.NeonFoundry, light);
+            TacticalArenaLightingHelper.ApplyArenaLightingPreset(
+                orbitalDockPreset ? ArenaLightingPreset.OrbitalDock : ArenaLightingPreset.NeonFoundry,
+                light);
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogStartDistance = 68f;
             RenderSettings.fogEndDistance = 148f;

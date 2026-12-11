@@ -55,7 +55,8 @@ namespace VanguardBreach.View.Integration
 
         private void BuildArenaLayout()
         {
-            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(arenaHalfSize, _mode);
+            int storyMissionIndex = PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0);
+            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(arenaHalfSize, _mode, storyMissionIndex);
             _alphaSpawns.AddRange(built.AlphaSpawns);
             _bravoSpawns.AddRange(built.BravoSpawns);
             _capturePoints.AddRange(built.CapturePoints);
