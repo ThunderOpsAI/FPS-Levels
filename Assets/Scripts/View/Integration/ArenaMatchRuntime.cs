@@ -150,7 +150,7 @@ namespace VanguardBreach.View.Integration
                         "level_2.mp4",
                         "MISSION 02: SIGNAL BLACKOUT",
                         "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES",
-                        startMutedForAutoplay: false,
+                        startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
                         onComplete: () => SceneManager.LoadScene("MainScene"));
                     return;
                 }

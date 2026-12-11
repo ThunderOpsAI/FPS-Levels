@@ -203,7 +203,7 @@ namespace VanguardBreach.View.Integration
                 videoFile,
                 title,
                 subtitle,
-                startMutedForAutoplay: false,
+                startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
                 onComplete: () => SceneManager.LoadScene(targetScene));
         }
 

@@ -15,7 +15,7 @@ namespace VanguardBreach.View.Integration
     /// </summary>
     public sealed class CutsceneOverlayPlayer : MonoBehaviour
     {
-        private const float PrepareTimeoutSec = 3.5f;
+        private const float PrepareTimeoutSec = 12.0f;
         private const float FallbackDurationSec = 5.5f;
 
         private Action _onComplete;
@@ -26,6 +26,7 @@ namespace VanguardBreach.View.Integration
         private Image _fallbackAccentBar;
         private GameObject _fallbackPanel;
         private GameObject _unmuteButtonGo;
+        private GameObject _loadingLabelGo;
         private TMP_Text _skipLabel;
 
         private bool _isMuted;
@@ -68,12 +69,12 @@ namespace VanguardBreach.View.Integration
             Action onComplete)
         {
             _onComplete = onComplete;
-            _isMuted = startMutedForAutoplay;
+            _isMuted = startMutedForAutoplay || Application.platform == RuntimePlatform.WebGLPlayer;
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            BuildUi(title, subtitle, startMutedForAutoplay);
+            BuildUi(title, subtitle, _isMuted);
             StartVideoOrFallback(videoFileName);
         }
 
@@ -132,6 +133,11 @@ namespace VanguardBreach.View.Integration
                 new Vector2(0.03f, 0.91f), new Vector2(0.65f, 0.97f), new Color(0.28f, 0.88f, 1f), TextAlignmentOptions.Left);
             CreateText("HudSubtitle", transform, subtitle, 18,
                 new Vector2(0.03f, 0.86f), new Vector2(0.65f, 0.91f), new Color(0.82f, 0.88f, 0.94f), TextAlignmentOptions.Left);
+
+            // Loading prompt while WebGL buffers video
+            TMP_Text loadingText = CreateText("LoadingLabel", transform, "LOADING TRANSMISSION...", 24,
+                new Vector2(0.25f, 0.45f), new Vector2(0.75f, 0.55f), new Color(0.70f, 0.88f, 0.98f), TextAlignmentOptions.Center);
+            _loadingLabelGo = loadingText.gameObject;
 
             // Bottom progress bar
             CreateImage("ProgressBg", transform, new Color(1f, 1f, 1f, 0.15f),
@@ -197,6 +203,10 @@ namespace VanguardBreach.View.Integration
         private void OnVideoPrepared(VideoPlayer source)
         {
             _videoPrepared = true;
+            if (_loadingLabelGo != null)
+            {
+                _loadingLabelGo.SetActive(false);
+            }
             _videoSurface.color = Color.white;
             source.SetDirectAudioMute(0, _isMuted);
             source.Play();
@@ -222,6 +232,10 @@ namespace VanguardBreach.View.Integration
 
             _fallbackMode = true;
             _fallbackElapsed = 0f;
+            if (_loadingLabelGo != null)
+            {
+                _loadingLabelGo.SetActive(false);
+            }
             if (_videoPlayer != null)
             {
                 _videoPlayer.Stop();
