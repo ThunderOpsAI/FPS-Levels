@@ -1,3 +1,5 @@
+using FPS.Core.Catalog;
+using FPS.Core.Models;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,10 +8,12 @@ namespace VanguardBreach.View.Integration
     [RequireComponent(typeof(CharacterController))]
     public sealed class ArenaFirstPersonController : MonoBehaviour
     {
-        [SerializeField] private float moveSpeed = 5.2f;
-        [SerializeField] private float sprintSpeed = 7.5f;
+        public static Transform ActivePlayerTransform { get; private set; }
+
+        [SerializeField] private float moveSpeed = 7.0f;
+        [SerializeField] private float airControlFactor = 0.72f;
         [SerializeField] private float mouseSensitivity = 2.0f;
-        [SerializeField] private float jumpSpeed = 6f;
+        [SerializeField] private float jumpSpeed = 6.5f;
         [SerializeField] private float gravity = 19f;
 
         private CharacterController _characterController;
@@ -19,12 +23,21 @@ namespace VanguardBreach.View.Integration
         private FirstPersonWeaponViewmodel _weaponViewmodel;
         private WeaponMuzzleVfx _muzzleVfx;
         private ArenaEquipmentRuntime _equipmentRuntime;
+        private ArenaTraversalController _traversalController;
+        private DefaultCatalogRegistry _catalog;
+
         private int _currentWeaponIndex;
         private int _currentMeleeIndex;
         private int _currentGrenadeIndex;
         private int _currentTacticalIndex;
         private float _cameraPitch;
-        private Vector3 _verticalVelocity;
+        private Vector3 _externalVelocity;
+        private float _verticalVelocity;
+
+        private int[] _weaponAmmo;
+        private float _nextShotTime;
+        private float _reloadEndTime;
+        private bool _isReloading;
 
         public Camera ViewCamera => _camera;
         public FirstPersonWeaponViewmodel WeaponViewmodel => _weaponViewmodel;
@@ -36,10 +49,22 @@ namespace VanguardBreach.View.Integration
             _camera.transform.localRotation = Quaternion.Euler(_cameraPitch, 0f, 0f);
         }
 
+        public void SetExternalVelocity(Vector3 velocity)
+        {
+            _externalVelocity = new Vector3(velocity.x, 0f, velocity.z);
+            _verticalVelocity = velocity.y;
+        }
+
+        public void AddVerticalThrust(float deltaUpSpeed, float maxUpSpeed)
+        {
+            _verticalVelocity = Mathf.Min(maxUpSpeed, _verticalVelocity + deltaUpSpeed);
+        }
+
         private void Awake()
         {
             _characterController = GetComponent<CharacterController>();
-            _touchControls = gameObject.AddComponent<ArenaTouchControls>();
+            _touchControls = GetComponent<ArenaTouchControls>() ?? gameObject.AddComponent<ArenaTouchControls>();
+            _traversalController = GetComponent<ArenaTraversalController>();
             _characterController.height = 1.8f;
             _characterController.radius = 0.34f;
             _characterController.center = new Vector3(0f, 0.9f, 0f);
@@ -57,6 +82,9 @@ namespace VanguardBreach.View.Integration
             _weaponViewmodel.Initialize(cameraGo.transform);
             _muzzleVfx = cameraGo.AddComponent<WeaponMuzzleVfx>();
             _equipmentRuntime = gameObject.AddComponent<ArenaEquipmentRuntime>();
+            _catalog = _equipmentRuntime.Catalog;
+
+            InitializeWeaponAmmo();
 
             string initialWeapon = PlayerPrefs.GetString(
                 StudioBootstrap.SelectedPrimaryWeaponPrefKey,
@@ -66,18 +94,28 @@ namespace VanguardBreach.View.Integration
 
         private void OnEnable()
         {
+            ActivePlayerTransform = transform;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
 
         private void OnDisable()
         {
+            if (ActivePlayerTransform == transform)
+            {
+                ActivePlayerTransform = null;
+            }
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
 
         private void Update()
         {
+            if (_traversalController == null)
+            {
+                _traversalController = GetComponent<ArenaTraversalController>();
+            }
+
             UpdateLook();
             UpdateMove();
 
@@ -89,13 +127,75 @@ namespace VanguardBreach.View.Integration
                 Cursor.visible = true;
             }
 
+            UpdateReload();
             UpdateWeaponSwitch(keyboard, mouse);
             UpdateEquipmentActions(keyboard);
+            UpdateFireInput(mouse);
+        }
 
-            if ((mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked)
-                || (_touchControls != null && _touchControls.TryConsumeFire()))
+        private void InitializeWeaponAmmo()
+        {
+            string[] ids = FirstPersonWeaponViewmodel.FirearmIds;
+            _weaponAmmo = new int[ids.Length];
+            for (int i = 0; i < ids.Length; i++)
             {
-                TryShoot();
+                _weaponAmmo[i] = _catalog != null && _catalog.TryGetWeapon(ids[i], out WeaponDefinition def)
+                    ? def.ClipSize
+                    : 30;
+            }
+        }
+
+        private WeaponDefinition GetActiveWeaponDefinition()
+        {
+            string weaponId = FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex];
+            if (_catalog != null && _catalog.TryGetWeapon(weaponId, out WeaponDefinition def))
+            {
+                return def;
+            }
+            return null;
+        }
+
+        private void UpdateReload()
+        {
+            if (_isReloading && Time.time >= _reloadEndTime)
+            {
+                _isReloading = false;
+                WeaponDefinition def = GetActiveWeaponDefinition();
+                _weaponAmmo[_currentWeaponIndex] = def != null ? def.ClipSize : 30;
+            }
+        }
+
+        private void StartReload()
+        {
+            if (_isReloading)
+            {
+                return;
+            }
+
+            WeaponDefinition def = GetActiveWeaponDefinition();
+            int maxAmmo = def != null ? def.ClipSize : 30;
+            if (_weaponAmmo[_currentWeaponIndex] >= maxAmmo)
+            {
+                return;
+            }
+
+            float duration = def != null ? Mathf.Max(0.4f, def.ReloadDurationSec) : 1.5f;
+            _isReloading = true;
+            _reloadEndTime = Time.time + duration;
+        }
+
+        private void UpdateFireInput(Mouse mouse)
+        {
+            WeaponDefinition def = GetActiveWeaponDefinition();
+            bool isAuto = def != null && def.ShootType == WeaponShootType.Automatic;
+            bool mouseLocked = mouse != null && Cursor.lockState == CursorLockMode.Locked;
+
+            bool mouseTrigger = mouseLocked && (isAuto ? mouse.leftButton.isPressed : mouse.leftButton.wasPressedThisFrame);
+            bool touchTrigger = _touchControls != null && _touchControls.TryConsumeFire();
+
+            if (mouseTrigger || touchTrigger)
+            {
+                TryShoot(def);
             }
         }
 
@@ -126,6 +226,7 @@ namespace VanguardBreach.View.Integration
                 if (keyboard.rKey.wasPressedThisFrame)
                 {
                     EquipWeaponAtIndex(_currentWeaponIndex);
+                    StartReload();
                 }
             }
 
@@ -174,6 +275,11 @@ namespace VanguardBreach.View.Integration
 
         private void UpdateMove()
         {
+            if (_traversalController != null && _traversalController.IsOverridingMovement)
+            {
+                return;
+            }
+
             Keyboard keyboard = Keyboard.current;
             float horizontal = keyboard == null ? 0f : (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1f : 0f)
                 - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1f : 0f);
@@ -186,7 +292,11 @@ namespace VanguardBreach.View.Integration
                 vertical += _touchControls.MoveInput.y;
             }
 
-            Vector3 planar = (transform.right * horizontal + transform.forward * vertical).normalized;
+            Vector3 planar = (transform.right * horizontal + transform.forward * vertical);
+            if (planar.sqrMagnitude > 1f)
+            {
+                planar.Normalize();
+            }
 
             if (_bodyAnimator == null)
             {
@@ -197,47 +307,93 @@ namespace VanguardBreach.View.Integration
                 _bodyAnimator.SetFloat("Speed", new Vector2(horizontal, vertical).magnitude);
             }
 
-            float speed = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed) ? sprintSpeed : moveSpeed;
-            Vector3 motion = planar * speed;
+            float control = _characterController.isGrounded ? 1f : airControlFactor;
+            Vector3 motion = planar * (moveSpeed * control) + _externalVelocity;
 
-            if (_characterController.isGrounded)
+            if (_characterController.isGrounded && _verticalVelocity <= 0f)
             {
-                _verticalVelocity.y = -1f;
-                if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame))
+                _verticalVelocity = -1f;
+                _externalVelocity = Vector3.Lerp(_externalVelocity, Vector3.zero, 12f * Time.deltaTime);
+
+                bool jumpPressed = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
+                    || (_touchControls != null && _touchControls.TryConsumeJump());
+                if (jumpPressed)
                 {
-                    _verticalVelocity.y = jumpSpeed;
+                    _verticalVelocity = jumpSpeed;
                 }
             }
             else
             {
-                _verticalVelocity.y -= gravity * Time.deltaTime;
+                _verticalVelocity -= gravity * Time.deltaTime;
+                _externalVelocity = Vector3.Lerp(_externalVelocity, Vector3.zero, 1.8f * Time.deltaTime);
             }
 
-            motion.y = _verticalVelocity.y;
+            motion.y = _verticalVelocity;
             _characterController.Move(motion * Time.deltaTime);
         }
 
-        private void TryShoot()
+        private void TryShoot(WeaponDefinition def)
         {
-            Ray ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-            Vector3 targetPoint = ray.origin + ray.direction * 120f;
-
-            if (Physics.Raycast(ray, out RaycastHit hit, 120f))
+            if (_isReloading || Time.time < _nextShotTime)
             {
-                targetPoint = hit.point;
-                var damageable = hit.collider.GetComponentInParent<BotCombatant>();
-                if (damageable != null)
+                return;
+            }
+
+            if (_weaponAmmo[_currentWeaponIndex] <= 0)
+            {
+                StartReload();
+                return;
+            }
+
+            float delay = def != null ? Mathf.Max(0.05f, def.DelayBetweenShots) : 0.12f;
+            float bodyDamage = def != null ? def.BaseDamageBody : 28f;
+            float headDamage = def != null ? def.BaseDamageHead : 48f;
+            int pellets = def != null ? Mathf.Max(1, def.BulletsPerShot) : 1;
+            float spreadAngle = def != null ? def.BulletSpreadAngle : 1.2f;
+
+            _nextShotTime = Time.time + delay;
+            _weaponAmmo[_currentWeaponIndex]--;
+
+            Vector3 primaryTarget = _camera.transform.position + _camera.transform.forward * 120f;
+
+            for (int p = 0; p < pellets; p++)
+            {
+                Vector3 dir = _camera.transform.forward;
+                if (spreadAngle > 0.01f)
                 {
-                    damageable.ApplyDamage(34f, true);
+                    dir = Quaternion.Euler(
+                        Random.Range(-spreadAngle, spreadAngle),
+                        Random.Range(-spreadAngle, spreadAngle),
+                        0f) * dir;
                 }
 
-                if (hit.collider.GetComponentInParent<ArenaRuntimeBootstrap>() == null)
+                Ray ray = new Ray(_camera.transform.position, dir);
+                if (Physics.Raycast(ray, out RaycastHit hit, 130f))
                 {
-                    var impact = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    impact.name = "ShotImpact";
-                    impact.transform.position = hit.point;
-                    impact.transform.localScale = Vector3.one * 0.08f;
-                    Destroy(impact, 0.08f);
+                    if (p == 0)
+                    {
+                        primaryTarget = hit.point;
+                    }
+
+                    var damageable = hit.collider.GetComponentInParent<BotCombatant>();
+                    if (damageable != null)
+                    {
+                        bool isHeadshot = hit.point.y >= damageable.transform.position.y + 1.45f;
+                        damageable.ApplyDamage(isHeadshot ? headDamage : bodyDamage, true);
+                    }
+
+                    if (hit.collider.GetComponentInParent<ArenaRuntimeBootstrap>() == null && p == 0)
+                    {
+                        var impact = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        impact.name = "ShotImpact";
+                        impact.transform.position = hit.point;
+                        impact.transform.localScale = Vector3.one * 0.08f;
+                        if (impact.TryGetComponent(out Collider col))
+                        {
+                            col.enabled = false;
+                        }
+                        Destroy(impact, 0.08f);
+                    }
                 }
             }
 
@@ -248,8 +404,13 @@ namespace VanguardBreach.View.Integration
                 {
                     Vector3 muzzleOrigin = _weaponViewmodel.GetMuzzleWorldOrigin(_camera.transform);
                     Vector3 muzzleForward = _weaponViewmodel.GetMuzzleWorldForward(_camera.transform);
-                    _muzzleVfx.PlayShot(muzzleOrigin, muzzleForward, targetPoint);
+                    _muzzleVfx.PlayShot(muzzleOrigin, muzzleForward, primaryTarget);
                 }
+            }
+
+            if (_weaponAmmo[_currentWeaponIndex] <= 0)
+            {
+                StartReload();
             }
         }
 
@@ -293,6 +454,7 @@ namespace VanguardBreach.View.Integration
             }
 
             _currentWeaponIndex = index;
+            _isReloading = false;
             if (_weaponViewmodel != null)
             {
                 _weaponViewmodel.EquipWeapon(FirstPersonWeaponViewmodel.FirearmIds[index]);
@@ -312,6 +474,18 @@ namespace VanguardBreach.View.Integration
             }
 
             EquipWeaponAtIndex(0);
+        }
+
+        private void OnGUI()
+        {
+            WeaponDefinition def = GetActiveWeaponDefinition();
+            string weaponName = def != null ? def.DisplayName : FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex];
+            int clipMax = def != null ? def.ClipSize : 30;
+            string ammoLabel = _isReloading
+                ? weaponName + "  |  RELOADING..."
+                : weaponName + "  |  AMMO " + _weaponAmmo[_currentWeaponIndex] + "/" + clipMax;
+
+            GUI.Box(new Rect(Screen.width - 270f, Screen.height - 46f, 252f, 28f), ammoLabel);
         }
     }
 }

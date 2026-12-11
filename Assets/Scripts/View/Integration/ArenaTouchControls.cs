@@ -16,11 +16,18 @@ namespace VanguardBreach.View.Integration
         private Vector2 _moveOrigin;
         private Vector2 _lookOrigin;
         private Vector2 _lookDelta;
+
         private bool _meleePressed;
         private bool _grenadePressed;
         private bool _tacticalPressed;
+        private bool _jumpPressed;
+        private bool _jetpackHeld;
+        private bool _grapplePressed;
+        private bool _blinkPressed;
+        private bool _interactPressed;
 
         public Vector2 MoveInput { get; private set; }
+        public bool IsJetpackHeld => _jetpackHeld;
 
         private void Awake()
         {
@@ -127,33 +134,21 @@ namespace VanguardBreach.View.Integration
             return false;
         }
 
-        public bool TryConsumeMelee()
-        {
-            if (!_meleePressed)
-            {
-                return false;
-            }
-            _meleePressed = false;
-            return true;
-        }
+        public bool TryConsumeMelee() => ConsumeFlag(ref _meleePressed);
+        public bool TryConsumeGrenade() => ConsumeFlag(ref _grenadePressed);
+        public bool TryConsumeTactical() => ConsumeFlag(ref _tacticalPressed);
+        public bool TryConsumeJump() => ConsumeFlag(ref _jumpPressed);
+        public bool TryConsumeGrapple() => ConsumeFlag(ref _grapplePressed);
+        public bool TryConsumeBlink() => ConsumeFlag(ref _blinkPressed);
+        public bool TryConsumeInteract() => ConsumeFlag(ref _interactPressed);
 
-        public bool TryConsumeGrenade()
+        private static bool ConsumeFlag(ref bool flag)
         {
-            if (!_grenadePressed)
+            if (!flag)
             {
                 return false;
             }
-            _grenadePressed = false;
-            return true;
-        }
-
-        public bool TryConsumeTactical()
-        {
-            if (!_tacticalPressed)
-            {
-                return false;
-            }
-            _tacticalPressed = false;
+            flag = false;
             return true;
         }
 
@@ -167,19 +162,42 @@ namespace VanguardBreach.View.Integration
             float w = 96f;
             float h = 44f;
             float rightX = Screen.width - w - 16f;
-            float baseY = Screen.height - 170f;
+            float row1Y = Screen.height - 170f;
+            float row2Y = row1Y - (h + 10f);
 
-            if (GUI.Button(new Rect(rightX, baseY, w, h), "MELEE"))
+            // Combat actions (bottom row)
+            if (GUI.Button(new Rect(rightX, row1Y, w, h), "MELEE"))
             {
                 _meleePressed = true;
             }
-            if (GUI.Button(new Rect(rightX - (w + 10f), baseY, w, h), "GRENADE"))
+            if (GUI.Button(new Rect(rightX - (w + 10f), row1Y, w, h), "GRENADE"))
             {
                 _grenadePressed = true;
             }
-            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), baseY, w, h), "TACTICAL"))
+            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), row1Y, w, h), "TACTICAL"))
             {
                 _tacticalPressed = true;
+            }
+
+            // Traversal actions (upper row)
+            bool prevJetHeld = _jetpackHeld;
+            _jetpackHeld = GUI.RepeatButton(new Rect(rightX, row2Y, w, h), "JUMP/JET");
+            if (_jetpackHeld && !prevJetHeld)
+            {
+                _jumpPressed = true;
+            }
+
+            if (GUI.Button(new Rect(rightX - (w + 10f), row2Y, w, h), "GRAPPLE"))
+            {
+                _grapplePressed = true;
+            }
+            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), row2Y, w, h), "BLINK"))
+            {
+                _blinkPressed = true;
+            }
+            if (GUI.Button(new Rect(rightX - 3f * (w + 10f), row2Y, w, h), "USE"))
+            {
+                _interactPressed = true;
             }
         }
     }

@@ -8,17 +8,28 @@ namespace VanguardBreach.View.Integration
 {
     public sealed class ArenaRuntimeBootstrap : MonoBehaviour
     {
-        [SerializeField] private float botMoveSpeed = 2.2f;
-        [SerializeField] private float arenaHalfSize = 18f;
+        private static readonly string[] BotWeaponIds =
+        {
+            "wpn_ar9_pulse",
+            "wpn_vectork_smg",
+            "wpn_breacher12_shotgun"
+        };
+
+        [SerializeField] private float botMoveSpeed = 3.2f;
+        [SerializeField] private float arenaHalfSize = 36f;
 
         private readonly List<BotRuntime> _bots = new List<BotRuntime>();
+        private readonly List<BotNavState> _botNav = new List<BotNavState>();
         private readonly List<Vector3> _alphaSpawns = new List<Vector3>();
         private readonly List<Vector3> _bravoSpawns = new List<Vector3>();
         private readonly List<Vector3> _capturePoints = new List<Vector3>();
         private readonly List<Vector3> _storyCheckpoints = new List<Vector3>();
         private readonly List<Renderer> _storyCheckpointRenderers = new List<Renderer>();
+        private readonly List<Vector3> _storyAmbushPositions = new List<Vector3>();
+        private readonly List<Vector3> _patrolWaypoints = new List<Vector3>();
         private OperatorRegistry _operators;
         private GameMode _mode;
+        private Material _reachedCheckpointMaterial;
 
         public IReadOnlyList<BotRuntime> Bots => _bots;
         public IReadOnlyList<Vector3> AlphaSpawns => _alphaSpawns;
@@ -44,63 +55,28 @@ namespace VanguardBreach.View.Integration
 
         private void BuildArenaLayout()
         {
-            SetupArenaLighting();
-
-            CreatePrimitiveCube("Arena_Floor", Vector3.zero, new Vector3(arenaHalfSize * 2f, 0.2f, arenaHalfSize * 2f), 0x1a2028);
-
-            CreatePrimitiveCube("Arena_Wall_North", new Vector3(0f, 1.5f, arenaHalfSize), new Vector3(arenaHalfSize * 2f, 3f, 0.4f), 0x303a46);
-            CreatePrimitiveCube("Arena_Wall_South", new Vector3(0f, 1.5f, -arenaHalfSize), new Vector3(arenaHalfSize * 2f, 3f, 0.4f), 0x303a46);
-            CreatePrimitiveCube("Arena_Wall_West", new Vector3(-arenaHalfSize, 1.5f, 0f), new Vector3(0.4f, 3f, arenaHalfSize * 2f), 0x303a46);
-            CreatePrimitiveCube("Arena_Wall_East", new Vector3(arenaHalfSize, 1.5f, 0f), new Vector3(0.4f, 3f, arenaHalfSize * 2f), 0x303a46);
-
-            Vector3[] coverPositions =
-            {
-                new Vector3(-9f, 0.8f, -5f), new Vector3(9f, 0.8f, 5f),
-                new Vector3(-5f, 0.8f, 9f), new Vector3(5f, 0.8f, -9f),
-                new Vector3(0f, 0.8f, 0f)
-            };
-
-            for (int i = 0; i < coverPositions.Length; i++)
-            {
-                CreatePrimitiveCube("Arena_Cover_" + i, coverPositions[i], new Vector3(4f, 1.6f, 1.2f), 0x46515f);
-            }
-
-            for (int i = 0; i < 4; i++)
-            {
-                _alphaSpawns.Add(new Vector3(-14f + i * 1.5f, 1f, -14f));
-                _bravoSpawns.Add(new Vector3(14f - i * 1.5f, 1f, 14f));
-            }
-
-            if (_mode == GameMode.Domination)
-            {
-                _capturePoints.Add(new Vector3(-10f, 0.5f, 0f));
-                _capturePoints.Add(new Vector3(0f, 0.5f, 0f));
-                _capturePoints.Add(new Vector3(10f, 0.5f, 0f));
-
-                for (int i = 0; i < _capturePoints.Count; i++)
-                {
-                    CreateCapturePoint("CapturePoint_" + (char)('A' + i), _capturePoints[i]);
-                }
-            }
-            else if (_mode == GameMode.Story)
-            {
-                _storyCheckpoints.Add(new Vector3(-3f, 0.5f, -6f));
-                _storyCheckpoints.Add(new Vector3(3f, 0.5f, 2f));
-                _storyCheckpoints.Add(new Vector3(0f, 0.5f, 12f));
-
-                for (int i = 0; i < _storyCheckpoints.Count; i++)
-                {
-                    _storyCheckpointRenderers.Add(
-                        CreateObjectiveBeacon("StoryCheckpoint_" + (i + 1), _storyCheckpoints[i], new Color(0.18f, 0.85f, 0.98f)));
-                }
-            }
+            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(arenaHalfSize, _mode);
+            _alphaSpawns.AddRange(built.AlphaSpawns);
+            _bravoSpawns.AddRange(built.BravoSpawns);
+            _capturePoints.AddRange(built.CapturePoints);
+            _storyCheckpoints.AddRange(built.StoryCheckpoints);
+            _storyCheckpointRenderers.AddRange(built.StoryCheckpointRenderers);
+            _storyAmbushPositions.AddRange(built.StoryAmbushPositions);
+            _patrolWaypoints.AddRange(built.PatrolWaypoints);
         }
 
         public void MarkStoryCheckpointReached(int index)
         {
             if (index >= 0 && index < _storyCheckpointRenderers.Count && _storyCheckpointRenderers[index] != null)
             {
-                _storyCheckpointRenderers[index].sharedMaterial = CreateColorMaterial(new Color(0.22f, 0.92f, 0.42f));
+                if (_reachedCheckpointMaterial == null)
+                {
+                    Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+                    _reachedCheckpointMaterial = new Material(shader) { name = "Arena_CheckpointReached" };
+                    _reachedCheckpointMaterial.color = new Color(0.22f, 0.92f, 0.42f);
+                }
+
+                _storyCheckpointRenderers[index].sharedMaterial = _reachedCheckpointMaterial;
             }
         }
 
@@ -110,19 +86,9 @@ namespace VanguardBreach.View.Integration
 
             if (_mode == GameMode.Story)
             {
-                Vector3[] ambushPositions =
+                for (int i = 0; i < _storyAmbushPositions.Count; i++)
                 {
-                    new Vector3(-5f, 1f, -3f),
-                    new Vector3(6f, 1f, -4f),
-                    new Vector3(-7f, 1f, 4f),
-                    new Vector3(7f, 1f, 5f),
-                    new Vector3(-4f, 1f, 12f),
-                    new Vector3(4f, 1f, 12f)
-                };
-
-                for (int i = 0; i < ambushPositions.Length; i++)
-                {
-                    _bots.Add(new BotRuntime(CreateBot("BOT_" + (i + 1), ambushPositions[i], TeamId.Bravo), TeamId.Bravo));
+                    AddBot("BOT_" + (i + 1), _storyAmbushPositions[i], TeamId.Bravo, i);
                 }
             }
             else
@@ -132,20 +98,26 @@ namespace VanguardBreach.View.Integration
                     TeamId team = i < 3 ? TeamId.Alpha : TeamId.Bravo;
                     List<Vector3> spawns = team == TeamId.Alpha ? _alphaSpawns : _bravoSpawns;
                     Vector3 position = spawns[i % spawns.Count];
-                    position.z += team == TeamId.Alpha ? 1.5f : -1.5f;
+                    position.z += team == TeamId.Alpha ? 2.5f : -2.5f;
 
-                    _bots.Add(new BotRuntime(CreateBot("BOT_" + (i + 1), position, team), team));
+                    AddBot("BOT_" + (i + 1), position, team, i);
                 }
             }
 
-            GameObject localPlayer = new GameObject("Local_Player", typeof(CharacterController), typeof(ArenaFirstPersonController));
-            localPlayer.transform.position = _alphaSpawns[0];
+            Vector3 playerSpawn = _alphaSpawns.Count > 0 ? _alphaSpawns[0] : new Vector3(-24f, 0.5f, -24f);
+            GameObject localPlayer = new GameObject(
+                "Local_Player",
+                typeof(CharacterController),
+                typeof(ArenaFirstPersonController),
+                typeof(ArenaTraversalController));
+            localPlayer.transform.position = playerSpawn;
+
             string selectedOperator = PlayerPrefs.GetString(StudioBootstrap.SelectedOperatorPrefKey, "op_vanguard");
             OperatorCharacterInstance localAvatar = OperatorViewLoader.SpawnOperator(
                 _operators,
                 selectedOperator,
                 TeamAffiliation.Alpha,
-                worldPosition: _alphaSpawns[0]);
+                worldPosition: playerSpawn);
             localAvatar.transform.SetParent(localPlayer.transform, worldPositionStays: false);
             localAvatar.transform.localPosition = Vector3.zero;
             localAvatar.transform.localRotation = Quaternion.identity;
@@ -157,9 +129,23 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        private GameObject CreateBot(string name, Vector3 position, TeamId team)
+        private void AddBot(string name, Vector3 position, TeamId team, int botIndex)
+        {
+            GameObject botObj = CreateBot(name, position, team, botIndex);
+            var runtime = new BotRuntime(botObj, team);
+            _bots.Add(runtime);
+            _botNav.Add(new BotNavState
+            {
+                Combatant = botObj.GetComponent<BotCombatant>(),
+                WaypointIndex = botIndex % Mathf.Max(1, _patrolWaypoints.Count),
+                RetargetAt = Time.time + Random.Range(1.5f, 4.0f)
+            });
+        }
+
+        private GameObject CreateBot(string name, Vector3 position, TeamId team, int botIndex)
         {
             TeamAffiliation affiliation = team == TeamId.Alpha ? TeamAffiliation.Alpha : TeamAffiliation.Bravo;
+            // All bots use the saved op_vanguard prefab (OperatorViewLoader resolves op_vanguard directly or via fallback).
             string operatorId = team == TeamId.Bravo ? "op_mercenary" : "op_aegis";
             OperatorCharacterInstance character = OperatorViewLoader.SpawnOperator(
                 _operators,
@@ -169,12 +155,79 @@ namespace VanguardBreach.View.Integration
             GameObject bot = character.gameObject;
             bot.name = name;
             bot.transform.localScale = Vector3.one;
+
             CapsuleCollider hitbox = bot.AddComponent<CapsuleCollider>();
             hitbox.height = 1.8f;
             hitbox.radius = 0.34f;
             hitbox.center = new Vector3(0f, 0.9f, 0f);
-            bot.AddComponent<BotCombatant>().Initialize(team, position);
+
+            BotCombatant combatant = bot.AddComponent<BotCombatant>();
+            combatant.Initialize(team, position);
+
+            Transform muzzle = AttachBotWeapon(bot, BotWeaponIds[botIndex % BotWeaponIds.Length]);
+            combatant.SetMuzzleTransform(muzzle);
             return bot;
+        }
+
+        private static Transform AttachBotWeapon(GameObject bot, string weaponId)
+        {
+            GameObject weaponPrefab = Resources.Load<GameObject>("Weapons/" + weaponId);
+            if (weaponPrefab == null)
+            {
+                return null;
+            }
+
+            Animator animator = bot.GetComponentInChildren<Animator>();
+            Transform rightHand = animator != null && animator.isHuman
+                ? animator.GetBoneTransform(HumanBodyBones.RightHand)
+                : null;
+
+            GameObject weaponInstance = Instantiate(weaponPrefab);
+            weaponInstance.name = "BotWeapon_" + weaponId;
+
+            if (rightHand != null)
+            {
+                weaponInstance.transform.SetParent(rightHand, worldPositionStays: false);
+                weaponInstance.transform.localPosition = new Vector3(0.02f, 0.04f, 0.08f);
+                weaponInstance.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            }
+            else
+            {
+                weaponInstance.transform.SetParent(bot.transform, worldPositionStays: false);
+                weaponInstance.transform.localPosition = new Vector3(0.26f, 1.25f, 0.35f);
+                weaponInstance.transform.localRotation = Quaternion.identity;
+            }
+
+            weaponInstance.transform.localScale = Vector3.one;
+            Collider[] colliders = weaponInstance.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                colliders[i].enabled = false;
+            }
+
+            return FindChildRecursive(weaponInstance.transform, "Muzzle");
+        }
+
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+            if (root.name == targetName)
+            {
+                return root;
+            }
+
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindChildRecursive(root.GetChild(i), targetName);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+            return null;
         }
 
         private static void SetLayerRecursively(GameObject root, int layer)
@@ -188,43 +241,132 @@ namespace VanguardBreach.View.Integration
 
         private void UpdateBots()
         {
-            foreach (BotRuntime bot in _bots)
+            for (int i = 0; i < _bots.Count; i++)
             {
-                Vector3 target;
-
-                if (_mode == GameMode.Domination && _capturePoints.Count > 0)
+                BotRuntime bot = _bots[i];
+                if (bot.Instance == null)
                 {
-                    int index = Mathf.Abs(bot.Instance.GetInstanceID()) % _capturePoints.Count;
-                    target = _capturePoints[index];
-                }
-                else if (_mode == GameMode.Story && _storyCheckpoints.Count > 0)
-                {
-                    int index = Mathf.Abs(bot.Instance.GetInstanceID()) % _storyCheckpoints.Count;
-                    target = _storyCheckpoints[index];
-                }
-                else
-                {
-                    target = bot.Team == TeamId.Alpha
-                        ? _bravoSpawns[Random.Range(0, _bravoSpawns.Count)]
-                        : _alphaSpawns[Random.Range(0, _alphaSpawns.Count)];
+                    continue;
                 }
 
-                Vector3 direction = target - bot.Instance.transform.position;
-                direction.y = 0f;
-                bool moving = direction.sqrMagnitude > 0.5f;
+                BotNavState nav = i < _botNav.Count ? _botNav[i] : null;
+                if (nav != null && nav.Combatant != null && !nav.Combatant.IsAlive)
+                {
+                    if (bot.Animator != null)
+                    {
+                        bot.Animator.SetFloat("Speed", 0f);
+                    }
+                    continue;
+                }
+
+                Vector3 target = ResolveBotTarget(bot, nav, i);
+                Vector3 toTarget = target - bot.Instance.transform.position;
+                toTarget.y = 0f;
+
+                bool arrived = toTarget.sqrMagnitude <= 4.0f;
+                if (arrived && nav != null && _patrolWaypoints.Count > 0)
+                {
+                    nav.WaypointIndex = (nav.WaypointIndex + 1) % _patrolWaypoints.Count;
+                    nav.RetargetAt = Time.time + 5.0f;
+                    target = _patrolWaypoints[nav.WaypointIndex];
+                    toTarget = target - bot.Instance.transform.position;
+                    toTarget.y = 0f;
+                }
+
+                bool moving = toTarget.sqrMagnitude > 0.5f;
                 if (moving)
                 {
-                    bot.Instance.transform.position += direction.normalized * botMoveSpeed * Time.deltaTime;
+                    Vector3 desiredDir = toTarget.normalized;
+                    Vector3 steerDir = SteerAroundObstacles(bot.Instance.transform.position, desiredDir, nav);
+                    Vector3 nextPos = bot.Instance.transform.position + steerDir * (botMoveSpeed * Time.deltaTime);
+
+                    float clamped = arenaHalfSize - 1.5f;
+                    nextPos.x = Mathf.Clamp(nextPos.x, -clamped, clamped);
+                    nextPos.z = Mathf.Clamp(nextPos.z, -clamped, clamped);
+
+                    if (Physics.Raycast(nextPos + Vector3.up * 1.4f, Vector3.down, out RaycastHit groundHit, 4.0f))
+                    {
+                        if (Mathf.Abs(groundHit.point.y - bot.Instance.transform.position.y) <= 1.25f)
+                        {
+                            nextPos.y = groundHit.point.y;
+                        }
+                    }
+
+                    bot.Instance.transform.position = nextPos;
                     bot.Instance.transform.rotation = Quaternion.Slerp(
                         bot.Instance.transform.rotation,
-                        Quaternion.LookRotation(direction.normalized),
+                        Quaternion.LookRotation(steerDir),
                         6f * Time.deltaTime);
                 }
+
                 if (bot.Animator != null)
                 {
                     bot.Animator.SetFloat("Speed", moving ? botMoveSpeed : 0f);
                 }
             }
+        }
+
+        private Vector3 ResolveBotTarget(BotRuntime bot, BotNavState nav, int botIndex)
+        {
+            if (_mode == GameMode.Domination && _capturePoints.Count > 0)
+            {
+                return _capturePoints[botIndex % _capturePoints.Count];
+            }
+
+            if (_mode == GameMode.Story && _storyCheckpoints.Count > 0)
+            {
+                return _storyCheckpoints[botIndex % _storyCheckpoints.Count];
+            }
+
+            if (_patrolWaypoints.Count > 0 && nav != null)
+            {
+                if (Time.time >= nav.RetargetAt)
+                {
+                    nav.WaypointIndex = (nav.WaypointIndex + Random.Range(1, 4)) % _patrolWaypoints.Count;
+                    nav.RetargetAt = Time.time + Random.Range(4.0f, 7.5f);
+                }
+
+                return _patrolWaypoints[nav.WaypointIndex];
+            }
+
+            return bot.Team == TeamId.Alpha
+                ? (_bravoSpawns.Count > 0 ? _bravoSpawns[0] : Vector3.zero)
+                : (_alphaSpawns.Count > 0 ? _alphaSpawns[0] : Vector3.zero);
+        }
+
+        private Vector3 SteerAroundObstacles(Vector3 position, Vector3 desiredDir, BotNavState nav)
+        {
+            Vector3 probeOrigin = position + Vector3.up * 1.0f;
+            if (!Physics.SphereCast(probeOrigin, 0.35f, desiredDir, out RaycastHit hit, 2.2f))
+            {
+                return desiredDir;
+            }
+
+            // Do not steer away from sliding doors (they open automatically) or players/bots.
+            if (hit.collider.GetComponentInParent<ArenaDoor>() != null || hit.collider.GetComponentInParent<BotCombatant>() != null)
+            {
+                return desiredDir;
+            }
+
+            Vector3 rightSide = Quaternion.Euler(0f, 55f, 0f) * desiredDir;
+            if (!Physics.Raycast(probeOrigin, rightSide, 2.2f))
+            {
+                return rightSide;
+            }
+
+            Vector3 leftSide = Quaternion.Euler(0f, -55f, 0f) * desiredDir;
+            if (!Physics.Raycast(probeOrigin, leftSide, 2.2f))
+            {
+                return leftSide;
+            }
+
+            if (nav != null && _patrolWaypoints.Count > 0)
+            {
+                nav.WaypointIndex = (nav.WaypointIndex + 1) % _patrolWaypoints.Count;
+                nav.RetargetAt = Time.time + 3.0f;
+            }
+
+            return Quaternion.Euler(0f, 110f, 0f) * desiredDir;
         }
 
         private static void DemoteExistingSceneCameras()
@@ -240,75 +382,11 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        private Renderer CreateObjectiveBeacon(string name, Vector3 position, Color color)
+        private sealed class BotNavState
         {
-            GameObject point = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            point.name = name;
-            point.transform.position = position;
-            point.transform.localScale = new Vector3(2.4f, 0.10f, 2.4f);
-            if (point.TryGetComponent(out Collider col))
-            {
-                col.enabled = false;
-            }
-            Renderer renderer = point.GetComponent<Renderer>();
-            renderer.sharedMaterial = CreateColorMaterial(color);
-            return renderer;
-        }
-
-        private void CreateCapturePoint(string name, Vector3 position)
-        {
-            GameObject point = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            point.name = name;
-            point.transform.position = position;
-            point.transform.localScale = new Vector3(2f, 0.08f, 2f);
-            point.GetComponent<Renderer>().sharedMaterial = CreateColorMaterial(new Color(0.95f, 0.75f, 0.18f));
-        }
-
-        private void CreatePrimitiveCube(string name, Vector3 position, Vector3 scale, int hex)
-        {
-            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cube.name = name;
-            cube.transform.position = position;
-            cube.transform.localScale = scale;
-            cube.GetComponent<Renderer>().sharedMaterial = CreateColorMaterial(ColorFromHex(hex));
-        }
-
-        private static Material CreateColorMaterial(Color color)
-        {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null)
-            {
-                shader = Shader.Find("Standard");
-            }
-
-            var material = new Material(shader);
-            material.color = color;
-            material.name = "ArenaRuntime_" + ColorUtility.ToHtmlStringRGB(color);
-            return material;
-        }
-
-        private static Color ColorFromHex(int hex)
-        {
-            return new Color(((hex >> 16) & 0xff) / 255f, ((hex >> 8) & 0xff) / 255f, (hex & 0xff) / 255f);
-        }
-
-        private void SetupArenaLighting()
-        {
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.38f, 0.44f, 0.52f);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 42f;
-            RenderSettings.fogEndDistance = 92f;
-            RenderSettings.fogColor = new Color(0.25f, 0.31f, 0.38f);
-
-            var lightGo = new GameObject("Arena_DirectionalLight");
-            Light light = lightGo.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.color = new Color(1f, 0.92f, 0.78f);
-            light.intensity = 1.15f;
-            light.shadows = LightShadows.Hard;
-            lightGo.transform.rotation = Quaternion.Euler(52f, -32f, 0f);
+            public BotCombatant Combatant;
+            public int WaypointIndex;
+            public float RetargetAt;
         }
 
         public readonly struct BotRuntime

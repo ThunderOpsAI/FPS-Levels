@@ -193,15 +193,34 @@ namespace VanguardBreach.View.Integration
                 trimController = instanceRoot.AddComponent<TeamColorTrimController>();
             }
 
+            Renderer primaryRenderer = instanceRoot.GetComponentInChildren<Renderer>();
+            Renderer trimBandRenderer = primaryRenderer;
+            Renderer[] explicitTrimRenderers = null;
+            List<Material> ownedMaterials = null;
+
+            bool singleMaterialArmor = primaryRenderer != null
+                && primaryRenderer.sharedMaterials != null
+                && primaryRenderer.sharedMaterials.Length <= definition.TeamColorTrimMaterialSlot;
+            if (singleMaterialArmor)
+            {
+                // Preserve the character's dark armor material instead of tinting the whole body solid blue/red.
+                ownedMaterials = new List<Material>(1);
+                Renderer visorTrim = AttachAccentVisorTrim(instanceRoot.transform, definition.Id, team, ownedMaterials);
+                if (visorTrim != null)
+                {
+                    trimBandRenderer = visorTrim;
+                    explicitTrimRenderers = new[] { visorTrim };
+                }
+            }
+
             trimController.Configure(
                 initialTeam: team,
                 materialSlot: definition.TeamColorTrimMaterialSlot,
                 propertyName: definition.TeamColorTrimPropertyName,
-                trimRenderers: null,
+                trimRenderers: explicitTrimRenderers,
                 tintUrpLit: true);
 
             TextMeshPro nameplate = CreateNameplate(instanceRoot.transform, definition, team, localHeight: 2.15f);
-            Renderer primaryRenderer = instanceRoot.GetComponentInChildren<Renderer>();
 
             OperatorCharacterInstance handle = instanceRoot.GetComponent<OperatorCharacterInstance>();
             if (handle == null)
@@ -216,10 +235,70 @@ namespace VanguardBreach.View.Integration
                 trimController: trimController,
                 nameplateText: nameplate,
                 bodyRenderer: primaryRenderer,
-                trimBandRenderer: primaryRenderer,
-                ownedRuntimeMaterials: null);
+                trimBandRenderer: trimBandRenderer,
+                ownedRuntimeMaterials: ownedMaterials);
 
             return handle;
+        }
+
+        private static Renderer AttachAccentVisorTrim(
+            Transform root,
+            string operatorId,
+            TeamAffiliation team,
+            List<Material> ownedMaterials)
+        {
+            Transform anchor = null;
+            Animator animator = root.GetComponentInChildren<Animator>();
+            if (animator != null && animator.isHuman)
+            {
+                anchor = animator.GetBoneTransform(HumanBodyBones.Head);
+            }
+
+            GameObject trimObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            trimObj.name = "VanguardTeamTrim";
+            if (anchor != null)
+            {
+                trimObj.transform.SetParent(anchor, worldPositionStays: false);
+                trimObj.transform.localPosition = new Vector3(0f, 0.06f, 0.11f);
+            }
+            else
+            {
+                trimObj.transform.SetParent(root, worldPositionStays: false);
+                trimObj.transform.localPosition = new Vector3(0f, 1.54f, 0.14f);
+            }
+
+            trimObj.transform.localScale = new Vector3(0.18f, 0.045f, 0.08f);
+
+            Collider trimCollider = trimObj.GetComponent<Collider>();
+            if (trimCollider != null)
+            {
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(trimCollider);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(trimCollider);
+                }
+            }
+
+            Shader trimShader = TacticalShaderIds.FindUrpShaderOrFallback(
+                TacticalShaderIds.UrpUnlitFallbackShaderName,
+                useUnlitFallback: true);
+            var trimMat = new Material(trimShader)
+            {
+                name = $"Mat_VanguardTeamTrim_{operatorId}"
+            };
+            trimMat.SetColor(TacticalShaderIds.BaseColor, TeamColorTrimApplier.GetTeamTrimColor(team));
+            ownedMaterials.Add(trimMat);
+
+            Renderer trimRenderer = trimObj.GetComponent<Renderer>();
+            if (trimRenderer != null)
+            {
+                trimRenderer.sharedMaterial = trimMat;
+            }
+
+            return trimRenderer;
         }
 
         private static OperatorCharacterInstance BuildPlaceholderOperatorRig(

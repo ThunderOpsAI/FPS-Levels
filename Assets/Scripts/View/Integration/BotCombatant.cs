@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using FPS.Core.Match;
 using UnityEngine;
 
@@ -5,8 +6,11 @@ namespace VanguardBreach.View.Integration
 {
     public sealed class BotCombatant : MonoBehaviour
     {
+        private static readonly List<BotCombatant> s_activeBots = new List<BotCombatant>();
+        public static IReadOnlyList<BotCombatant> ActiveBots => s_activeBots;
+
         [SerializeField] private float maxHealth = 100f;
-        [SerializeField] private float fireRange = 24f;
+        [SerializeField] private float fireRange = 42f;
         [SerializeField] private float fireInterval = 1.15f;
 
         private float _health;
@@ -16,6 +20,8 @@ namespace VanguardBreach.View.Integration
         private TeamId _team;
         private GameObject _localPlayer;
         private ArenaMatchRuntime _matchRuntime;
+        private Transform _muzzleTransform;
+        private WeaponMuzzleVfx _muzzleVfx;
 
         public float Health => _health;
         public TeamId Team => _team;
@@ -26,6 +32,29 @@ namespace VanguardBreach.View.Integration
             _team = team;
             _spawnPosition = spawnPosition;
             _health = maxHealth;
+            _nextFireTime = Time.time + Random.Range(0.25f, fireInterval);
+        }
+
+        private void OnEnable()
+        {
+            if (!s_activeBots.Contains(this))
+            {
+                s_activeBots.Add(this);
+            }
+        }
+
+        private void OnDisable()
+        {
+            s_activeBots.Remove(this);
+        }
+
+        public void SetMuzzleTransform(Transform muzzleTransform)
+        {
+            _muzzleTransform = muzzleTransform;
+            if (_muzzleVfx == null)
+            {
+                _muzzleVfx = GetComponent<WeaponMuzzleVfx>() ?? gameObject.AddComponent<WeaponMuzzleVfx>();
+            }
         }
 
         private void Update()
@@ -66,7 +95,7 @@ namespace VanguardBreach.View.Integration
             toPlayer.y = 0f;
             float distance = toPlayer.magnitude;
 
-            if (distance <= fireRange)
+            if (distance <= fireRange && toPlayer.sqrMagnitude > 0.001f)
             {
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(toPlayer.normalized), 8f * Time.deltaTime);
                 if (Time.time >= _nextFireTime)
@@ -79,21 +108,33 @@ namespace VanguardBreach.View.Integration
 
         private void AttemptFire(float distance)
         {
-            Vector3 origin = transform.position + Vector3.up * 1.1f;
-            Vector3 target = _localPlayer.transform.position + Vector3.up * 1.2f;
-            Vector3 direction = (target - origin).normalized;
+            Vector3 eyeOrigin = transform.position + Vector3.up * 1.35f;
+            Vector3 target = _localPlayer.transform.position + Vector3.up * 1.25f;
+            Vector3 direction = (target - eyeOrigin).normalized;
+            Vector3 vfxOrigin = _muzzleTransform != null
+                ? _muzzleTransform.position
+                : transform.position + Vector3.up * 1.25f + transform.forward * 0.4f;
+            Vector3 tracerTarget = eyeOrigin + direction * fireRange;
 
-            if (Physics.Raycast(origin, direction, out RaycastHit hit, fireRange))
+            if (Physics.Raycast(eyeOrigin, direction, out RaycastHit hit, fireRange))
             {
+                tracerTarget = hit.point;
                 if (hit.collider.transform.root == _localPlayer.transform)
                 {
-                    float accuracyFactor = Mathf.Clamp01(1f - (distance - 5f) / 30f);
-                    if (Random.value <= accuracyFactor * 0.32f)
+                    float accuracyFactor = Mathf.Clamp01(1f - (distance - 6f) / 36f);
+                    if (Random.value <= accuracyFactor * 0.34f)
                     {
                         ApplyLocalPlayerDamage(8f);
                     }
                 }
             }
+
+            if (_muzzleVfx == null)
+            {
+                _muzzleVfx = GetComponent<WeaponMuzzleVfx>() ?? gameObject.AddComponent<WeaponMuzzleVfx>();
+            }
+
+            _muzzleVfx.PlayShot(vfxOrigin, direction, tracerTarget);
         }
 
         private static void ApplyLocalPlayerDamage(float damage)
@@ -121,8 +162,7 @@ namespace VanguardBreach.View.Integration
                     runtime.RecordElimination(fromLocalPlayer ? 0 : -1, gameObject.name);
                 }
 
-                transform.localScale = new Vector3(transform.localScale.x, 0.18f, transform.localScale.z);
-                transform.position = new Vector3(transform.position.x, 0.18f, transform.position.z);
+                SetCombatantVisualsActive(false);
                 _respawnTime = 3f;
             }
         }
@@ -130,8 +170,29 @@ namespace VanguardBreach.View.Integration
         private void Respawn()
         {
             _health = maxHealth;
-            transform.localScale = Vector3.one;
             transform.position = _spawnPosition;
+            SetCombatantVisualsActive(true);
+        }
+
+        private void SetCombatantVisualsActive(bool active)
+        {
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null)
+                {
+                    renderers[i].enabled = active;
+                }
+            }
+
+            Collider[] colliders = GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] != null)
+                {
+                    colliders[i].enabled = active;
+                }
+            }
         }
     }
 }

@@ -1,0 +1,5 @@
+*
+!vercel.json
+!Builds/
+!Builds/WebGL/
+!Builds/WebGL/**

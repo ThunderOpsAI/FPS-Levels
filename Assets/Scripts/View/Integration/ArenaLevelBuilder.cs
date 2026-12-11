@@ -1,0 +1,546 @@
+using System.Collections.Generic;
+using FPS.Core.Match;
+using UnityEngine;
+using VanguardBreach.View.Art;
+
+namespace VanguardBreach.View.Integration
+{
+    /// <summary>
+    /// Procedural 72m x 72m multi-tier arena builder for Vanguard Breach.
+    /// Builds Alpha/Bravo bunkers with sliding blast doors, Central Core & Sniper Bridge,
+    /// West Cargo Bay interiors with skylight, East Foundry multi-tier catwalks,
+    /// ziplines, jump pads, and grapple anchors.
+    /// </summary>
+    public static class ArenaLevelBuilder
+    {
+        public sealed class BuildOutput
+        {
+            public readonly List<Vector3> AlphaSpawns = new List<Vector3>();
+            public readonly List<Vector3> BravoSpawns = new List<Vector3>();
+            public readonly List<Vector3> CapturePoints = new List<Vector3>();
+            public readonly List<Vector3> StoryCheckpoints = new List<Vector3>();
+            public readonly List<Renderer> StoryCheckpointRenderers = new List<Renderer>();
+            public readonly List<Vector3> StoryAmbushPositions = new List<Vector3>();
+            public readonly List<Vector3> PatrolWaypoints = new List<Vector3>();
+        }
+
+        private sealed class Palette
+        {
+            public Material FloorTrim;
+            public Material AlphaTrim;
+            public Material BravoTrim;
+            public Material WallMat;
+            public Material DeckMat;
+            public Material CoverMat;
+            public Material DoorLeafMat;
+            public Material JumpPadMat;
+            public Material ZiplineMat;
+            public Material AnchorMat;
+        }
+
+        public static BuildOutput Build(float arenaHalfSize, GameMode mode)
+        {
+            var output = new BuildOutput();
+            float half = Mathf.Max(28f, arenaHalfSize);
+            var root = new GameObject("Arena_Geometry").transform;
+
+            SetupLighting();
+            Palette palette = CreatePalette();
+
+            // 1. Floor & 11m Fortress Perimeter Walls (72m x 72m)
+            CreateBox(root, "Arena_Floor", new Vector3(0f, -0.1f, 0f), new Vector3(half * 2f, 0.2f, half * 2f), palette.FloorTrim);
+            CreateBox(root, "Arena_Wall_North", new Vector3(0f, 5.5f, half), new Vector3(half * 2f + 0.6f, 11f, 0.6f), palette.WallMat);
+            CreateBox(root, "Arena_Wall_South", new Vector3(0f, 5.5f, -half), new Vector3(half * 2f + 0.6f, 11f, 0.6f), palette.WallMat);
+            CreateBox(root, "Arena_Wall_West", new Vector3(-half, 5.5f, 0f), new Vector3(0.6f, 11f, half * 2f), palette.WallMat);
+            CreateBox(root, "Arena_Wall_East", new Vector3(half, 5.5f, 0f), new Vector3(0.6f, 11f, half * 2f), palette.WallMat);
+
+            // 2. Alpha Spawn Base (South-West Quadrant)
+            BuildBaseBunker(
+                root,
+                prefix: "AlphaBase",
+                centerX: -24f,
+                centerZ: -24f,
+                sign: 1f,
+                deckMat: palette.AlphaTrim,
+                wallMat: palette.WallMat,
+                doorMat: palette.DoorLeafMat);
+
+            // Ramp up to Alpha Overlook (y = 0 -> 4.5)
+            CreateRamp(root, "Alpha_OverlookRamp", new Vector3(-33f, 0f, -6f), new Vector3(-33f, 4.5f, -17f), 3.6f, palette.DeckMat);
+
+            // 3. Bravo Spawn Base (North-East Quadrant)
+            BuildBaseBunker(
+                root,
+                prefix: "BravoBase",
+                centerX: 24f,
+                centerZ: 24f,
+                sign: -1f,
+                deckMat: palette.BravoTrim,
+                wallMat: palette.WallMat,
+                doorMat: palette.DoorLeafMat);
+
+            // Ramp up to Bravo Overlook (y = 0 -> 4.5)
+            CreateRamp(root, "Bravo_OverlookRamp", new Vector3(33f, 0f, 6f), new Vector3(33f, 4.5f, 17f), 3.6f, palette.DeckMat);
+
+            // 4. Central Core Atrium + Mid Platform (y=4.5) + Sniper Bridge (y=8.5)
+            BuildCentralCore(root, palette);
+
+            // 5. West Wing: Cargo Bay Interior Rooms + Skylight Roof (y=5.0)
+            BuildCargoBayWest(root, palette);
+
+            // 6. East Wing: Foundry Security Room + High Catwalks (y=4.5 & y=8.5)
+            BuildFoundryEast(root, palette);
+
+            // 7. Ground-Level Tactical Cover Clusters
+            BuildGroundCover(root, palette);
+
+            // 8. Ziplines (4 bidirectional elevated cables)
+            CreateZipline(root, "Zipline_AlphaToCargo", new Vector3(-24f, 4.7f, -17.5f), new Vector3(-24f, 5.2f, 2.5f), palette.ZiplineMat, palette.AnchorMat);
+            CreateZipline(root, "Zipline_BravoToFoundry", new Vector3(24f, 4.7f, 17.5f), new Vector3(24f, 4.7f, -8.5f), palette.ZiplineMat, palette.AnchorMat);
+            CreateZipline(root, "Zipline_CargoToBridge", new Vector3(-17.5f, 5.2f, 12f), new Vector3(-2.8f, 8.7f, 8f), palette.ZiplineMat, palette.AnchorMat);
+            CreateZipline(root, "Zipline_FoundryToBridge", new Vector3(23f, 8.7f, -2f), new Vector3(2.8f, 8.7f, -2f), palette.ZiplineMat, palette.AnchorMat);
+
+            // 9. Jump Pads (6 pads launching onto 4.5m and 8.5m tiers)
+            CreateJumpPad(root, "JumpPad_AlphaMid", new Vector3(-11f, 0.08f, -11f), new Vector3(4.5f, 13.8f, 4.5f), palette.JumpPadMat);
+            CreateJumpPad(root, "JumpPad_BravoMid", new Vector3(11f, 0.08f, 11f), new Vector3(-4.5f, 13.8f, -4.5f), palette.JumpPadMat);
+            CreateJumpPad(root, "JumpPad_AtriumWest", new Vector3(-8f, 0.08f, 0f), new Vector3(3.4f, 16.5f, 0f), palette.JumpPadMat);
+            CreateJumpPad(root, "JumpPad_AtriumEast", new Vector3(8f, 0.08f, 0f), new Vector3(-3.4f, 16.5f, 0f), palette.JumpPadMat);
+            CreateJumpPad(root, "JumpPad_CargoSkylight", new Vector3(-25f, 0.08f, 12f), new Vector3(0f, 15.0f, 2.5f), palette.JumpPadMat);
+            CreateJumpPad(root, "JumpPad_FoundryCatwalk", new Vector3(20f, 0.08f, 2f), new Vector3(2.6f, 16.5f, -2.5f), palette.JumpPadMat);
+
+            // 10. Grapple Anchors (12 glowing nodes for crisp mouse & touch grapple lock-on)
+            Vector3[] anchorCoords =
+            {
+                new Vector3(0f, 9.8f, 11f),
+                new Vector3(0f, 9.8f, -11f),
+                new Vector3(-17.5f, 5.6f, -17.5f),
+                new Vector3(-30.5f, 5.6f, -17.5f),
+                new Vector3(17.5f, 5.6f, 17.5f),
+                new Vector3(30.5f, 5.6f, 17.5f),
+                new Vector3(-25f, 6.2f, 8f),
+                new Vector3(-25f, 6.2f, 16f),
+                new Vector3(25f, 9.8f, -10.5f),
+                new Vector3(25f, 9.8f, 6.5f),
+                new Vector3(-14f, 7.6f, -14f),
+                new Vector3(14f, 7.6f, 14f)
+            };
+            for (int i = 0; i < anchorCoords.Length; i++)
+            {
+                CreateGrappleAnchor(root, "GrappleAnchor_" + (i + 1), anchorCoords[i], palette.AnchorMat);
+            }
+
+            // 11. Spawns, Mode Objectives, and Bot Patrol Waypoints
+            PopulateSpawnsAndObjectives(root, output, mode);
+
+            return output;
+        }
+
+        private static void BuildBaseBunker(
+            Transform root,
+            string prefix,
+            float centerX,
+            float centerZ,
+            float sign,
+            Material deckMat,
+            Material wallMat,
+            Material doorMat)
+        {
+            // Upper overlook deck (y = 4.5m)
+            CreateBox(root, prefix + "_OverlookDeck", new Vector3(centerX, 4.3f, centerZ), new Vector3(14f, 0.4f, 14f), deckMat);
+
+            // Front wall facing center with sliding blast door
+            float frontZ = centerZ + sign * 7f;
+            CreateDoorwayWall(root, prefix + "_FrontDoor", new Vector3(centerX, 0f, frontZ), wallLength: 14f, wallHeight: 4.3f, alignAlongX: true, wallMat, doorMat);
+
+            // Flank wall facing side lane with sliding blast door
+            float flankX = centerX + sign * 7f;
+            CreateDoorwayWall(root, prefix + "_FlankDoor", new Vector3(flankX, 0f, centerZ), wallLength: 14f, wallHeight: 4.3f, alignAlongX: false, wallMat, doorMat);
+
+            // Parapet half-walls on the overlook deck
+            CreateBox(root, prefix + "_ParapetFront", new Vector3(centerX, 5.0f, frontZ - sign * 0.25f), new Vector3(10f, 1.0f, 0.35f), wallMat);
+            CreateBox(root, prefix + "_ParapetFlank", new Vector3(flankX - sign * 0.25f, 5.0f, centerZ), new Vector3(0.35f, 1.0f, 10f), wallMat);
+        }
+
+        private static void BuildCentralCore(Transform root, Palette palette)
+        {
+            // Mid elevated platform (y = 4.5m)
+            CreateBox(root, "Core_MidPlatform", new Vector3(0f, 4.3f, 0f), new Vector3(12f, 0.4f, 12f), palette.DeckMat);
+            CreateRamp(root, "Core_SouthRamp", new Vector3(0f, 0f, -15f), new Vector3(0f, 4.5f, -6f), 3.6f, palette.DeckMat);
+            CreateRamp(root, "Core_NorthRamp", new Vector3(0f, 0f, 15f), new Vector3(0f, 4.5f, 6f), 3.6f, palette.DeckMat);
+
+            // Support columns for Upper Sniper Bridge
+            CreateBox(root, "Core_Pillar_SW", new Vector3(-2.6f, 4.15f, -10.4f), new Vector3(0.8f, 8.3f, 0.8f), palette.WallMat);
+            CreateBox(root, "Core_Pillar_SE", new Vector3(2.6f, 4.15f, -10.4f), new Vector3(0.8f, 8.3f, 0.8f), palette.WallMat);
+            CreateBox(root, "Core_Pillar_NW", new Vector3(-2.6f, 4.15f, 10.4f), new Vector3(0.8f, 8.3f, 0.8f), palette.WallMat);
+            CreateBox(root, "Core_Pillar_NE", new Vector3(2.6f, 4.15f, 10.4f), new Vector3(0.8f, 8.3f, 0.8f), palette.WallMat);
+
+            // Upper Sniper Bridge (y = 8.5m)
+            CreateBox(root, "Core_SniperBridge", new Vector3(0f, 8.3f, 0f), new Vector3(6f, 0.4f, 22f), palette.DeckMat);
+            CreateBox(root, "Core_BridgeParapet_W", new Vector3(-2.8f, 8.95f, 0f), new Vector3(0.35f, 0.9f, 16f), palette.CoverMat);
+            CreateBox(root, "Core_BridgeParapet_E", new Vector3(2.8f, 8.95f, 0f), new Vector3(0.35f, 0.9f, 16f), palette.CoverMat);
+
+            // Ground-level underpass cover beneath the Mid Platform
+            CreateBox(root, "Core_UnderCover_W", new Vector3(-4.2f, 0.9f, 0f), new Vector3(1.2f, 1.8f, 4.2f), palette.CoverMat);
+            CreateBox(root, "Core_UnderCover_E", new Vector3(4.2f, 0.9f, 0f), new Vector3(1.2f, 1.8f, 4.2f), palette.CoverMat);
+        }
+
+        private static void BuildCargoBayWest(Transform root, Palette palette)
+        {
+            // Enclosed Cargo Bay (x in [-33, -17], z in [2, 22]) with skylight opening in roof
+            CreateDoorwayWall(root, "Cargo_SouthDoor", new Vector3(-25f, 0f, 2f), wallLength: 16f, wallHeight: 4.8f, alignAlongX: true, palette.WallMat, palette.DoorLeafMat);
+            CreateDoorwayWall(root, "Cargo_EastDoor", new Vector3(-17f, 0f, 12f), wallLength: 20f, wallHeight: 4.8f, alignAlongX: false, palette.WallMat, palette.DoorLeafMat);
+            CreateBox(root, "Cargo_WestWall", new Vector3(-33f, 2.4f, 12f), new Vector3(0.6f, 4.8f, 20f), palette.WallMat);
+            CreateBox(root, "Cargo_NorthWall", new Vector3(-25f, 2.4f, 22f), new Vector3(16f, 4.8f, 0.6f), palette.WallMat);
+
+            // Split roof leaving a 6m x 8m skylight at (-25, 12)
+            CreateBox(root, "Cargo_Roof_S", new Vector3(-25f, 4.8f, 5f), new Vector3(16f, 0.4f, 6f), palette.DeckMat);
+            CreateBox(root, "Cargo_Roof_N", new Vector3(-25f, 4.8f, 19f), new Vector3(16f, 0.4f, 6f), palette.DeckMat);
+            CreateBox(root, "Cargo_Roof_W", new Vector3(-30.5f, 4.8f, 12f), new Vector3(5f, 0.4f, 8f), palette.DeckMat);
+            CreateBox(root, "Cargo_Roof_E", new Vector3(-19.5f, 4.8f, 12f), new Vector3(5f, 0.4f, 8f), palette.DeckMat);
+
+            // North ramp onto Cargo Bay roof (y = 0 -> 5.0)
+            CreateRamp(root, "Cargo_NorthRamp", new Vector3(-25f, 0f, 29f), new Vector3(-25f, 5.0f, 22f), 3.6f, palette.DeckMat);
+
+            // Interior cargo crates
+            CreateBox(root, "Cargo_Crate_1", new Vector3(-28.5f, 0.9f, 7.5f), new Vector3(2.2f, 1.8f, 2.2f), palette.CoverMat);
+            CreateBox(root, "Cargo_Crate_2", new Vector3(-21.5f, 0.9f, 16.5f), new Vector3(2.2f, 1.8f, 2.2f), palette.CoverMat);
+        }
+
+        private static void BuildFoundryEast(Transform root, Palette palette)
+        {
+            // Enclosed Security Room (x in [17, 31], z in [-22, -8])
+            CreateDoorwayWall(root, "Foundry_WestDoor", new Vector3(17f, 0f, -15f), wallLength: 14f, wallHeight: 4.3f, alignAlongX: false, palette.WallMat, palette.DoorLeafMat);
+            CreateDoorwayWall(root, "Foundry_NorthDoor", new Vector3(24f, 0f, -8f), wallLength: 14f, wallHeight: 4.3f, alignAlongX: true, palette.WallMat, palette.DoorLeafMat);
+            CreateBox(root, "Foundry_EastWall", new Vector3(31f, 2.15f, -15f), new Vector3(0.6f, 4.3f, 14f), palette.WallMat);
+            CreateBox(root, "Foundry_SouthWall", new Vector3(24f, 2.15f, -22f), new Vector3(14f, 4.3f, 0.6f), palette.WallMat);
+            CreateBox(root, "Foundry_Roof", new Vector3(24f, 4.3f, -15f), new Vector3(14f, 0.4f, 14f), palette.DeckMat);
+
+            // Ramp up to Foundry Roof
+            CreateRamp(root, "Foundry_RoofRamp", new Vector3(15.2f, 0f, -1f), new Vector3(15.2f, 4.5f, -11f), 3.2f, palette.DeckMat);
+
+            // High Foundry Catwalk (y = 8.5m)
+            CreateBox(root, "Foundry_CatwalkPillar_S", new Vector3(25f, 4.15f, -10f), new Vector3(0.9f, 8.3f, 0.9f), palette.WallMat);
+            CreateBox(root, "Foundry_CatwalkPillar_N", new Vector3(25f, 4.15f, 6f), new Vector3(0.9f, 8.3f, 0.9f), palette.WallMat);
+            CreateBox(root, "Foundry_HighCatwalk", new Vector3(25f, 8.3f, -2f), new Vector3(5f, 0.4f, 18f), palette.DeckMat);
+            CreateBox(root, "Foundry_CatwalkParapet", new Vector3(22.7f, 8.95f, -2f), new Vector3(0.35f, 0.9f, 14f), palette.CoverMat);
+        }
+
+        private static void BuildGroundCover(Transform root, Palette palette)
+        {
+            Vector3[] coverPositions =
+            {
+                new Vector3(-13f, 0.9f, -9f),
+                new Vector3(13f, 0.9f, 9f),
+                new Vector3(-11f, 0.9f, 14f),
+                new Vector3(11f, 0.9f, -14f),
+                new Vector3(-15f, 1.1f, -25f),
+                new Vector3(15f, 1.1f, 25f),
+                new Vector3(-28f, 1.1f, -6f),
+                new Vector3(28f, 1.1f, 6f),
+                new Vector3(0f, 0.9f, -24f),
+                new Vector3(0f, 0.9f, 24f)
+            };
+
+            for (int i = 0; i < coverPositions.Length; i++)
+            {
+                CreateBox(root, "Arena_Cover_" + i, coverPositions[i], new Vector3(3.8f, 1.8f, 1.3f), palette.CoverMat);
+            }
+        }
+
+        private static void PopulateSpawnsAndObjectives(Transform root, BuildOutput output, GameMode mode)
+        {
+            // Alpha & Bravo Spawns inside/beside their bunkers
+            for (int i = 0; i < 4; i++)
+            {
+                output.AlphaSpawns.Add(new Vector3(-27.5f + i * 2.2f, 0.5f, -24.5f));
+                output.BravoSpawns.Add(new Vector3(27.5f - i * 2.2f, 0.5f, 24.5f));
+            }
+
+            // Patrol waypoints covering ground lanes, doorways, and elevated ramps
+            output.PatrolWaypoints.AddRange(new[]
+            {
+                new Vector3(-24f, 0.5f, -13f),
+                new Vector3(-25f, 0.5f, 0f),
+                new Vector3(-25f, 0.5f, 12f),
+                new Vector3(-13f, 0.5f, 12f),
+                new Vector3(0f, 0.5f, -16f),
+                new Vector3(0f, 4.7f, 0f),
+                new Vector3(0f, 0.5f, 16f),
+                new Vector3(14f, 0.5f, -15f),
+                new Vector3(24f, 0.5f, -15f),
+                new Vector3(24f, 0.5f, -4f),
+                new Vector3(24f, 0.5f, 13f)
+            });
+
+            if (mode == GameMode.Domination)
+            {
+                output.CapturePoints.Add(new Vector3(-25f, 0.2f, 12f)); // A: West Cargo Bay interior
+                output.CapturePoints.Add(new Vector3(0f, 4.65f, 0f));  // B: Central Mid Platform
+                output.CapturePoints.Add(new Vector3(24f, 0.2f, -15f)); // C: East Foundry Security Room
+
+                for (int i = 0; i < output.CapturePoints.Count; i++)
+                {
+                    CreateCapturePoint(root, "CapturePoint_" + (char)('A' + i), output.CapturePoints[i]);
+                }
+            }
+            else if (mode == GameMode.Story)
+            {
+                output.StoryCheckpoints.Add(new Vector3(-25f, 0.3f, 12f)); // Checkpoint 1: Infiltrate Cargo Bay
+                output.StoryCheckpoints.Add(new Vector3(0f, 4.75f, 0f));   // Checkpoint 2: Secure Central Core
+                output.StoryCheckpoints.Add(new Vector3(24f, 0.3f, 24f));  // Checkpoint 3: Breach Bravo Bunker
+
+                for (int i = 0; i < output.StoryCheckpoints.Count; i++)
+                {
+                    output.StoryCheckpointRenderers.Add(
+                        CreateObjectiveBeacon(root, "StoryCheckpoint_" + (i + 1), output.StoryCheckpoints[i], new Color(0.18f, 0.85f, 0.98f)));
+                }
+
+                output.StoryAmbushPositions.AddRange(new[]
+                {
+                    new Vector3(-22f, 0.5f, 6f),
+                    new Vector3(-28f, 0.5f, 15f),
+                    new Vector3(-6f, 0.5f, -4f),
+                    new Vector3(5f, 4.7f, 2f),
+                    new Vector3(21f, 0.5f, -12f),
+                    new Vector3(24f, 0.5f, 19f)
+                });
+            }
+        }
+
+        private static void CreateDoorwayWall(
+            Transform parent,
+            string doorName,
+            Vector3 floorCenter,
+            float wallLength,
+            float wallHeight,
+            bool alignAlongX,
+            Material wallMat,
+            Material doorMat)
+        {
+            const float doorWidth = 3.2f;
+            const float doorHeight = 3.0f;
+            const float wallThickness = 0.6f;
+
+            Quaternion wallRot = alignAlongX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
+            Vector3 along = alignAlongX ? Vector3.right : Vector3.forward;
+
+            float pillarWidth = Mathf.Max(0.2f, (wallLength - doorWidth) * 0.5f);
+            float pillarOffset = doorWidth * 0.5f + pillarWidth * 0.5f;
+            Vector3 pillarScale = alignAlongX
+                ? new Vector3(pillarWidth, wallHeight, wallThickness)
+                : new Vector3(wallThickness, wallHeight, pillarWidth);
+
+            CreateBox(parent, doorName + "_PillarA", floorCenter - along * pillarOffset + Vector3.up * (wallHeight * 0.5f), pillarScale, wallMat);
+            CreateBox(parent, doorName + "_PillarB", floorCenter + along * pillarOffset + Vector3.up * (wallHeight * 0.5f), pillarScale, wallMat);
+
+            float lintelHeight = wallHeight - doorHeight;
+            if (lintelHeight > 0.1f)
+            {
+                Vector3 lintelScale = alignAlongX
+                    ? new Vector3(doorWidth, lintelHeight, wallThickness)
+                    : new Vector3(wallThickness, lintelHeight, doorWidth);
+                CreateBox(parent, doorName + "_Lintel", floorCenter + Vector3.up * (doorHeight + lintelHeight * 0.5f), lintelScale, wallMat);
+            }
+
+            var doorRoot = new GameObject(doorName);
+            doorRoot.transform.SetParent(parent, false);
+            doorRoot.transform.SetPositionAndRotation(floorCenter, wallRot);
+
+            float leafWidth = doorWidth * 0.5f;
+            GameObject leftLeaf = CreateBox(doorRoot.transform, "LeftLeaf", new Vector3(-leafWidth * 0.5f, doorHeight * 0.5f, 0f), new Vector3(leafWidth, doorHeight, 0.22f), doorMat);
+            GameObject rightLeaf = CreateBox(doorRoot.transform, "RightLeaf", new Vector3(leafWidth * 0.5f, doorHeight * 0.5f, 0f), new Vector3(leafWidth, doorHeight, 0.22f), doorMat);
+
+            GameObject statusStrip = CreateBox(doorRoot.transform, "StatusStrip", new Vector3(0f, doorHeight + 0.15f, 0f), new Vector3(1.2f, 0.14f, wallThickness + 0.08f), doorMat);
+            if (statusStrip.TryGetComponent(out Collider stripCol))
+            {
+                stripCol.enabled = false;
+            }
+
+            ArenaDoor door = doorRoot.AddComponent<ArenaDoor>();
+            door.Initialize(leftLeaf.transform, rightLeaf.transform, statusStrip.GetComponent<Renderer>(), slideDistance: 1.45f);
+        }
+
+        private static void CreateZipline(
+            Transform parent,
+            string name,
+            Vector3 startPoint,
+            Vector3 endPoint,
+            Material cableMat,
+            Material pylonMat)
+        {
+            var zipGo = new GameObject(name);
+            zipGo.transform.SetParent(parent, false);
+            zipGo.transform.position = (startPoint + endPoint) * 0.5f;
+
+            CreatePylon(zipGo.transform, "StartPylon", startPoint, pylonMat);
+            CreatePylon(zipGo.transform, "EndPylon", endPoint, pylonMat);
+
+            LineRenderer line = zipGo.AddComponent<LineRenderer>();
+            line.positionCount = 2;
+            line.SetPosition(0, startPoint);
+            line.SetPosition(1, endPoint);
+            line.startWidth = 0.07f;
+            line.endWidth = 0.07f;
+            line.useWorldSpace = true;
+            line.sharedMaterial = cableMat;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+
+            ArenaZipline zip = zipGo.AddComponent<ArenaZipline>();
+            zip.Initialize(startPoint, endPoint, rideSpeed: 19f);
+        }
+
+        private static void CreatePylon(Transform parent, string name, Vector3 pos, Material mat)
+        {
+            GameObject pylon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pylon.name = name;
+            pylon.transform.SetParent(parent, false);
+            pylon.transform.position = pos - Vector3.up * 0.25f;
+            pylon.transform.localScale = new Vector3(0.32f, 0.45f, 0.32f);
+            pylon.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        private static void CreateJumpPad(Transform parent, string name, Vector3 position, Vector3 launchVelocity, Material padMat)
+        {
+            GameObject padObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            padObj.name = name;
+            padObj.transform.SetParent(parent, false);
+            padObj.transform.position = position;
+            padObj.transform.localScale = new Vector3(2.6f, 0.10f, 2.6f);
+            if (padObj.TryGetComponent(out Collider col))
+            {
+                col.enabled = false;
+            }
+
+            padObj.GetComponent<Renderer>().sharedMaterial = padMat;
+            ArenaJumpPad jumpPad = padObj.AddComponent<ArenaJumpPad>();
+            jumpPad.Initialize(launchVelocity, triggerRadius: 1.65f);
+        }
+
+        private static void CreateGrappleAnchor(Transform parent, string name, Vector3 position, Material anchorMat)
+        {
+            GameObject node = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            node.name = name;
+            node.transform.SetParent(parent, false);
+            node.transform.position = position;
+            node.transform.localScale = Vector3.one * 0.55f;
+            if (node.TryGetComponent(out Collider col))
+            {
+                col.enabled = false;
+            }
+
+            node.GetComponent<Renderer>().sharedMaterial = anchorMat;
+            node.AddComponent<ArenaGrappleAnchor>();
+        }
+
+        private static void CreateRamp(Transform parent, string name, Vector3 startBottom, Vector3 endTop, float width, Material mat)
+        {
+            Vector3 delta = endTop - startBottom;
+            float length = delta.magnitude;
+            if (length < 0.05f)
+            {
+                return;
+            }
+
+            Quaternion rot = Quaternion.LookRotation(delta.normalized, Vector3.up);
+            Vector3 mid = (startBottom + endTop) * 0.5f;
+
+            GameObject ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            ramp.name = name;
+            ramp.transform.SetParent(parent, false);
+            ramp.transform.rotation = rot;
+            ramp.transform.localScale = new Vector3(width, 0.4f, length);
+            ramp.transform.position = mid - (rot * Vector3.up) * 0.2f;
+            ramp.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        private static GameObject CreateBox(Transform parent, string name, Vector3 position, Vector3 scale, Material mat)
+        {
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            box.transform.SetParent(parent, false);
+            box.transform.position = position;
+            box.transform.localScale = scale;
+            box.GetComponent<Renderer>().sharedMaterial = mat;
+            return box;
+        }
+
+        private static Renderer CreateObjectiveBeacon(Transform parent, string name, Vector3 position, Color color)
+        {
+            GameObject point = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            point.name = name;
+            point.transform.SetParent(parent, false);
+            point.transform.position = position;
+            point.transform.localScale = new Vector3(2.8f, 0.10f, 2.8f);
+            if (point.TryGetComponent(out Collider col))
+            {
+                col.enabled = false;
+            }
+
+            Renderer renderer = point.GetComponent<Renderer>();
+            renderer.sharedMaterial = CreateColorMaterial(color, unlit: true);
+            return renderer;
+        }
+
+        private static void CreateCapturePoint(Transform parent, string name, Vector3 position)
+        {
+            GameObject point = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            point.name = name;
+            point.transform.SetParent(parent, false);
+            point.transform.position = position;
+            point.transform.localScale = new Vector3(3.2f, 0.08f, 3.2f);
+            if (point.TryGetComponent(out Collider col))
+            {
+                col.enabled = false;
+            }
+
+            point.GetComponent<Renderer>().sharedMaterial = CreateColorMaterial(new Color(0.95f, 0.75f, 0.18f), unlit: true);
+        }
+
+        private static Palette CreatePalette()
+        {
+            return new Palette
+            {
+                FloorTrim = TacticalArenaLightingHelper.CreateArenaTrimMaterial(null, trimIntensity: 1.35f),
+                AlphaTrim = TacticalArenaLightingHelper.CreateArenaTrimMaterial(TeamAffiliation.Alpha, trimIntensity: 1.75f),
+                BravoTrim = TacticalArenaLightingHelper.CreateArenaTrimMaterial(TeamAffiliation.Bravo, trimIntensity: 1.75f),
+                WallMat = CreateColorMaterial(new Color(0.18f, 0.22f, 0.27f)),
+                DeckMat = CreateColorMaterial(new Color(0.24f, 0.29f, 0.35f)),
+                CoverMat = CreateColorMaterial(new Color(0.30f, 0.36f, 0.43f)),
+                DoorLeafMat = CreateColorMaterial(new Color(0.14f, 0.17f, 0.21f)),
+                JumpPadMat = CreateColorMaterial(new Color(0.14f, 0.95f, 0.62f), unlit: true),
+                ZiplineMat = CreateColorMaterial(new Color(0.95f, 0.80f, 0.24f), unlit: true),
+                AnchorMat = CreateColorMaterial(new Color(0.20f, 0.88f, 1.0f), unlit: true)
+            };
+        }
+
+        private static Material CreateColorMaterial(Color color, bool unlit = false)
+        {
+            string shaderName = unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit";
+            Shader shader = Shader.Find(shaderName)
+                ?? Shader.Find(unlit ? "Unlit/Color" : "Standard");
+
+            var material = new Material(shader)
+            {
+                name = "Arena_" + ColorUtility.ToHtmlStringRGB(color),
+                enableInstancing = true
+            };
+            material.color = color;
+            return material;
+        }
+
+        private static void SetupLighting()
+        {
+            var lightGo = new GameObject("Arena_DirectionalLight");
+            Light light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.shadows = LightShadows.Hard;
+            lightGo.transform.rotation = Quaternion.Euler(50f, -34f, 0f);
+
+            TacticalArenaLightingHelper.ApplyArenaLightingPreset(ArenaLightingPreset.NeonFoundry, light);
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = 68f;
+            RenderSettings.fogEndDistance = 148f;
+        }
+    }
+}
