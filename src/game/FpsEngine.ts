@@ -398,6 +398,10 @@ export class FpsEngine {
   private lastPointerX = 0;
   private lastPointerY = 0;
   private sensitivity = 1.0;
+  private touchMoveF = 0;
+  private touchMoveR = 0;
+  private touchJumpHeld = false;
+  private tdmStartingWeapon: WeaponId = 'm4a1';
 
   // Tactical Backpack & Utility Gear (Flashbang, Smoke, Frag, EMP Pulse, Motion Sensor)
   private tacticalBackpack = new TacticalBackpack();
@@ -1269,6 +1273,9 @@ export class FpsEngine {
     this.triggerHeld = false;
     this.isAiming = false;
     this.keys.clear();
+    this.touchMoveF = 0;
+    this.touchMoveR = 0;
+    this.touchJumpHeld = false;
     this.tdmPlayerRespawnTimer = 0;
     this.tdmSpawnProtectionTimer = 0;
     this.tdmRespawnQueue = [];
@@ -1308,10 +1315,15 @@ export class FpsEngine {
     this.pushHudSnapshot();
   }
 
-  public startTdmMatch(arenaId: MissionId, difficulty: BotDifficulty = 'standard'): void {
+  public startTdmMatch(
+    arenaId: MissionId,
+    difficulty: BotDifficulty = 'standard',
+    startingWeapon: WeaponId = 'm4a1',
+  ): void {
     audioEngine.unlock();
     this.gameMode = 'tdm';
     this.tdmDifficulty = difficulty;
+    this.tdmStartingWeapon = startingWeapon;
     this.matchCoinsEarned = 0;
     this.matchXpEarned = 0;
     if (this.missionId !== arenaId) {
@@ -1334,6 +1346,7 @@ export class FpsEngine {
     this.tdmBotSpawnCounter = 0;
 
     this.resetWorldEntities(true);
+    this.selectWeapon(startingWeapon);
     this.phase = 'playing';
     this.weaponMount.visible = true;
     this.triggerRadio(
@@ -1351,7 +1364,7 @@ export class FpsEngine {
 
   public restartCurrentMode(): void {
     if (this.gameMode === 'tdm') {
-      this.startTdmMatch(this.missionId, this.tdmDifficulty);
+      this.startTdmMatch(this.missionId, this.tdmDifficulty, this.tdmStartingWeapon);
     } else {
       this.startNewGame();
     }
@@ -1534,6 +1547,9 @@ export class FpsEngine {
     this.triggerHeld = false;
     this.isAiming = false;
     this.keys.clear();
+    this.touchMoveF = 0;
+    this.touchMoveR = 0;
+    this.touchJumpHeld = false;
     audioEngine.setJetpackThrust(false);
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
@@ -2053,6 +2069,96 @@ export class FpsEngine {
   // =========================================================================
   // INPUT HANDLERS
   // =========================================================================
+  public setTouchMoveInput(forward: number, right: number): void {
+    this.touchMoveF = THREE.MathUtils.clamp(forward, -1, 1);
+    this.touchMoveR = THREE.MathUtils.clamp(right, -1, 1);
+  }
+
+  public addTouchLookDelta(dx: number, dy: number): void {
+    if (this.phase !== 'playing') return;
+    const aimScale = this.isAiming
+      ? WEAPON_SPECS[this.activeWeapon].hasScopeOverlay
+        ? 0.26
+        : 0.58
+      : 1.0;
+    const sens = 0.0032 * this.sensitivity * aimScale;
+    this.playerYaw -= dx * sens;
+    this.playerPitch = THREE.MathUtils.clamp(
+      this.playerPitch - dy * sens,
+      -Math.PI * 0.46,
+      Math.PI * 0.46,
+    );
+  }
+
+  public setTouchFire(active: boolean): void {
+    if (this.phase !== 'playing') {
+      this.triggerHeld = false;
+      return;
+    }
+    audioEngine.unlock();
+    if (active) {
+      this.cancelWeaponInspect(false);
+      if (!this.triggerHeld) {
+        this.triggerJustPressed = true;
+      }
+    }
+    this.triggerHeld = active;
+  }
+
+  public setTouchAim(active: boolean): void {
+    if (this.phase !== 'playing') {
+      this.isAiming = false;
+      return;
+    }
+    if (active) this.cancelWeaponInspect(false);
+    this.isAiming = active;
+  }
+
+  public setTouchJump(pressed: boolean): void {
+    if (this.phase !== 'playing') {
+      this.touchJumpHeld = false;
+      this.jetpackActive = false;
+      return;
+    }
+    audioEngine.unlock();
+    if (pressed && !this.touchJumpHeld) {
+      if (this.grappleActive) {
+        this.cancelGrapple(true);
+        this.playerVel.y = 9.6;
+        this.grounded = false;
+        this.spaceReleasedInAir = false;
+        audioEngine.playJump();
+      } else if (this.grounded) {
+        this.playerVel.y = 8.4;
+        this.grounded = false;
+        this.spaceReleasedInAir = false;
+        audioEngine.playJump();
+      } else if (this.jetpackUnlocked && this.jetpackFuel > 0.05) {
+        this.jetpackActive = true;
+      }
+    } else if (!pressed && this.touchJumpHeld) {
+      if (!this.grounded) this.spaceReleasedInAir = true;
+      this.jetpackActive = false;
+      audioEngine.setJetpackThrust(false);
+    }
+    this.touchJumpHeld = pressed;
+  }
+
+  public triggerReload(): void {
+    if (this.phase !== 'playing') return;
+    this.tryStartReload();
+  }
+
+  public cycleNextWeapon(): void {
+    if (this.phase !== 'playing') return;
+    this.cycleWeapon(1);
+  }
+
+  public triggerGrapple(): void {
+    if (this.phase !== 'playing') return;
+    this.toggleGrapple();
+  }
+
   private handleResize(): void {
     if (this.disposed) return;
     const w = Math.max(1, this.container.clientWidth);
@@ -3162,8 +3268,8 @@ export class FpsEngine {
     const rightX = Math.cos(this.playerYaw);
     const rightZ = -Math.sin(this.playerYaw);
 
-    let inputF = 0;
-    let inputR = 0;
+    let inputF = this.touchMoveF;
+    let inputR = this.touchMoveR;
     if (this.keys.has('KeyW')) inputF += 1;
     if (this.keys.has('KeyS')) inputF -= 1;
     if (this.keys.has('KeyD')) inputR += 1;
@@ -3205,7 +3311,7 @@ export class FpsEngine {
       if (
         this.jetpackUnlocked &&
         !this.grounded &&
-        this.keys.has('Space') &&
+        (this.keys.has('Space') || this.touchJumpHeld) &&
         (this.spaceReleasedInAir || this.jetpackActive) &&
         this.jetpackFuel > 0.01
       ) {

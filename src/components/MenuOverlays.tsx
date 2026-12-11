@@ -74,8 +74,8 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
 
   if (hud.phase === 'paused') {
     return (
-      <div className="fixed inset-0 z-20 flex items-center justify-center p-6 bg-slate-950/68">
-        <div className="w-full max-w-md rounded-2xl bg-slate-950/96 border border-slate-700/80 p-7 shadow-2xl">
+      <div className="fixed inset-0 z-20 flex items-start sm:items-center justify-center p-4 sm:p-6 bg-slate-950/68 overflow-y-auto">
+        <div className="w-full max-w-md rounded-2xl bg-slate-950/96 border border-slate-700/80 p-5 sm:p-7 shadow-2xl my-2 sm:my-0">
           <div className="text-xs font-mono-tabular text-amber-400 font-bold">
             {isTdm
               ? `TEAM DEATHMATCH · ${hud.missionTitle}`

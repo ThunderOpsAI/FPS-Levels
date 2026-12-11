@@ -81,7 +81,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     DIFFICULTY_OPTIONS.find((diff) => diff.id === tdmDifficulty) ?? DIFFICULTY_OPTIONS[1];
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 bg-slate-950/60 backdrop-blur-[2px] overflow-y-auto">
+    <div className="fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 md:p-10 bg-slate-950/60 backdrop-blur-[2px] overflow-y-auto">
       <AssetLoadingBar progress={assetLoadProgress} />
       {/* Top Bar */}
       <header className="w-full max-w-6xl mx-auto flex items-center justify-between gap-4">
@@ -313,7 +313,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               className="px-6 py-3 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-display font-bold text-sm flex items-center gap-2 transition-colors whitespace-nowrap"
             >
               <Crosshair className="w-4 h-4" />
-              <span>Start TDM Match</span>
+              <span>Select Loadout &amp; Play</span>
             </button>
           </div>
         </section>

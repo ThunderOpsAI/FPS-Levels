@@ -4,6 +4,7 @@ import { MenuOverlays } from './components/MenuOverlays';
 import { MissionBriefing } from './components/MissionBriefing';
 import { MissionSummaryOverlay } from './components/MissionSummaryOverlay';
 import { StartScreen } from './components/StartScreen';
+import { TdmLoadoutOverlay } from './components/TdmLoadoutOverlay';
 import { createDefaultWeaponAttachments, createEmptyLoadout } from './game/attachments';
 import { audioEngine } from './game/audio';
 import { FpsEngine } from './game/FpsEngine';
@@ -302,7 +303,7 @@ export function App() {
   const engineRef = useRef<FpsEngine | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
-  const [menuView, setMenuView] = useState<'start' | 'briefing'>('start');
+  const [menuView, setMenuView] = useState<'start' | 'briefing' | 'tdm_loadout'>('start');
   const [tdmDifficulty, setTdmDifficulty] = useState<BotDifficulty>('standard');
   const [qualityTier, setQualityTier] = useState<QualityTier>(
     () => loadSavedQualityTier() ?? 'medium',
@@ -351,10 +352,19 @@ export function App() {
     engineRef.current?.startNewGame();
   }, []);
 
-  const handleStartTdmMatch = useCallback((arenaId: MissionId, difficulty: BotDifficulty) => {
+  const handleEnterTdmLoadout = useCallback((arenaId: MissionId, difficulty: BotDifficulty) => {
     setTdmDifficulty(difficulty);
-    engineRef.current?.startTdmMatch(arenaId, difficulty);
+    engineRef.current?.loadMission(arenaId, false);
+    setMenuView('tdm_loadout');
   }, []);
+
+  const handleConfirmTdmDeploy = useCallback(
+    (arenaId: MissionId, difficulty: BotDifficulty, startingWeapon: WeaponId) => {
+      setTdmDifficulty(difficulty);
+      engineRef.current?.startTdmMatch(arenaId, difficulty, startingWeapon);
+    },
+    [],
+  );
 
   const handleRestartCurrentMode = useCallback(() => {
     engineRef.current?.restartCurrentMode();
@@ -448,6 +458,38 @@ export function App() {
     engineRef.current?.activateKillstreak(id);
   }, []);
 
+  const handleTouchMove = useCallback((forward: number, right: number) => {
+    engineRef.current?.setTouchMoveInput(forward, right);
+  }, []);
+
+  const handleTouchLook = useCallback((dx: number, dy: number) => {
+    engineRef.current?.addTouchLookDelta(dx, dy);
+  }, []);
+
+  const handleTouchFire = useCallback((active: boolean) => {
+    engineRef.current?.setTouchFire(active);
+  }, []);
+
+  const handleTouchAimToggle = useCallback(() => {
+    engineRef.current?.setTouchAim(!hud.isAiming);
+  }, [hud.isAiming]);
+
+  const handleTouchJump = useCallback((pressed: boolean) => {
+    engineRef.current?.setTouchJump(pressed);
+  }, []);
+
+  const handleTouchReload = useCallback(() => {
+    engineRef.current?.triggerReload();
+  }, []);
+
+  const handleTouchSwapWeapon = useCallback(() => {
+    engineRef.current?.cycleNextWeapon();
+  }, []);
+
+  const handleTouchGrapple = useCallback(() => {
+    engineRef.current?.triggerGrapple();
+  }, []);
+
   const handleSetWeaponAttachment = useCallback(
     (weaponId: WeaponId, slot: AttachmentSlot, attachmentId: AttachmentId) => {
       engineRef.current?.setWeaponAttachment(weaponId, slot, attachmentId);
@@ -524,8 +566,26 @@ export function App() {
           onSelectArena={handleSelectMission}
           onSelectDifficulty={setTdmDifficulty}
           onEnterStoryMode={handleEnterStoryMode}
-          onStartTdmMatch={handleStartTdmMatch}
+          onStartTdmMatch={handleEnterTdmLoadout}
           onToggleMute={handleToggleMute}
+        />
+      )}
+
+      {!webglError && hud.phase === 'intro' && menuView === 'tdm_loadout' && (
+        <TdmLoadoutOverlay
+          hud={hud}
+          muted={muted}
+          selectedArena={hud.missionId}
+          tdmDifficulty={tdmDifficulty}
+          onSelectArena={handleSelectMission}
+          onSelectDifficulty={setTdmDifficulty}
+          onSetWeaponAttachment={handleSetWeaponAttachment}
+          onPurchaseWeapon={handlePurchaseWeapon}
+          onPurchaseSpecialAttachment={handlePurchaseSpecialAttachment}
+          onPurchaseSkill={handlePurchaseSkill}
+          onBackToStart={handleBackToStart}
+          onToggleMute={handleToggleMute}
+          onConfirmDeploy={handleConfirmTdmDeploy}
         />
       )}
 
@@ -563,6 +623,14 @@ export function App() {
           onToggleInspect={handleToggleInspect}
           onTriggerPing={handleTriggerPing}
           onActivateKillstreak={handleActivateKillstreak}
+          onTouchMove={handleTouchMove}
+          onTouchLook={handleTouchLook}
+          onTouchFire={handleTouchFire}
+          onTouchAimToggle={handleTouchAimToggle}
+          onTouchJump={handleTouchJump}
+          onTouchReload={handleTouchReload}
+          onTouchSwapWeapon={handleTouchSwapWeapon}
+          onTouchGrapple={handleTouchGrapple}
         />
       )}
 
@@ -574,6 +642,10 @@ export function App() {
             onReturnToBriefing={handleReturnToBriefing}
             onBackToStart={handleBackToStart}
             onDeployNextMission={handleDeployNextMission}
+            onSetWeaponAttachment={handleSetWeaponAttachment}
+            onPurchaseWeapon={handlePurchaseWeapon}
+            onPurchaseSpecialAttachment={handlePurchaseSpecialAttachment}
+            onPurchaseSkill={handlePurchaseSkill}
           />
         )}
 

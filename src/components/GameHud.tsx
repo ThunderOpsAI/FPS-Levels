@@ -33,6 +33,7 @@ import { Minimap } from './Minimap';
 import { ObjectiveTracker } from './ObjectiveTracker';
 import { TacticalGear } from './TacticalGear';
 import { TacticalPingOverlay } from './TacticalPingOverlay';
+import { TouchControls } from './TouchControls';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -49,6 +50,14 @@ interface GameHudProps {
   onToggleInspect: () => void;
   onTriggerPing: () => void;
   onActivateKillstreak: (id: KillstreakId) => void;
+  onTouchMove?: (forward: number, right: number) => void;
+  onTouchLook?: (dx: number, dy: number) => void;
+  onTouchFire?: (active: boolean) => void;
+  onTouchAimToggle?: () => void;
+  onTouchJump?: (pressed: boolean) => void;
+  onTouchReload?: () => void;
+  onTouchSwapWeapon?: () => void;
+  onTouchGrapple?: () => void;
 }
 
 const CARDINALS: { label: string; deg: number }[] = [
@@ -253,6 +262,14 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleInspect,
   onTriggerPing,
   onActivateKillstreak,
+  onTouchMove,
+  onTouchLook,
+  onTouchFire,
+  onTouchAimToggle,
+  onTouchJump,
+  onTouchReload,
+  onTouchSwapWeapon,
+  onTouchGrapple,
 }) => {
   const minimapLayout = useMinimapTacticalPings(hud.minimapLayout, hud.tacticalPings);
 
@@ -431,8 +448,90 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* MOBILE COMPACT TOP BAR (< md) */}
+      <div className="md:hidden fixed top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2">
+        {hud.gameMode === 'tdm' ? (
+          <div className="bg-slate-950/90 border border-sky-500/45 rounded-lg px-2.5 py-1.5 flex items-center gap-2 text-xs font-mono-tabular">
+            <span className="font-bold text-sky-400">A {hud.tdm.alphaScore}</span>
+            <span className="text-slate-600">-</span>
+            <span className="font-bold text-rose-400">B {hud.tdm.bravoScore}</span>
+            <span className="text-slate-600">·</span>
+            <span className="text-white font-bold">{tdmClockLabel}</span>
+            <span className="text-slate-600">·</span>
+            <span className="text-slate-300">
+              {hud.tdm.playerKills}/{hud.tdm.playerDeaths}
+            </span>
+          </div>
+        ) : (
+          <div className="bg-slate-950/90 border border-amber-500/45 rounded-lg px-2.5 py-1.5 text-xs font-mono-tabular truncate max-w-[65vw]">
+            <span className="font-bold text-amber-400">{hud.missionCode}</span>
+            <span className="text-slate-600 mx-1.5">·</span>
+            <span className="text-slate-200">
+              {hud.objectives.find((o) => o.active)?.title ?? hud.sectorName}
+            </span>
+          </div>
+        )}
+
+        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            className="h-8 w-8 flex items-center justify-center rounded-lg bg-slate-950/90 border border-slate-700/80 text-slate-200"
+          >
+            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={onPause}
+            aria-label="Pause game"
+            className="h-8 px-2.5 flex items-center gap-1 rounded-lg bg-slate-950/90 border border-slate-700/80 text-slate-200 text-xs font-medium"
+          >
+            <Pause className="w-3.5 h-3.5" />
+            <span>Pause</span>
+          </button>
+        </div>
+      </div>
+
+      {/* MOBILE COMPACT BOTTOM STATUS (< md) */}
+      <div className="md:hidden fixed bottom-2.5 left-1/2 -translate-x-1/2 z-10 bg-slate-950/88 border border-slate-700/80 rounded-lg px-3 py-1.5 flex items-center gap-2.5 text-[11px] font-mono-tabular whitespace-nowrap">
+        <span className={healthPct <= 30 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
+          HP {hud.health}
+        </span>
+        <span className="text-slate-600">·</span>
+        <span className="text-white font-bold">{activeWeaponData.shortLabel}</span>
+        <span className={isLowAmmo ? 'text-rose-400 font-bold' : 'text-sky-300 font-bold'}>
+          {activeWeaponData.ammo}/{activeWeaponData.reserveAmmo}
+        </span>
+      </div>
+
+      {/* MOBILE TOUCH CONTROLS (< md) */}
+      {onTouchMove &&
+        onTouchLook &&
+        onTouchFire &&
+        onTouchAimToggle &&
+        onTouchJump &&
+        onTouchReload &&
+        onTouchSwapWeapon &&
+        onTouchGrapple && (
+          <TouchControls
+            jetpackUnlocked={hud.jetpackUnlocked}
+            grappleReady={hud.grapple.ready}
+            isAiming={hud.isAiming}
+            onMoveInput={onTouchMove}
+            onLookDelta={onTouchLook}
+            onFireChange={onTouchFire}
+            onAimToggle={onTouchAimToggle}
+            onJumpChange={onTouchJump}
+            onReload={onTouchReload}
+            onSwapWeapon={onTouchSwapWeapon}
+            onDeployGear={onDeployGear}
+            onGrapple={onTouchGrapple}
+          />
+        )}
+
       {/* TOP-LEFT: Story ObjectiveTracker or TDM Scoreboard, Killstreaks + Notification Toasts */}
-      <div className="fixed top-4 left-4 flex flex-col gap-2.5 w-72">
+      <div className="hidden md:flex fixed top-4 left-4 flex-col gap-2.5 w-72">
         {hud.gameMode === 'tdm' ? (
           <div className="bg-slate-950/92 border border-sky-500/40 rounded-lg px-3.5 py-3 text-slate-100 shadow-lg">
             <div className="flex items-center justify-between text-[11px] font-mono-tabular">
@@ -510,7 +609,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* TOP-CENTER: Tactical Compass + Commander Radio Comms */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 w-[390px] max-w-[54vw]">
+      <div className="hidden md:flex fixed top-4 left-1/2 -translate-x-1/2 flex-col items-center gap-2 w-[390px] max-w-[54vw]">
         <div className="relative w-full h-10 bg-slate-950/88 border border-slate-700/80 rounded-lg overflow-hidden">
           <div className="absolute left-1/2 top-0 bottom-0 w-px bg-amber-400/75 -translate-x-1/2" />
 
@@ -633,7 +732,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* TOP-RIGHT: Controls, Radar & Combat Feed */}
-      <div className="fixed top-4 right-4 flex flex-col items-end gap-2.5">
+      <div className="hidden md:flex fixed top-4 right-4 flex-col items-end gap-2.5">
         <div className="pointer-events-auto flex items-center gap-2">
           <button
             type="button"
@@ -849,7 +948,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* BOTTOM-LEFT: AI Squad Orders, Grappling Hook, Jetpack & Health */}
-      <div className="fixed bottom-4 left-4 flex flex-col gap-2 w-64">
+      <div className="hidden md:flex fixed bottom-4 left-4 flex-col gap-2 w-64">
         {hud.squadMembers.length > 0 && (
           <div className="bg-slate-950/88 border border-slate-700/80 rounded-lg px-3.5 py-2">
             <div className="flex items-center justify-between text-xs">
@@ -956,7 +1055,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* BOTTOM-CENTER: Tactical Backpack, Utility Belt & Pointer-Lock Prompt */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">
+      <div className="hidden md:flex fixed bottom-4 left-1/2 -translate-x-1/2 flex-col items-center gap-2">
         {!hud.pointerLocked && (
           <button
             type="button"
@@ -979,7 +1078,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* BOTTOM-RIGHT: Weapon Inspection Detail Card & 6-Slot Realistic Arsenal */}
-      <div className="fixed bottom-4 right-4 flex flex-col items-end gap-2 w-80">
+      <div className="hidden md:flex fixed bottom-4 right-4 flex-col items-end gap-2 w-80">
         {hud.weaponInspect.active && (
           <div className="w-full bg-slate-950/92 border border-amber-500/65 rounded-lg px-3.5 py-2.5">
             <div className="flex items-center justify-between gap-2">
