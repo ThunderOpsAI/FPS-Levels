@@ -15,13 +15,20 @@ namespace VanguardBreach.View.UI
         public TouchInputBridge TouchInputBridge;
         public AutoFireCoordinator AutoFireCoordinator;
         public CombatJuiceFeedback CombatJuiceFeedback;
+        public TraversalJuiceFeedback TraversalJuiceFeedback;
         public HudLayoutEditorController EditorController;
+        public Level1SectorHudController SectorHudController;
         public ScrollRect SettingsScrollRect;
         public GameObject SettingsDrawerRoot;
         public GameObject InspectorBarRoot;
+        public GameObject TraversalPromptRoot;
+        public GameObject SectorProgressRoot;
         public TMP_Text ScoreBarText;
         public TMP_Text KillFeedText;
         public TMP_Text FireModeButtonLabel;
+        public TMP_Text TraversalPromptText;
+        public TMP_Text SectorProgressText;
+        public TMP_Text SectorHintText;
         public Dictionary<HudControlId, DraggableHudWidget> Widgets = new Dictionary<HudControlId, DraggableHudWidget>();
     }
 
@@ -79,7 +86,9 @@ namespace VanguardBreach.View.UI
             TouchInputBridge touchBridge = EnsureComponent<TouchInputBridge>(rootGo);
             AutoFireCoordinator autoFire = EnsureComponent<AutoFireCoordinator>(rootGo);
             CombatJuiceFeedback combatJuice = EnsureComponent<CombatJuiceFeedback>(rootGo);
+            TraversalJuiceFeedback traversalJuice = EnsureComponent<TraversalJuiceFeedback>(rootGo);
             HudLayoutEditorController editorController = EnsureComponent<HudLayoutEditorController>(rootGo);
+            Level1SectorHudController sectorHudController = EnsureComponent<Level1SectorHudController>(rootGo);
 
             // Safe area container leaving center combat viewport completely transparent.
             RectTransform safeAreaRoot = CreateFullStretchPanel("SafeAreaRoot", rootTransform);
@@ -87,8 +96,28 @@ namespace VanguardBreach.View.UI
             // Center Crosshair & Hitmarker Feedback (non-raycast, transparent center)
             BuildCenterReticle(safeAreaRoot);
 
+            // Context-Sensitive Traversal Prompt Banner (non-raycast, below center reticle)
+            GameObject traversalPromptRoot = BuildTraversalPromptBanner(
+                safeAreaRoot,
+                out Image traversalPromptBg,
+                out TMP_Text traversalPromptText);
+
             // Top Score / Match Timer Bar
             TMP_Text scoreBarText = BuildTopScoreBar(safeAreaRoot);
+
+            // Level 1 6-Sector Progress & Route Hint Readout (below TopScoreBar)
+            GameObject sectorProgressRoot = BuildSectorProgressPanel(
+                safeAreaRoot,
+                out TMP_Text sectorProgressText,
+                out TMP_Text sectorHintText);
+
+            sectorHudController.Bind(
+                traversalPromptRoot,
+                traversalPromptBg,
+                traversalPromptText,
+                sectorProgressRoot,
+                sectorProgressText,
+                sectorHintText);
 
             // Top-Right Corner Kill-Feed
             TMP_Text killFeedText = BuildKillFeedPanel(safeAreaRoot);
@@ -134,13 +163,20 @@ namespace VanguardBreach.View.UI
                 TouchInputBridge = touchBridge,
                 AutoFireCoordinator = autoFire,
                 CombatJuiceFeedback = combatJuice,
+                TraversalJuiceFeedback = traversalJuice,
                 EditorController = editorController,
+                SectorHudController = sectorHudController,
                 SettingsScrollRect = settingsScrollRect,
                 SettingsDrawerRoot = settingsRoot,
                 InspectorBarRoot = inspectorRoot,
+                TraversalPromptRoot = traversalPromptRoot,
+                SectorProgressRoot = sectorProgressRoot,
                 ScoreBarText = scoreBarText,
                 KillFeedText = killFeedText,
                 FireModeButtonLabel = fireModeLabel,
+                TraversalPromptText = traversalPromptText,
+                SectorProgressText = sectorProgressText,
+                SectorHintText = sectorHintText,
                 Widgets = widgets
             };
         }
@@ -272,6 +308,81 @@ namespace VanguardBreach.View.UI
             Image dotImg = dotGo.GetComponent<Image>();
             dotImg.color = new Color(1f, 1f, 1f, 0.85f);
             dotImg.raycastTarget = false;
+        }
+
+        private static GameObject BuildTraversalPromptBanner(
+            RectTransform safeAreaRoot,
+            out Image backgroundImage,
+            out TMP_Text promptText)
+        {
+            var bannerGo = new GameObject("TraversalPromptBanner", typeof(RectTransform), typeof(Image));
+            bannerGo.transform.SetParent(safeAreaRoot, false);
+            RectTransform rt = bannerGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.32f, 0.34f);
+            rt.anchorMax = new Vector2(0.68f, 0.41f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            backgroundImage = bannerGo.GetComponent<Image>();
+            backgroundImage.color = new Color(0.06f, 0.11f, 0.17f, 0.82f);
+            backgroundImage.raycastTarget = false;
+
+            promptText = CreateTmpText("PromptText", bannerGo.transform, string.Empty, 18f, TextAlignmentOptions.Center);
+            promptText.enableAutoSizing = true;
+            promptText.fontSizeMin = 12f;
+            promptText.fontSizeMax = 20f;
+            RectTransform trt = promptText.rectTransform;
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(10f, 4f);
+            trt.offsetMax = new Vector2(-10f, -4f);
+            promptText.raycastTarget = false;
+
+            bannerGo.SetActive(false);
+            return bannerGo;
+        }
+
+        private static GameObject BuildSectorProgressPanel(
+            RectTransform safeAreaRoot,
+            out TMP_Text sectorProgressText,
+            out TMP_Text sectorHintText)
+        {
+            var panelGo = new GameObject("Level1SectorProgressPanel", typeof(RectTransform), typeof(Image));
+            panelGo.transform.SetParent(safeAreaRoot, false);
+            RectTransform rt = panelGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.28f, 0.82f);
+            rt.anchorMax = new Vector2(0.72f, 0.89f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            Image bg = panelGo.GetComponent<Image>();
+            bg.color = new Color(0.05f, 0.08f, 0.13f, 0.68f);
+            bg.raycastTarget = false;
+
+            sectorProgressText = CreateTmpText("SectorProgressText", panelGo.transform, "SECTOR 1/6", 17f, TextAlignmentOptions.Left);
+            sectorProgressText.enableAutoSizing = true;
+            sectorProgressText.fontSizeMin = 12f;
+            sectorProgressText.fontSizeMax = 18f;
+            sectorProgressText.color = DraggableHudWidget.SelectionCyanColor;
+            RectTransform prt = sectorProgressText.rectTransform;
+            prt.anchorMin = new Vector2(0.03f, 0.05f);
+            prt.anchorMax = new Vector2(0.36f, 0.95f);
+            prt.offsetMin = Vector2.zero;
+            prt.offsetMax = Vector2.zero;
+            sectorProgressText.raycastTarget = false;
+
+            sectorHintText = CreateTmpText("SectorHintText", panelGo.transform, "CLEAR BREACH ENTRY", 15f, TextAlignmentOptions.Right);
+            sectorHintText.enableAutoSizing = true;
+            sectorHintText.fontSizeMin = 10f;
+            sectorHintText.fontSizeMax = 16f;
+            RectTransform hrt = sectorHintText.rectTransform;
+            hrt.anchorMin = new Vector2(0.38f, 0.05f);
+            hrt.anchorMax = new Vector2(0.97f, 0.95f);
+            hrt.offsetMin = Vector2.zero;
+            hrt.offsetMax = Vector2.zero;
+            sectorHintText.raycastTarget = false;
+
+            return panelGo;
         }
 
         private static TMP_Text BuildTopScoreBar(RectTransform safeAreaRoot)

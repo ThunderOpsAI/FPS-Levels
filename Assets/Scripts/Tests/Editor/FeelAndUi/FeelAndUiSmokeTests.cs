@@ -284,5 +284,101 @@ namespace VanguardBreach.Tests.FeelAndUi
             fireWidget.OnPointerUp(new PointerEventData(EventSystem.current));
             Assert.IsFalse(fireWidget.IsDragging);
         }
+
+        [Test]
+        public void TraversalJuiceFeedback_TriggersClimbMantleJumpPadAndHazardPulse_WithAudioDispatch()
+        {
+            var mockAudio = new MockAudioService();
+            mockAudio.InitializeAsync().GetAwaiter().GetResult();
+            ServiceLocator.Register<IAudioService>(mockAudio);
+
+            var go = new GameObject("TraversalJuiceTest");
+            _createdObjects.Add(go);
+            TraversalJuiceFeedback traversal = go.AddComponent<TraversalJuiceFeedback>();
+
+            traversal.TriggerClimbRungTick(1.0f);
+            Assert.AreEqual(1, traversal.ClimbRungTickCount);
+            Assert.AreEqual(TraversalJuiceFeedback.SfxClimbRungTick, mockAudio.LastPlayedSfx);
+            traversal.Tick(0.04f);
+            Assert.Greater(traversal.CurrentClimbBobOffset, 0f);
+
+            traversal.TriggerMantleVault(isVault: true, strength: 1.0f);
+            Assert.AreEqual(TraversalJuiceFeedback.SfxMantleVaultSurge, mockAudio.LastPlayedSfx);
+            traversal.Tick(0.08f);
+            Assert.Less(traversal.CurrentMantleDipOffset, 0f);
+            traversal.Tick(0.14f);
+            Assert.Greater(traversal.CurrentMantleDipOffset, 0f);
+
+            traversal.TriggerJumpPadLaunch(1.2f, 6.0f);
+            Assert.AreEqual(TraversalJuiceFeedback.SfxJumpPadLaunch, mockAudio.LastPlayedSfx);
+            traversal.Tick(0.06f);
+            Assert.Greater(traversal.CurrentJumpPadBurstOffset, 0f);
+            Assert.Greater(traversal.CurrentTraversalFovOffsetDegrees, 0f);
+
+            traversal.SetHazardZoneActive(true, 0.9f);
+            Assert.IsTrue(traversal.IsHazardZoneActive);
+            Assert.AreEqual(TraversalJuiceFeedback.SfxHazardZonePulse, mockAudio.LastPlayedSfx);
+            traversal.Tick(0.10f);
+            Assert.Greater(traversal.HazardPulseAlpha01, 0f);
+
+            traversal.SetHazardZoneActive(false);
+            traversal.Tick(1.00f);
+            Assert.IsFalse(traversal.IsHazardZoneActive);
+            Assert.AreEqual(0f, traversal.CurrentClimbBobOffset, 0.0001f);
+            Assert.AreEqual(0f, traversal.CurrentMantleDipOffset, 0.0001f);
+            Assert.AreEqual(0f, traversal.CurrentJumpPadBurstOffset, 0.0001f);
+            Assert.AreEqual(0f, traversal.HazardPulseAlpha01, 0.0001f);
+        }
+
+        [Test]
+        public void Level1SectorHud_UpdatesSectorProgress_AndTraversalPromptsWithoutBlockingCenterCrosshair()
+        {
+            TdmHudRefs refs = TdmHudBuilder.BuildHud();
+            _createdObjects.Add(refs.Canvas.gameObject);
+
+            Assert.NotNull(refs.TraversalJuiceFeedback);
+            Assert.NotNull(refs.SectorHudController);
+            Assert.NotNull(refs.TraversalPromptRoot);
+            Assert.NotNull(refs.TraversalPromptText);
+            Assert.NotNull(refs.SectorProgressRoot);
+            Assert.NotNull(refs.SectorProgressText);
+            Assert.NotNull(refs.SectorHintText);
+
+            // Prompt starts hidden and never blocks center crosshair (anchorMax.y < 0.5).
+            Assert.IsFalse(refs.SectorHudController.IsPromptVisible);
+            RectTransform promptRt = refs.TraversalPromptRoot.GetComponent<RectTransform>();
+            Assert.Less(promptRt.anchorMax.y, 0.5f);
+            Assert.IsFalse(refs.TraversalPromptRoot.GetComponent<Image>().raycastTarget);
+            Assert.IsFalse(refs.TraversalPromptText.raycastTarget);
+
+            // Sector panel stays above center crosshair (anchorMin.y > 0.5).
+            RectTransform sectorRt = refs.SectorProgressRoot.GetComponent<RectTransform>();
+            Assert.Greater(sectorRt.anchorMin.y, 0.5f);
+            Assert.IsFalse(refs.SectorProgressRoot.GetComponent<Image>().raycastTarget);
+
+            // Verify 6-sector readout and clamping.
+            refs.SectorHudController.SetSectorProgress(4, 6, "USE JUMP PAD TO UPPER CATWALK");
+            Assert.AreEqual(4, refs.SectorHudController.CurrentSector);
+            Assert.AreEqual("SECTOR 4/6", refs.SectorProgressText.text);
+            Assert.AreEqual("USE JUMP PAD TO UPPER CATWALK", refs.SectorHintText.text);
+
+            refs.SectorHudController.SetSectorProgress(99, 6, "EXTRACTION");
+            Assert.AreEqual(6, refs.SectorHudController.CurrentSector);
+            Assert.AreEqual("SECTOR 6/6", refs.SectorProgressText.text);
+
+            // Verify context-sensitive prompts & hazard warning.
+            refs.SectorHudController.ShowTraversalPrompt(Level1SectorHudController.PromptClimbLadder);
+            Assert.IsTrue(refs.SectorHudController.IsPromptVisible);
+            Assert.IsFalse(refs.SectorHudController.IsHazardPromptActive);
+            Assert.AreEqual("[F] CLIMB LADDER", refs.TraversalPromptText.text);
+
+            refs.SectorHudController.ShowTraversalPrompt(Level1SectorHudController.PromptHazardZone, isHazardWarning: true);
+            Assert.IsTrue(refs.SectorHudController.IsPromptVisible);
+            Assert.IsTrue(refs.SectorHudController.IsHazardPromptActive);
+            Assert.AreEqual("HAZARD ZONE", refs.TraversalPromptText.text);
+
+            refs.SectorHudController.HideTraversalPrompt();
+            Assert.IsFalse(refs.SectorHudController.IsPromptVisible);
+        }
     }
 }
