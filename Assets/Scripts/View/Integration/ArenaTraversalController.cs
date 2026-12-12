@@ -1,5 +1,8 @@
+using FPS.Core.Story;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using VanguardBreach.View.Feel;
+using VanguardBreach.View.UI;
 
 namespace VanguardBreach.View.Integration
 {
@@ -59,7 +62,16 @@ namespace VanguardBreach.View.Integration
         // Nearby prompt state
         private string _interactPrompt = string.Empty;
 
-        public bool IsOverridingMovement => _isGrappling || _activeZipline != null;
+        // Ladder / Mantle / Vault / Hazard state
+        private ArenaLadder _activeLadder;
+        private float _ladderRungAccum;
+        private bool _inHazardZone;
+        private float _hazardTickTimer;
+        private TraversalJuiceFeedback _traversalJuice;
+        private Level1SectorHudController _sectorHud;
+        private ArenaMatchRuntime _matchRuntime;
+
+        public bool IsOverridingMovement => _isGrappling || _activeZipline != null || _activeLadder != null;
         public bool IsJetting => _isJetting;
 
         private void Awake()
@@ -69,6 +81,9 @@ namespace VanguardBreach.View.Integration
             _touch = GetComponent<ArenaTouchControls>();
             _jetFuel = maxJetFuel;
             _blinkCharges = blinkMaxCharges;
+            _traversalJuice = UnityEngine.Object.FindFirstObjectByType<TraversalJuiceFeedback>();
+            _sectorHud = UnityEngine.Object.FindFirstObjectByType<Level1SectorHudController>();
+            _matchRuntime = UnityEngine.Object.FindFirstObjectByType<ArenaMatchRuntime>();
         }
 
         private void OnDestroy()
@@ -100,6 +115,7 @@ namespace VanguardBreach.View.Integration
 
             TickCooldowns();
             UpdateJumpPads();
+            UpdateHazardZones();
             UpdateBlinkTrailAndFov();
 
             Keyboard kb = Keyboard.current;
@@ -145,6 +161,12 @@ namespace VanguardBreach.View.Integration
                 }
             }
 
+            if (_activeLadder != null)
+            {
+                TickLadder(kb, jumpPressed);
+                return;
+            }
+
             if (_activeZipline != null)
             {
                 TickZipline(jumpPressed);
@@ -154,6 +176,11 @@ namespace VanguardBreach.View.Integration
             if (_isGrappling)
             {
                 TickGrapple(jumpPressed);
+                return;
+            }
+
+            if (jumpPressed && TryMantleOrVault())
+            {
                 return;
             }
 
@@ -199,6 +226,54 @@ namespace VanguardBreach.View.Integration
 
                 _fps.SetExternalVelocity(launchVelocity);
                 _fovKick = 10f;
+                EnsureOptionalHudAndFeel();
+                _traversalJuice?.TriggerJumpPadLaunch(1.0f, 6.0f, false);
+                _matchRuntime?.RecordTraversalObstacle(LevelObstacleType.JumpPad);
+            }
+        }
+
+        private void UpdateHazardZones()
+        {
+            EnsureOptionalHudAndFeel();
+            bool inside = ArenaHazardZone.IsInsideAny(transform.position, out float dps);
+            if (inside)
+            {
+                if (!_inHazardZone)
+                {
+                    _inHazardZone = true;
+                    _hazardTickTimer = 0f;
+                    _traversalJuice?.SetHazardZoneActive(true, 1.0f);
+                    _matchRuntime?.RecordHazardZoneHit(dps * 0.5f);
+                }
+
+                _hazardTickTimer += Time.deltaTime;
+                if (_hazardTickTimer >= 0.75f)
+                {
+                    _hazardTickTimer = 0f;
+                    _traversalJuice?.TriggerHazardPulse(1.0f, false);
+                    _matchRuntime?.RecordHazardZoneHit(dps * 0.5f);
+                }
+            }
+            else if (_inHazardZone)
+            {
+                _inHazardZone = false;
+                _traversalJuice?.SetHazardZoneActive(false, 0f);
+            }
+        }
+
+        private void EnsureOptionalHudAndFeel()
+        {
+            if (_traversalJuice == null)
+            {
+                _traversalJuice = UnityEngine.Object.FindFirstObjectByType<TraversalJuiceFeedback>();
+            }
+            if (_sectorHud == null)
+            {
+                _sectorHud = UnityEngine.Object.FindFirstObjectByType<Level1SectorHudController>();
+            }
+            if (_matchRuntime == null)
+            {
+                _matchRuntime = UnityEngine.Object.FindFirstObjectByType<ArenaMatchRuntime>();
             }
         }
 
@@ -230,9 +305,48 @@ namespace VanguardBreach.View.Integration
 
         private void UpdateInteractPrompt()
         {
+            EnsureOptionalHudAndFeel();
+
+            if (_inHazardZone)
+            {
+                _interactPrompt = Level1SectorHudController.PromptHazardZone;
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: true);
+                return;
+            }
+
+            if (_activeLadder != null)
+            {
+                _interactPrompt = "[W/S] CLIMB  //  [SPACE] DISMOUNT";
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
+                return;
+            }
+
             if (_activeZipline != null)
             {
                 _interactPrompt = "[SPACE] DISMOUNT ZIPLINE";
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
+                return;
+            }
+
+            ArenaLadder ladder = ArenaLadder.FindNearest(transform.position + Vector3.up * 0.9f, 2.5f);
+            if (ladder != null)
+            {
+                _interactPrompt = Level1SectorHudController.PromptClimbLadder;
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
+                return;
+            }
+
+            if (ArenaMantleLedge.FindNearest(transform.position) != null)
+            {
+                _interactPrompt = Level1SectorHudController.PromptMantle;
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
+                return;
+            }
+
+            if (ArenaVaultBarricade.FindNearest(transform.position) != null)
+            {
+                _interactPrompt = Level1SectorHudController.PromptVault;
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
                 return;
             }
 
@@ -240,6 +354,7 @@ namespace VanguardBreach.View.Integration
             if (ArenaZipline.FindNearestEntry(eyePos, 3.6f, out _, out _, out _))
             {
                 _interactPrompt = "[F] RIDE ZIPLINE";
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
                 return;
             }
 
@@ -247,17 +362,39 @@ namespace VanguardBreach.View.Integration
             if (door != null)
             {
                 _interactPrompt = door.IsOpen ? "[F] CLOSE BLAST DOOR" : "[F] OPEN BLAST DOOR";
+                _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
                 return;
             }
 
             _interactPrompt = string.Empty;
+            _sectorHud?.HideTraversalPrompt();
         }
 
         private void HandleInteract()
         {
+            if (_activeLadder != null)
+            {
+                _activeLadder = null;
+                return;
+            }
+
             if (_activeZipline != null)
             {
                 DismountZipline(withJumpBoost: false);
+                return;
+            }
+
+            ArenaLadder ladder = ArenaLadder.FindNearest(transform.position + Vector3.up * 0.9f, 2.5f);
+            if (ladder != null)
+            {
+                _activeLadder = ladder;
+                _ladderRungAccum = 0f;
+                _isGrappling = false;
+                if (_grappleLine != null)
+                {
+                    _grappleLine.enabled = false;
+                }
+                _fps.SetExternalVelocity(Vector3.zero);
                 return;
             }
 
@@ -480,6 +617,90 @@ namespace VanguardBreach.View.Integration
             _blinkTrailTimer = 0.28f;
         }
 
+        private void TickLadder(Keyboard kb, bool jumpPressed)
+        {
+            if (_activeLadder == null)
+            {
+                return;
+            }
+
+            if (jumpPressed)
+            {
+                Vector3 pushOff = _activeLadder.ClimbNormal * 5.2f + Vector3.up * 6.0f;
+                _activeLadder = null;
+                _fps.SetExternalVelocity(pushOff);
+                return;
+            }
+
+            float verticalInput = 0f;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) verticalInput += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) verticalInput -= 1f;
+            }
+
+            float climbSpeed = 5.4f;
+            Vector3 move = Vector3.up * (verticalInput * climbSpeed * Time.deltaTime);
+            _cc.Move(move);
+
+            if (Mathf.Abs(verticalInput) > 0.1f)
+            {
+                _ladderRungAccum += Mathf.Abs(move.y);
+                if (_ladderRungAccum >= 0.65f)
+                {
+                    _ladderRungAccum = 0f;
+                    EnsureOptionalHudAndFeel();
+                    _traversalJuice?.TriggerClimbRungTick(1.0f, false);
+                }
+            }
+
+            if (transform.position.y >= _activeLadder.TopPosition.y - 0.15f)
+            {
+                Vector3 topVault = transform.forward * 4.5f + Vector3.up * 4.5f;
+                _activeLadder = null;
+                _fps.SetExternalVelocity(topVault);
+                EnsureOptionalHudAndFeel();
+                _traversalJuice?.TriggerMantleVault(isVault: false, strength: 1.0f, dispatchAudio: false);
+                _matchRuntime?.RecordTraversalObstacle(LevelObstacleType.LadderClimb);
+            }
+            else if (transform.position.y <= _activeLadder.BottomPosition.y - 0.35f && verticalInput < 0f)
+            {
+                _activeLadder = null;
+            }
+        }
+
+        private bool TryMantleOrVault()
+        {
+            ArenaMantleLedge ledge = ArenaMantleLedge.FindNearest(transform.position);
+            if (ledge != null)
+            {
+                Vector3 toTop = ledge.TopLandingPosition - transform.position;
+                Vector3 horiz = new Vector3(toTop.x, 0f, toTop.z).normalized;
+                _fps.SetExternalVelocity(horiz * 5.8f + Vector3.up * 8.2f);
+                _fovKick = 6f;
+                EnsureOptionalHudAndFeel();
+                _traversalJuice?.TriggerMantleVault(isVault: false, strength: 1.0f, dispatchAudio: false);
+                _matchRuntime?.RecordTraversalObstacle(LevelObstacleType.MantleLedge);
+                return true;
+            }
+
+            ArenaVaultBarricade vault = ArenaVaultBarricade.FindNearest(transform.position);
+            if (vault != null)
+            {
+                Vector3 forward = transform.forward;
+                forward.y = 0f;
+                if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
+                _fps.SetExternalVelocity(forward.normalized * 7.2f + Vector3.up * (vault.VaultHeight * 4.2f));
+                _fovKick = 5f;
+                EnsureOptionalHudAndFeel();
+                _traversalJuice?.TriggerMantleVault(isVault: true, strength: 1.1f, dispatchAudio: false);
+                _matchRuntime?.RecordTraversalObstacle(LevelObstacleType.VaultBarricade);
+                return true;
+            }
+
+            return false;
+        }
+
         private void EnsureGrappleLine()
         {
             if (_grappleLine != null)
@@ -524,34 +745,6 @@ namespace VanguardBreach.View.Integration
             _blinkTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _blinkTrail.receiveShadows = false;
             _blinkTrail.enabled = false;
-        }
-
-        private void OnGUI()
-        {
-            float boxW = 280f;
-            float x = 18f;
-            float y = Screen.height - 96f;
-
-            GUI.Box(new Rect(x, y, boxW, 78f), string.Empty);
-
-            float fuelPct = Mathf.Clamp01(_jetFuel / Mathf.Max(1f, maxJetFuel));
-            GUI.Label(new Rect(x + 10f, y + 6f, 130f, 20f), "JETPACK [HOLD SPACE]");
-            GUI.Box(new Rect(x + 145f, y + 10f, 120f, 12f), string.Empty);
-            Color prev = GUI.color;
-            GUI.color = new Color(0.18f, 0.88f, 1f);
-            GUI.DrawTexture(new Rect(x + 146f, y + 11f, 118f * fuelPct, 10f), Texture2D.whiteTexture);
-            GUI.color = prev;
-
-            string grappleText = _isGrappling
-                ? "ACTIVE"
-                : (_grappleCooldownRemaining > 0f ? _grappleCooldownRemaining.ToString("F1") + "s" : "READY");
-            GUI.Label(new Rect(x + 10f, y + 28f, boxW - 20f, 20f), "GRAPPLE [C / RMB]: " + grappleText);
-            GUI.Label(new Rect(x + 10f, y + 48f, boxW - 20f, 20f), "PHASE BLINK [SHIFT / X]: " + _blinkCharges + "/" + blinkMaxCharges);
-
-            if (!string.IsNullOrEmpty(_interactPrompt))
-            {
-                GUI.Box(new Rect(Screen.width * 0.5f - 125f, Screen.height * 0.62f, 250f, 30f), _interactPrompt);
-            }
         }
     }
 }

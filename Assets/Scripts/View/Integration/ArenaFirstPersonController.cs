@@ -80,7 +80,7 @@ namespace VanguardBreach.View.Integration
             _camera.farClipPlane = 500f;
             _camera.depth = 0f;
             _camera.enabled = true;
-            UniversalAdditionalCameraData urpCamData = cameraGo.GetUniversalAdditionalCameraData();
+            UniversalAdditionalCameraData urpCamData = _camera.GetUniversalAdditionalCameraData();
             urpCamData.renderType = CameraRenderType.Base;
             urpCamData.renderShadows = true;
             cameraGo.tag = "MainCamera";

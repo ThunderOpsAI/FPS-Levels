@@ -2,11 +2,13 @@ using System;
 using System.IO;
 using FPS.Core.Match;
 using FPS.Core.Story;
+using FPS.Online.Meta;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using VanguardBreach.View.UI;
 
 namespace VanguardBreach.View.Integration
 {
@@ -29,6 +31,10 @@ namespace VanguardBreach.View.Integration
         private bool _transitioningToNextLevel;
         private TMP_Text _hudText;
         private TMP_Text _healthText;
+        private Level1SectorHudController _sectorHud;
+        private MatchTelemetryBuffer _telemetry;
+        private PlayerProgressionService _progression;
+        private bool _level1MasteryAwarded;
 
         public GameMode Mode => _mode;
         public StoryMissionEngine StoryEngine => _story;
@@ -56,6 +62,11 @@ namespace VanguardBreach.View.Integration
                     StoryMissionDefinition mission = missions[_storyMissionIndex];
                     _story = new StoryMissionEngine();
                     _story.StartMission(mission, StoryDifficulty.Standard);
+                    if (_storyMissionIndex == 0)
+                    {
+                        _telemetry = new MatchTelemetryBuffer();
+                        _progression = new PlayerProgressionService();
+                    }
                     break;
                 case GameMode.FreeForAll:
                     _ffa = new FreeForAllMatchEngine();
@@ -139,6 +150,14 @@ namespace VanguardBreach.View.Integration
 
             if (_story != null && _story.Status == StoryMissionStatus.Completed && _storyMissionIndex == 0 && !_transitioningToNextLevel)
             {
+                if (!_level1MasteryAwarded && _telemetry != null && _progression != null)
+                {
+                    _level1MasteryAwarded = true;
+                    _telemetry.TrackMissionTraversalSummary(_story.ActiveMission.Id, _story.ElapsedSeconds);
+                    SinglePlayerTraversalTelemetry snapshot = _telemetry.GetMissionTraversalSnapshot();
+                    _progression.ApplySinglePlayerTraversalMastery(_story.ActiveMission.Id, _story.ElapsedSeconds, snapshot);
+                }
+
                 if (Keyboard.current != null && Keyboard.current.nKey.wasPressedThisFrame)
                 {
                     _transitioningToNextLevel = true;
@@ -200,7 +219,38 @@ namespace VanguardBreach.View.Integration
                         : $"cp_{nextIdx + 1}";
                     arena.MarkStoryCheckpointReached(nextIdx);
                     _story.AdvancePrimaryObjective(cpId);
+                    _telemetry?.TrackSectorSplit(nextIdx + 1, cpId, _story.ElapsedSeconds);
                 }
+            }
+        }
+
+        public void RecordTraversalObstacle(LevelObstacleType obstacleType)
+        {
+            _story?.RecordObstacleCleared(obstacleType);
+            if (_telemetry != null)
+            {
+                TraversalObstacleType mapped = obstacleType switch
+                {
+                    LevelObstacleType.LadderClimb => TraversalObstacleType.LadderClimb,
+                    LevelObstacleType.MantleLedge => TraversalObstacleType.MantleLedge,
+                    LevelObstacleType.VaultBarricade => TraversalObstacleType.VaultBarricade,
+                    LevelObstacleType.JumpGap => TraversalObstacleType.JumpGap,
+                    LevelObstacleType.Zipline => TraversalObstacleType.Zipline,
+                    LevelObstacleType.JumpPad => TraversalObstacleType.JumpPad,
+                    _ => TraversalObstacleType.VaultBarricade
+                };
+                _telemetry.TrackTraversalObstacle(mapped);
+            }
+        }
+
+        public void RecordHazardZoneHit(float damage)
+        {
+            _localHealth = Mathf.Max(0f, _localHealth - Mathf.Max(0f, damage));
+            _story?.RecordHazardHit();
+            _telemetry?.TrackTraversalObstacle(TraversalObstacleType.HazardHit);
+            if (_localHealth <= 0f && _respawnTimer <= 0f)
+            {
+                _respawnTimer = 2.0f;
             }
         }
 
@@ -387,6 +437,23 @@ namespace VanguardBreach.View.Integration
             }
 
             _healthText.text = "HP " + Mathf.CeilToInt(_localHealth).ToString("000");
+
+            if (_sectorHud == null)
+            {
+                _sectorHud = UnityEngine.Object.FindFirstObjectByType<Level1SectorHudController>();
+            }
+            if (_sectorHud != null)
+            {
+                bool showL1 = _story != null && _storyMissionIndex == 0;
+                _sectorHud.SetSectorHudVisible(showL1);
+                if (showL1)
+                {
+                    var sectors = LevelOneLayoutBlueprint.GetSectors();
+                    int currentSector = Mathf.Clamp(_story.PrimaryCompletedCount + 1, 1, sectors.Count);
+                    string hint = sectors[currentSector - 1].DisplayName.ToUpperInvariant();
+                    _sectorHud.SetSectorProgress(currentSector, sectors.Count, hint);
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using FPS.Core.Match;
+using FPS.Core.Story;
 using UnityEngine;
 using VanguardBreach.View.Art;
 
@@ -36,10 +37,19 @@ namespace VanguardBreach.View.Integration
             public Material JumpPadMat;
             public Material ZiplineMat;
             public Material AnchorMat;
+            public Material LadderMat;
+            public Material VaultMat;
+            public Material HazardMat;
+            public Material LaserTrimMat;
         }
 
         public static BuildOutput Build(float arenaHalfSize, GameMode mode, int storyMissionIndex = 0)
         {
+            if (mode == GameMode.Story && storyMissionIndex == 0)
+            {
+                return BuildLevelOne4x(Mathf.Max(LevelOneLayoutBlueprint.HalfSizeMeters, arenaHalfSize));
+            }
+
             var output = new BuildOutput();
             float half = Mathf.Max(28f, arenaHalfSize);
             var root = new GameObject("Arena_Geometry").transform;
@@ -529,7 +539,7 @@ namespace VanguardBreach.View.Integration
         {
             string shaderName = unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit";
             Shader shader = Shader.Find(shaderName)
-                ?? Shader.Find(unlit ? "Unlit/Color" : "Standard");
+                ?? Shader.Find(unlit ? "Unlit/Color" : "Universal Render Pipeline/Lit");
 
             var material = new Material(shader)
             {
@@ -554,6 +564,184 @@ namespace VanguardBreach.View.Integration
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogStartDistance = 68f;
             RenderSettings.fogEndDistance = 148f;
+        }
+
+        private static BuildOutput BuildLevelOne4x(float half)
+        {
+            var output = new BuildOutput();
+            var root = new GameObject("Arena_Level1_4x_Geometry").transform;
+
+            var lightGo = new GameObject("Arena_DirectionalLight");
+            Light light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.shadows = LightShadows.Hard;
+            lightGo.transform.rotation = Quaternion.Euler(48f, -36f, 0f);
+            TacticalArenaLightingHelper.ApplyLevel1SectorLighting(Level1Sector.EntryTrench, light);
+
+            var textures = new ProceduralTacticalTextures();
+            Palette palette = CreatePalette();
+            palette.LadderMat = TacticalArenaLightingHelper.CreateLadderGripMaterial(textures);
+            palette.VaultMat = TacticalArenaLightingHelper.CreateVaultBarricadeMaterial(textures);
+            palette.HazardMat = TacticalArenaLightingHelper.CreateHazardWarningMaterial(textures);
+            palette.LaserTrimMat = TacticalArenaLightingHelper.CreateHazardLaserGridTrimMaterial();
+
+            // 1. 4x Area Floor & 16m Perimeter Fortress Walls (144m x 144m)
+            CreateBox(root, "L1_Floor", new Vector3(0f, -0.15f, 0f), new Vector3(half * 2f, 0.3f, half * 2f), palette.FloorTrim);
+            CreateBox(root, "L1_Wall_North", new Vector3(0f, 8f, half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
+            CreateBox(root, "L1_Wall_South", new Vector3(0f, 8f, -half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
+            CreateBox(root, "L1_Wall_West", new Vector3(-half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
+            CreateBox(root, "L1_Wall_East", new Vector3(half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
+
+            // 2. Build 6 Distinct Sectors Across 144m x 144m Facility
+            // Sector 1: Entry Trench (-54, 0, -54)
+            BuildBaseBunker(root, "L1_EntryBunker", -54f, -54f, 1f, palette.AlphaTrim, palette.WallMat, palette.DoorLeafMat);
+            CreateBox(root, "L1_TrenchWall_E", new Vector3(-36f, 1.5f, -56f), new Vector3(1.2f, 3f, 18f), palette.WallMat);
+
+            // Sector 2: Cargo Yard (-18, 0, -44)
+            CreateBox(root, "L1_Cargo_ContainerA", new Vector3(-24f, 1.8f, -48f), new Vector3(6f, 3.6f, 3.2f), palette.CoverMat);
+            CreateBox(root, "L1_Cargo_ContainerB", new Vector3(-10f, 1.8f, -38f), new Vector3(3.2f, 3.6f, 7f), palette.CoverMat);
+            CreateBox(root, "L1_Cargo_UpperDeck", new Vector3(-20f, 2.2f, -34f), new Vector3(10f, 0.5f, 8f), palette.DeckMat);
+            CreateRamp(root, "L1_Cargo_Ramp", new Vector3(-12f, 0f, -34f), new Vector3(-15f, 2.2f, -34f), 3.2f, palette.DeckMat);
+
+            // Sector 3: Climb Tower (26, 4, -32) — 8m & 12m multi-tier vertical tower
+            CreateBox(root, "L1_Tower_BaseTier", new Vector3(26f, 3.8f, -32f), new Vector3(14f, 0.6f, 14f), palette.DeckMat);
+            CreateBox(root, "L1_Tower_UpperTier", new Vector3(26f, 7.8f, -30f), new Vector3(12f, 0.6f, 12f), palette.AlphaTrim);
+            CreateBox(root, "L1_Tower_CorePillar", new Vector3(26f, 4f, -32f), new Vector3(3.5f, 8f, 3.5f), palette.WallMat);
+            CreateRamp(root, "L1_Tower_EntryRamp", new Vector3(12f, 0f, -34f), new Vector3(19f, 4f, -34f), 3.6f, palette.DeckMat);
+
+            // Sector 4: Conduit Bridge (36, 8, 10) — Elevated 8m skybridge with jump gaps & moving platform
+            CreateBox(root, "L1_Conduit_SouthDeck", new Vector3(36f, 7.8f, -8f), new Vector3(10f, 0.6f, 12f), palette.DeckMat);
+            CreateBox(root, "L1_Conduit_NorthDeck", new Vector3(36f, 7.8f, 14f), new Vector3(10f, 0.6f, 14f), palette.DeckMat);
+            CreateBox(root, "L1_Conduit_SideCoverA", new Vector3(32f, 9.0f, 12f), new Vector3(1.2f, 1.8f, 4f), palette.CoverMat);
+            CreateBox(root, "L1_Conduit_SideCoverB", new Vector3(40f, 9.0f, 18f), new Vector3(1.2f, 1.8f, 4f), palette.CoverMat);
+
+            // Sector 5: Reactor Catwalk (-6, 6, 42) — High catwalks + parkour stepping blocks
+            CreateBox(root, "L1_Reactor_MainDeck", new Vector3(-6f, 5.8f, 42f), new Vector3(24f, 0.6f, 14f), palette.DeckMat);
+            CreateBox(root, "L1_Reactor_Core", new Vector3(-6f, 9f, 42f), new Vector3(5f, 6f, 5f), palette.LaserTrimMat);
+            CreateBox(root, "L1_Reactor_JumpBlock1", new Vector3(14f, 6.2f, 34f), new Vector3(4f, 0.6f, 4f), palette.AlphaTrim);
+            CreateBox(root, "L1_Reactor_JumpBlock2", new Vector3(8f, 6.2f, 38f), new Vector3(4f, 0.6f, 4f), palette.AlphaTrim);
+
+            // Sector 6: Extraction Dock (-50, 2, 52) — Final fortified extraction plaza
+            CreateBox(root, "L1_Extract_Plaza", new Vector3(-50f, 1.8f, 52f), new Vector3(26f, 0.6f, 24f), palette.DeckMat);
+            CreateRamp(root, "L1_Extract_CatwalkRamp", new Vector3(-20f, 5.8f, 44f), new Vector3(-37f, 2.0f, 48f), 4.2f, palette.DeckMat);
+            BuildBaseBunker(root, "L1_ExtractBunker", -56f, 56f, -1f, palette.BravoTrim, palette.WallMat, palette.DoorLeafMat);
+
+            // 3. Instantiate Every Obstacle from LevelOneLayoutBlueprint
+            IReadOnlyList<LevelObstacleSpec> obstacles = LevelOneLayoutBlueprint.GetObstacles();
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                BuildLevelOneObstacle(root, obstacles[i], palette);
+            }
+
+            // Extra climbable ladder & jump blocks for alternate vertical flank routes
+            CreateLadder(root, "L1_ExtraLadder_Reactor", new Vector3(-16f, 0f, 35f), new Vector3(-16f, 6f, 35f), Vector3.back, palette.LadderMat);
+            CreateVaultBarricade(root, "L1_ExtraVault_Mid", new Vector3(2f, 0.55f, 42f), new Vector3(4f, 1.1f, 0.8f), palette.VaultMat);
+
+            // Grapple anchors across all 6 sectors
+            Vector3[] anchors =
+            {
+                new Vector3(-38f, 7f, -48f),
+                new Vector3(-16f, 8f, -32f),
+                new Vector3(26f, 12f, -24f),
+                new Vector3(36f, 12f, 4f),
+                new Vector3(10f, 11f, 38f),
+                new Vector3(-24f, 9f, 46f),
+                new Vector3(-48f, 8f, 50f)
+            };
+            for (int i = 0; i < anchors.Length; i++)
+            {
+                CreateGrappleAnchor(root, "L1_GrappleAnchor_" + i, anchors[i], palette.AnchorMat);
+            }
+
+            // 4. Spawns, Patrols, 6 Checkpoints, and 6 Sector Ambush Positions
+            for (int i = 0; i < 4; i++)
+            {
+                output.AlphaSpawns.Add(new Vector3(-58f + i * 2.2f, 0.5f, -56f));
+                output.BravoSpawns.Add(new Vector3(-46f + i * 2.2f, 2.4f, 52f));
+            }
+
+            IReadOnlyList<LevelSectorSpec> sectors = LevelOneLayoutBlueprint.GetSectors();
+            for (int i = 0; i < sectors.Count; i++)
+            {
+                LevelSectorSpec s = sectors[i];
+                Vector3 cpPos = new Vector3(s.Center.X, s.Center.Y + 0.35f, s.Center.Z);
+                output.StoryCheckpoints.Add(cpPos);
+                output.StoryCheckpointRenderers.Add(
+                    CreateObjectiveBeacon(root, "StoryCheckpoint_" + (i + 1), cpPos, new Color(0.18f, 0.85f, 0.98f)));
+
+                Vector3 ambushPos = new Vector3(s.AmbushSpawnPosition.X, s.AmbushSpawnPosition.Y + 0.5f, s.AmbushSpawnPosition.Z);
+                output.StoryAmbushPositions.Add(ambushPos);
+                output.PatrolWaypoints.Add(ambushPos);
+            }
+
+            return output;
+        }
+
+        private static void BuildLevelOneObstacle(Transform root, LevelObstacleSpec spec, Palette palette)
+        {
+            Vector3 pos = new Vector3(spec.Position.X, spec.Position.Y, spec.Position.Z);
+            Vector3 size = new Vector3(spec.Size.X, spec.Size.Y, spec.Size.Z);
+            Vector3 target = new Vector3(spec.TargetPosition.X, spec.TargetPosition.Y, spec.TargetPosition.Z);
+
+            switch (spec.Type)
+            {
+                case LevelObstacleType.LadderClimb:
+                    CreateLadder(root, spec.Id, pos, target, Vector3.back, palette.LadderMat);
+                    break;
+
+                case LevelObstacleType.MantleLedge:
+                    GameObject ledge = CreateBox(root, spec.Id, pos, size, palette.VaultMat);
+                    ledge.AddComponent<ArenaMantleLedge>().Initialize(target, Mathf.Max(size.x, size.z) * 0.65f + 1.2f);
+                    break;
+
+                case LevelObstacleType.VaultBarricade:
+                    CreateVaultBarricade(root, spec.Id, pos, size, palette.VaultMat);
+                    break;
+
+                case LevelObstacleType.JumpGap:
+                    // Stepping lip + landing lip framing the jump gap
+                    CreateBox(root, spec.Id + "_LaunchLip", pos - new Vector3(0f, 0.25f, size.z * 0.45f), new Vector3(size.x, 0.5f, 2f), palette.AlphaTrim);
+                    CreateBox(root, spec.Id + "_LandingLip", target - new Vector3(0f, 0.25f, 0f), new Vector3(size.x, 0.5f, 2.2f), palette.AlphaTrim);
+                    break;
+
+                case LevelObstacleType.HazardZone:
+                    GameObject hazard = CreateBox(root, spec.Id, pos + new Vector3(0f, 0.08f, 0f), new Vector3(size.x, 0.16f, size.z), palette.HazardMat);
+                    if (hazard.TryGetComponent(out Collider hCol))
+                    {
+                        hCol.enabled = false;
+                    }
+                    hazard.AddComponent<ArenaHazardZone>().Initialize(size, spec.DamagePerSecond);
+                    CreateBox(root, spec.Id + "_Border", pos + new Vector3(0f, 0.18f, 0f), new Vector3(size.x + 0.3f, 0.08f, size.z + 0.3f), palette.LaserTrimMat);
+                    break;
+
+                case LevelObstacleType.MovingPlatform:
+                    GameObject platform = CreateBox(root, spec.Id, pos, size, palette.AlphaTrim);
+                    platform.AddComponent<ArenaMovingPlatform>().Initialize(pos, target, 0.28f);
+                    break;
+
+                case LevelObstacleType.Zipline:
+                    CreateZipline(root, spec.Id, pos, target, palette.ZiplineMat, palette.AnchorMat);
+                    break;
+
+                case LevelObstacleType.JumpPad:
+                    Vector3 launch = (target - pos).normalized * Mathf.Max(12f, spec.LaunchImpulse) + Vector3.up * 11f;
+                    CreateJumpPad(root, spec.Id, pos, launch, palette.JumpPadMat);
+                    break;
+            }
+        }
+
+        private static void CreateLadder(Transform parent, string name, Vector3 bottom, Vector3 top, Vector3 climbNormal, Material mat)
+        {
+            float height = Mathf.Max(2f, top.y - bottom.y);
+            Vector3 mid = (bottom + top) * 0.5f;
+            GameObject rail = CreateBox(parent, name, mid, new Vector3(1.1f, height, 0.28f), mat);
+            rail.AddComponent<ArenaLadder>().Initialize(bottom, top, climbNormal, 2.6f);
+        }
+
+        private static void CreateVaultBarricade(Transform parent, string name, Vector3 position, Vector3 size, Material mat)
+        {
+            GameObject barricade = CreateBox(parent, name, position, size, mat);
+            barricade.AddComponent<ArenaVaultBarricade>().Initialize(size.y + 0.2f, Mathf.Max(size.x, size.z) * 0.6f + 1.4f);
         }
     }
 }

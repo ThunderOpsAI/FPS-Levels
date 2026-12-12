@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using FPS.Core.Catalog;
 using FPS.Core.Match;
+using FPS.Core.Story;
 using UnityEngine;
 using VanguardBreach.View.Art;
 
@@ -56,7 +57,10 @@ namespace VanguardBreach.View.Integration
         private void BuildArenaLayout()
         {
             int storyMissionIndex = PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0);
-            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(arenaHalfSize, _mode, storyMissionIndex);
+            float effectiveHalfSize = (_mode == GameMode.Story && storyMissionIndex == 0)
+                ? LevelOneLayoutBlueprint.HalfSizeMeters
+                : arenaHalfSize;
+            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(effectiveHalfSize, _mode, storyMissionIndex);
             _alphaSpawns.AddRange(built.AlphaSpawns);
             _bravoSpawns.AddRange(built.BravoSpawns);
             _capturePoints.AddRange(built.CapturePoints);
@@ -78,6 +82,21 @@ namespace VanguardBreach.View.Integration
                 }
 
                 _storyCheckpointRenderers[index].sharedMaterial = _reachedCheckpointMaterial;
+            }
+
+            if (_mode == GameMode.Story)
+            {
+                Level1Sector sector = index switch
+                {
+                    0 => Level1Sector.CargoYard,
+                    1 => Level1Sector.CargoYard,
+                    2 => Level1Sector.ReactorConduit,
+                    3 => Level1Sector.ReactorConduit,
+                    _ => Level1Sector.ExtractionOverlook
+                };
+
+                Light dirLight = UnityEngine.Object.FindFirstObjectByType<Light>();
+                TacticalArenaLightingHelper.ApplyLevel1SectorLighting(sector, dirLight);
             }
         }
 

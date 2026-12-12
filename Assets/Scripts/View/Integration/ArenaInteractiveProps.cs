@@ -365,4 +365,287 @@ namespace VanguardBreach.View.Integration
             return bestScore >= minDot;
         }
     }
+
+    /// <summary>
+    /// Climbable industrial ladder volume for Level 1 verticality.
+    /// </summary>
+    public sealed class ArenaLadder : MonoBehaviour
+    {
+        private static readonly List<ArenaLadder> s_activeLadders = new List<ArenaLadder>();
+        public static IReadOnlyList<ArenaLadder> ActiveLadders => s_activeLadders;
+
+        public Vector3 BottomPosition { get; private set; }
+        public Vector3 TopPosition { get; private set; }
+        public Vector3 ClimbNormal { get; private set; }
+        public float InteractRadius { get; private set; } = 2.4f;
+
+        public void Initialize(Vector3 bottomPosition, Vector3 topPosition, Vector3 climbNormal, float interactRadius = 2.4f)
+        {
+            BottomPosition = bottomPosition;
+            TopPosition = topPosition;
+            ClimbNormal = climbNormal.sqrMagnitude > 0.01f ? climbNormal.normalized : Vector3.back;
+            InteractRadius = Mathf.Max(1.2f, interactRadius);
+        }
+
+        private void OnEnable()
+        {
+            if (!s_activeLadders.Contains(this))
+            {
+                s_activeLadders.Add(this);
+            }
+        }
+
+        private void OnDisable()
+        {
+            s_activeLadders.Remove(this);
+        }
+
+        public static ArenaLadder FindNearest(Vector3 worldPos, float maxDistance)
+        {
+            ArenaLadder best = null;
+            float bestDistSq = maxDistance * maxDistance;
+
+            for (int i = 0; i < s_activeLadders.Count; i++)
+            {
+                ArenaLadder ladder = s_activeLadders[i];
+                if (ladder == null)
+                {
+                    continue;
+                }
+
+                Vector3 closest = ClosestPointOnSegment(ladder.BottomPosition, ladder.TopPosition, worldPos);
+                float distSq = (closest - worldPos).sqrMagnitude;
+                float limit = Mathf.Min(maxDistance, ladder.InteractRadius);
+                if (distSq <= limit * limit && distSq < bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    best = ladder;
+                }
+            }
+
+            return best;
+        }
+
+        private static Vector3 ClosestPointOnSegment(Vector3 a, Vector3 b, Vector3 p)
+        {
+            Vector3 ab = b - a;
+            float lenSq = ab.sqrMagnitude;
+            if (lenSq < 0.0001f)
+            {
+                return a;
+            }
+
+            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / lenSq);
+            return a + ab * t;
+        }
+    }
+
+    /// <summary>
+    /// Climbable / mantleable elevated ledge block.
+    /// </summary>
+    public sealed class ArenaMantleLedge : MonoBehaviour
+    {
+        private static readonly List<ArenaMantleLedge> s_activeLedges = new List<ArenaMantleLedge>();
+        public static IReadOnlyList<ArenaMantleLedge> ActiveLedges => s_activeLedges;
+
+        public Vector3 TopLandingPosition { get; private set; }
+        public float TriggerRadius { get; private set; } = 3.0f;
+
+        public void Initialize(Vector3 topLandingPosition, float triggerRadius = 3.0f)
+        {
+            TopLandingPosition = topLandingPosition;
+            TriggerRadius = Mathf.Max(1.5f, triggerRadius);
+        }
+
+        private void OnEnable()
+        {
+            if (!s_activeLedges.Contains(this))
+            {
+                s_activeLedges.Add(this);
+            }
+        }
+
+        private void OnDisable()
+        {
+            s_activeLedges.Remove(this);
+        }
+
+        public static ArenaMantleLedge FindNearest(Vector3 worldPos)
+        {
+            ArenaMantleLedge best = null;
+            float bestDistSq = float.MaxValue;
+
+            for (int i = 0; i < s_activeLedges.Count; i++)
+            {
+                ArenaMantleLedge ledge = s_activeLedges[i];
+                if (ledge == null)
+                {
+                    continue;
+                }
+
+                Vector3 delta = worldPos - ledge.transform.position;
+                float horizSq = delta.x * delta.x + delta.z * delta.z;
+                if (horizSq <= ledge.TriggerRadius * ledge.TriggerRadius &&
+                    worldPos.y <= ledge.TopLandingPosition.y + 0.5f &&
+                    worldPos.y >= ledge.transform.position.y - 2.0f &&
+                    horizSq < bestDistSq)
+                {
+                    bestDistSq = horizSq;
+                    best = ledge;
+                }
+            }
+
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// Low tactical barricade that the player can vault over with Space.
+    /// </summary>
+    public sealed class ArenaVaultBarricade : MonoBehaviour
+    {
+        private static readonly List<ArenaVaultBarricade> s_activeVaults = new List<ArenaVaultBarricade>();
+        public static IReadOnlyList<ArenaVaultBarricade> ActiveVaults => s_activeVaults;
+
+        public float VaultHeight { get; private set; } = 1.25f;
+        public float TriggerRadius { get; private set; } = 2.6f;
+
+        public void Initialize(float vaultHeight = 1.25f, float triggerRadius = 2.6f)
+        {
+            VaultHeight = Mathf.Clamp(vaultHeight, 0.7f, 2.2f);
+            TriggerRadius = Mathf.Max(1.5f, triggerRadius);
+        }
+
+        private void OnEnable()
+        {
+            if (!s_activeVaults.Contains(this))
+            {
+                s_activeVaults.Add(this);
+            }
+        }
+
+        private void OnDisable()
+        {
+            s_activeVaults.Remove(this);
+        }
+
+        public static ArenaVaultBarricade FindNearest(Vector3 worldPos)
+        {
+            ArenaVaultBarricade best = null;
+            float bestDistSq = float.MaxValue;
+
+            for (int i = 0; i < s_activeVaults.Count; i++)
+            {
+                ArenaVaultBarricade vault = s_activeVaults[i];
+                if (vault == null)
+                {
+                    continue;
+                }
+
+                Vector3 delta = worldPos - vault.transform.position;
+                float horizSq = delta.x * delta.x + delta.z * delta.z;
+                if (horizSq <= vault.TriggerRadius * vault.TriggerRadius &&
+                    Mathf.Abs(delta.y) <= 1.8f &&
+                    horizSq < bestDistSq)
+                {
+                    bestDistSq = horizSq;
+                    best = vault;
+                }
+            }
+
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// Electrified / laser hazard zone on the arena floor.
+    /// </summary>
+    public sealed class ArenaHazardZone : MonoBehaviour
+    {
+        private static readonly List<ArenaHazardZone> s_activeHazards = new List<ArenaHazardZone>();
+        public static IReadOnlyList<ArenaHazardZone> ActiveHazards => s_activeHazards;
+
+        public Vector3 HalfExtents { get; private set; } = new Vector3(4f, 1.5f, 3f);
+        public float DamagePerSecond { get; private set; } = 18f;
+
+        public void Initialize(Vector3 size, float damagePerSecond)
+        {
+            HalfExtents = new Vector3(
+                Mathf.Max(0.8f, size.x * 0.5f),
+                Mathf.Max(1.2f, size.y),
+                Mathf.Max(0.8f, size.z * 0.5f));
+            DamagePerSecond = Mathf.Max(1f, damagePerSecond);
+        }
+
+        private void OnEnable()
+        {
+            if (!s_activeHazards.Contains(this))
+            {
+                s_activeHazards.Add(this);
+            }
+        }
+
+        private void OnDisable()
+        {
+            s_activeHazards.Remove(this);
+        }
+
+        public static bool IsInsideAny(Vector3 worldPos, out float damagePerSecond)
+        {
+            for (int i = 0; i < s_activeHazards.Count; i++)
+            {
+                ArenaHazardZone hazard = s_activeHazards[i];
+                if (hazard == null)
+                {
+                    continue;
+                }
+
+                Vector3 local = worldPos - hazard.transform.position;
+                if (Mathf.Abs(local.x) <= hazard.HalfExtents.x &&
+                    Mathf.Abs(local.z) <= hazard.HalfExtents.z &&
+                    local.y >= -0.6f &&
+                    local.y <= hazard.HalfExtents.y + 1.2f)
+                {
+                    damagePerSecond = hazard.DamagePerSecond;
+                    return true;
+                }
+            }
+
+            damagePerSecond = 0f;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Oscillating elevated platform for Level 1 parkour traversal.
+    /// </summary>
+    public sealed class ArenaMovingPlatform : MonoBehaviour
+    {
+        private Vector3 _startPos;
+        private Vector3 _endPos;
+        private float _speed = 0.35f;
+        private float _phase;
+        private Vector3 _lastPosition;
+
+        public Vector3 FrameDelta { get; private set; }
+
+        public void Initialize(Vector3 startPos, Vector3 endPos, float cycleSpeed = 0.35f)
+        {
+            _startPos = startPos;
+            _endPos = endPos;
+            _speed = Mathf.Max(0.1f, cycleSpeed);
+            _lastPosition = startPos;
+            transform.position = startPos;
+        }
+
+        private void Update()
+        {
+            _phase += Time.deltaTime * _speed;
+            float t = 0.5f - 0.5f * Mathf.Cos(_phase * Mathf.PI * 2f);
+            Vector3 nextPos = Vector3.Lerp(_startPos, _endPos, t);
+            FrameDelta = nextPos - _lastPosition;
+            transform.position = nextPos;
+            _lastPosition = nextPos;
+        }
+    }
 }

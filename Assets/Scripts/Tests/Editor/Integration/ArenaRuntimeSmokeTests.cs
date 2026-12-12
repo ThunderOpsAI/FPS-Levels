@@ -1,3 +1,5 @@
+using FPS.Core.Match;
+using FPS.Core.Story;
 using NUnit.Framework;
 using UnityEngine;
 using VanguardBreach.View.Integration;
@@ -59,6 +61,34 @@ namespace FPS.Tests.Integration
             finally
             {
                 Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void ArenaLevelBuilder_LevelOneSinglePlayer_BuildsFourXFacilityWithObstaclesAndSixCheckpoints()
+        {
+            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(
+                LevelOneLayoutBlueprint.HalfSizeMeters,
+                GameMode.Story,
+                storyMissionIndex: 0);
+
+            GameObject levelRoot = GameObject.Find("Arena_Level1_4x_Geometry");
+            GameObject dirLight = GameObject.Find("Arena_DirectionalLight");
+            try
+            {
+                Assert.IsNotNull(levelRoot);
+                Assert.AreEqual(6, built.StoryCheckpoints.Count);
+                Assert.AreEqual(6, built.StoryAmbushPositions.Count);
+                Assert.GreaterOrEqual(ArenaLadder.ActiveLadders.Count, 2);
+                Assert.GreaterOrEqual(ArenaMantleLedge.ActiveLedges.Count, 1);
+                Assert.GreaterOrEqual(ArenaVaultBarricade.ActiveVaults.Count, 2);
+                Assert.GreaterOrEqual(ArenaHazardZone.ActiveHazards.Count, 2);
+                Assert.IsNotNull(Object.FindFirstObjectByType<ArenaMovingPlatform>());
+            }
+            finally
+            {
+                if (levelRoot != null) Object.DestroyImmediate(levelRoot);
+                if (dirLight != null) Object.DestroyImmediate(dirLight);
             }
         }
     }
