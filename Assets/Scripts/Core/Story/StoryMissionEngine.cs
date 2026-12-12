@@ -109,6 +109,13 @@ namespace FPS.Core.Story
         public bool SideObjectiveStillEligible { get; }
         public int AlarmsTriggered { get; }
         public int CurrentWave { get; }
+        public int ObstaclesCleared { get; }
+        public int ClimbsCompleted { get; }
+        public int VaultsCompleted { get; }
+        public int JumpGapsCleared { get; }
+        public int ZiplinesUsed { get; }
+        public int JumpPadsUsed { get; }
+        public int HazardHitsTaken { get; }
 
         public StoryCheckpointSnapshot(
             string checkpointId,
@@ -117,6 +124,25 @@ namespace FPS.Core.Story
             bool sideObjectiveStillEligible,
             int alarmsTriggered,
             int currentWave)
+            : this(checkpointId, primaryCompletedCount, elapsedSeconds, sideObjectiveStillEligible, alarmsTriggered, currentWave,
+                0, 0, 0, 0, 0, 0, 0)
+        {
+        }
+
+        public StoryCheckpointSnapshot(
+            string checkpointId,
+            int primaryCompletedCount,
+            float elapsedSeconds,
+            bool sideObjectiveStillEligible,
+            int alarmsTriggered,
+            int currentWave,
+            int obstaclesCleared,
+            int climbsCompleted,
+            int vaultsCompleted,
+            int jumpGapsCleared,
+            int ziplinesUsed,
+            int jumpPadsUsed,
+            int hazardHitsTaken)
         {
             CheckpointId = checkpointId ?? string.Empty;
             PrimaryCompletedCount = primaryCompletedCount;
@@ -124,6 +150,13 @@ namespace FPS.Core.Story
             SideObjectiveStillEligible = sideObjectiveStillEligible;
             AlarmsTriggered = alarmsTriggered;
             CurrentWave = currentWave;
+            ObstaclesCleared = obstaclesCleared;
+            ClimbsCompleted = climbsCompleted;
+            VaultsCompleted = vaultsCompleted;
+            JumpGapsCleared = jumpGapsCleared;
+            ZiplinesUsed = ziplinesUsed;
+            JumpPadsUsed = jumpPadsUsed;
+            HazardHitsTaken = hazardHitsTaken;
         }
     }
 
@@ -289,13 +322,13 @@ namespace FPS.Core.Story
                 new StoryMissionDefinition(
                     "story_01_breach_drill", 1, "Breach Drill", StoryMissionArchetype.EscortDataCarrier,
                     "Story01_BreachDrill",
-                    "Escort the autonomous Data Carrier through Foundry Sector 4 while neutralizing ambush squads blocking the rail corridor.",
+                    "Escort the autonomous Data Carrier across the 144m Foundry Sector 4 complex, navigating entry trenches, cargo yards, climb towers, conduit bridges, and reactor catwalks while neutralizing ambush squads.",
                     "op_vanguard", "wpn_ar9_pulse",
-                    "Escort Data Carrier to Extraction Dock (3 Checkpoints)", 3,
-                    "side_01_no_stall", "Keep Data Carrier moving with 0 stalls and clear under 240s", 45,
+                    "Escort Data Carrier to Extraction Dock (6 Checkpoints)", 6,
+                    "side_01_no_stall", "Keep Data Carrier moving with 0 stalls and clear under 360s", 45,
                     250, 90, 60, 1.35f, 1.25f,
                     "banner_story_01_breach", "banner_story_01_hard",
-                    new[] { "cp_entry_gate", "cp_conduit_bridge", "cp_extraction_dock" }),
+                    new[] { "cp_entry_trench", "cp_cargo_yard", "cp_climb_tower", "cp_conduit_bridge", "cp_reactor_catwalk", "cp_extraction_dock" }),
 
                 new StoryMissionDefinition(
                     "story_02_signal_blackout", 2, "Signal Blackout", StoryMissionArchetype.StealthSabotage,
@@ -362,6 +395,9 @@ namespace FPS.Core.Story
     {
         public const float DefaultEscapeTimerSec = 60.0f;
         public const float DefaultInterRoundModWindowSec = 20.0f;
+        public const float Level1EscortParTimeSec = 360.0f;
+
+        private readonly HashSet<string> _clearedObstacleIds = new HashSet<string>(StringComparer.Ordinal);
 
         public StoryMissionDefinition ActiveMission { get; private set; }
         public StoryDifficulty Difficulty { get; private set; }
@@ -375,6 +411,13 @@ namespace FPS.Core.Story
         public int CurrentWave { get; private set; }
         public int EnemiesEliminated { get; private set; }
         public int Headshots { get; private set; }
+        public int ObstaclesCleared { get; private set; }
+        public int ClimbsCompleted { get; private set; }
+        public int VaultsCompleted { get; private set; }
+        public int JumpGapsCleared { get; private set; }
+        public int ZiplinesUsed { get; private set; }
+        public int JumpPadsUsed { get; private set; }
+        public int HazardHitsTaken { get; private set; }
         public StoryCheckpointSnapshot? LastCheckpoint { get; private set; }
 
         public float EnemyDamageMultiplier =>
@@ -401,9 +444,53 @@ namespace FPS.Core.Story
             CurrentWave = mission.Archetype == StoryMissionArchetype.GeneratorWaveDefense ? 1 : 0;
             EnemiesEliminated = 0;
             Headshots = 0;
+            ObstaclesCleared = 0;
+            ClimbsCompleted = 0;
+            VaultsCompleted = 0;
+            JumpGapsCleared = 0;
+            ZiplinesUsed = 0;
+            JumpPadsUsed = 0;
+            HazardHitsTaken = 0;
+            _clearedObstacleIds.Clear();
 
             string initialCheckpoint = mission.Checkpoints.Count > 0 ? mission.Checkpoints[0] : "cp_start";
             SaveCheckpoint(initialCheckpoint);
+        }
+
+        public void RecordObstacleCleared(LevelObstacleType obstacleType, string obstacleId = null)
+        {
+            if (!IsActivePlayState()) return;
+            if (!string.IsNullOrEmpty(obstacleId) && !_clearedObstacleIds.Add(obstacleId))
+            {
+                return;
+            }
+
+            ObstaclesCleared++;
+            switch (obstacleType)
+            {
+                case LevelObstacleType.LadderClimb:
+                case LevelObstacleType.MantleLedge:
+                    ClimbsCompleted++;
+                    break;
+                case LevelObstacleType.VaultBarricade:
+                    VaultsCompleted++;
+                    break;
+                case LevelObstacleType.JumpGap:
+                    JumpGapsCleared++;
+                    break;
+                case LevelObstacleType.Zipline:
+                    ZiplinesUsed++;
+                    break;
+                case LevelObstacleType.JumpPad:
+                    JumpPadsUsed++;
+                    break;
+            }
+        }
+
+        public void RecordHazardHit(string obstacleId = null)
+        {
+            if (!IsActivePlayState()) return;
+            HazardHitsTaken++;
         }
 
         public void RecordEnemyEliminated(bool wasHeadshot)
@@ -437,7 +524,14 @@ namespace FPS.Core.Story
                 ElapsedSeconds,
                 SideObjectiveStillEligible,
                 AlarmsTriggered,
-                CurrentWave);
+                CurrentWave,
+                ObstaclesCleared,
+                ClimbsCompleted,
+                VaultsCompleted,
+                JumpGapsCleared,
+                ZiplinesUsed,
+                JumpPadsUsed,
+                HazardHitsTaken);
         }
 
         public bool RestoreLastCheckpoint()
@@ -453,6 +547,13 @@ namespace FPS.Core.Story
             SideObjectiveStillEligible = cp.SideObjectiveStillEligible;
             AlarmsTriggered = cp.AlarmsTriggered;
             CurrentWave = cp.CurrentWave;
+            ObstaclesCleared = cp.ObstaclesCleared;
+            ClimbsCompleted = cp.ClimbsCompleted;
+            VaultsCompleted = cp.VaultsCompleted;
+            JumpGapsCleared = cp.JumpGapsCleared;
+            ZiplinesUsed = cp.ZiplinesUsed;
+            JumpPadsUsed = cp.JumpPadsUsed;
+            HazardHitsTaken = cp.HazardHitsTaken;
             EscapeCountdownRemainingSec = 0f;
             InterRoundModWindowRemainingSec = 0f;
             Status = StoryMissionStatus.InProgress;
@@ -593,7 +694,7 @@ namespace FPS.Core.Story
         {
             if (ActiveMission == null) return;
 
-            if (ActiveMission.Archetype == StoryMissionArchetype.EscortDataCarrier && ElapsedSeconds > 240f)
+            if (ActiveMission.Archetype == StoryMissionArchetype.EscortDataCarrier && ElapsedSeconds > Level1EscortParTimeSec)
             {
                 SideObjectiveStillEligible = false;
             }
