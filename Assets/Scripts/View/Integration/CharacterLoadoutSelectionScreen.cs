@@ -85,7 +85,7 @@ namespace VanguardBreach.View.Integration
             _missionButton = MakeButton("StoryMissionToggle", transform, "MISSION 01", new Vector2(0.54f, 0.68f), new Vector2(0.65f, 0.75f), ToggleStoryMission);
             _missionButtonLabel = _missionButton.GetComponentInChildren<TMP_Text>();
             _storyButton = MakeButton("StoryMode", transform, "SOLO / STORY", new Vector2(0.66f, 0.68f), new Vector2(0.79f, 0.75f), () => SetMode(GameMode.Story));
-            _multiplayerButton = MakeButton("MultiplayerMode", transform, "BOT ARENA", new Vector2(0.80f, 0.68f), new Vector2(0.94f, 0.75f), () => SetMode(_lastMultiplayerMode));
+            _multiplayerButton = MakeButton("MultiplayerMode", transform, "MULTIPLAYER", new Vector2(0.80f, 0.68f), new Vector2(0.94f, 0.75f), () => SetMode(_lastMultiplayerMode));
 
             MakeText("RosterHeader", transform, "AVAILABLE OPERATORS", 18,
                 new Vector2(0.06f, 0.59f), new Vector2(0.94f, 0.64f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
@@ -166,11 +166,11 @@ namespace VanguardBreach.View.Integration
                         ? "MODE   /   SOLO STORY — MISSION 02: SIGNAL BLACKOUT"
                         : "MODE   /   SOLO STORY — MISSION 01: BREACH DRILL";
                 case GameMode.FreeForAll:
-                    return "MODE   /   BOT FREE-FOR-ALL";
+                    return "MODE   /   FREE-FOR-ALL";
                 case GameMode.Domination:
-                    return "MODE   /   4v4 BOT DOMINATION";
+                    return "MODE   /   4v4 DOMINATION";
                 default:
-                    return "MODE   /   4v4 BOT TEAM DEATHMATCH";
+                    return "MODE   /   4v4 TEAM DEATHMATCH";
             }
         }
 
@@ -192,19 +192,30 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
-            bool isLevel2 = _mode == GameMode.Story && _storyMissionIndex == 1;
-            string videoFile = isLevel2 ? "level_2.mp4" : "level_1.mp4";
-            string title = isLevel2 ? "MISSION 02: SIGNAL BLACKOUT" : "MISSION 01: BREACH DRILL";
-            string subtitle = isLevel2
-                ? "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES"
-                : "FOUNDRY SECTOR 04  //  BREACH & SECURE 3 CHECKPOINTS";
+            if (_mode == GameMode.Story)
+            {
+                bool isLevel2 = _storyMissionIndex == 1;
+                string videoFile = isLevel2 ? "level_2.mp4" : "level_1.mp4";
+                string title = isLevel2 ? "MISSION 02: SIGNAL BLACKOUT" : "MISSION 01: BREACH DRILL";
+                string subtitle = isLevel2
+                    ? "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES"
+                    : "FOUNDRY SECTOR 04  //  BREACH & SECURE 3 CHECKPOINTS";
 
-            CutsceneOverlayPlayer.Play(
-                videoFile,
-                title,
-                subtitle,
-                startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
-                onComplete: () => SceneManager.LoadScene(targetScene));
+                CutsceneOverlayPlayer.Play(
+                    videoFile,
+                    title,
+                    subtitle,
+                    startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
+                    onComplete: () => SceneManager.LoadScene(targetScene));
+                return;
+            }
+
+            MatchmakingQueueOverlay.StartSearch(
+                _mode,
+                targetScene,
+                "op_vanguard",
+                PrimaryWeaponIds[_weaponIndex],
+                scene => SceneManager.LoadScene(scene));
         }
 
         private TMP_Text MakeText(string name, Transform parent, string value, float fontSize,

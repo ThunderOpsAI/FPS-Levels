@@ -96,9 +96,9 @@ namespace VanguardBreach.Editor
 
             CreateTitleLabel(canvasGo.transform);
             CreateButton(canvasGo.transform, "Btn_PlaySoloStory", "PLAY SOLO / STORY", new Vector2(0f, 115f), bootstrap.LaunchStoryMode);
-            CreateButton(canvasGo.transform, "Btn_PlayBotTdm", "PLAY 4v4 BOT TDM", new Vector2(0f, 40f), bootstrap.LaunchBotTdmArena);
-            CreateButton(canvasGo.transform, "Btn_PlayBotFFA", "PLAY BOT FREE-FOR-ALL", new Vector2(0f, -35f), bootstrap.LaunchBotFreeForAllArena);
-            CreateButton(canvasGo.transform, "Btn_PlayBotDomination", "PLAY BOT DOMINATION", new Vector2(0f, -110f), bootstrap.LaunchBotDominationArena);
+            CreateButton(canvasGo.transform, "Btn_PlayBotTdm", "PLAY 4v4 TDM", new Vector2(0f, 40f), bootstrap.LaunchBotTdmArena);
+            CreateButton(canvasGo.transform, "Btn_PlayBotFFA", "PLAY FREE-FOR-ALL", new Vector2(0f, -35f), bootstrap.LaunchBotFreeForAllArena);
+            CreateButton(canvasGo.transform, "Btn_PlayBotDomination", "PLAY DOMINATION", new Vector2(0f, -110f), bootstrap.LaunchBotDominationArena);
             CreateButton(canvasGo.transform, "Btn_PrivacyOptions", "PRIVACY OPTIONS", new Vector2(0f, -185f), bootstrap.OpenPrivacyOptionsForm);
 
             EditorSceneManager.MarkSceneDirty(bootScene);

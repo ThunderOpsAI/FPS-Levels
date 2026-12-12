@@ -376,6 +376,7 @@ namespace VanguardBreach.View.Integration
             foreach (Camera cam in cameras)
             {
                 cam.depth = -10f;
+                cam.enabled = false;
                 if (cam.TryGetComponent(out AudioListener listener))
                 {
                     listener.enabled = false;

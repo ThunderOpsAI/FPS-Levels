@@ -93,15 +93,23 @@ namespace VanguardBreach.View.Integration
             _matchEngine = new TdmMatchEngine("match_offline_" + selectedGameMode.ToString().ToLowerInvariant(), "arena_foundry");
             _freeForAllMatchEngine = selectedGameMode == GameMode.FreeForAll ? new FreeForAllMatchEngine() : null;
             _dominationMatchEngine = selectedGameMode == GameMode.Domination ? new DominationMatchEngine() : null;
-            _backfillCoordinator = new FPS.Online.Matchmaking.BotBackfillCoordinator();
             _progression = new PlayerProgressionService();
             _telemetry = new MatchTelemetryBuffer();
 
-            _backfillCoordinator.LaunchOfflineSoloVsBots(
-                "local_player",
-                "PlayerOne",
-                localOperatorId,
-                localWeaponId);
+            if (MatchmakingQueueOverlay.PendingCoordinator != null)
+            {
+                _backfillCoordinator = MatchmakingQueueOverlay.PendingCoordinator;
+                MatchmakingQueueOverlay.ClearPendingCoordinator();
+            }
+            else
+            {
+                _backfillCoordinator = new FPS.Online.Matchmaking.BotBackfillCoordinator();
+                _backfillCoordinator.LaunchOfflineSoloVsBots(
+                    "local_player",
+                    "PlayerOne",
+                    localOperatorId,
+                    localWeaponId);
+            }
 
             for (int i = 0; i < FPS.Online.Matchmaking.BotBackfillCoordinator.TotalSlots; i++)
             {

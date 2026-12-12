@@ -2,6 +2,7 @@ using FPS.Core.Catalog;
 using FPS.Core.Models;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 
 namespace VanguardBreach.View.Integration
 {
@@ -73,8 +74,15 @@ namespace VanguardBreach.View.Integration
             cameraGo.transform.SetParent(transform, false);
             cameraGo.transform.localPosition = new Vector3(0f, 1.55f, 0f);
             _camera = cameraGo.AddComponent<Camera>();
+            _camera.clearFlags = CameraClearFlags.Skybox;
             _camera.fieldOfView = 72f;
             _camera.nearClipPlane = 0.05f;
+            _camera.farClipPlane = 500f;
+            _camera.depth = 0f;
+            _camera.enabled = true;
+            UniversalAdditionalCameraData urpCamData = cameraGo.GetUniversalAdditionalCameraData();
+            urpCamData.renderType = CameraRenderType.Base;
+            urpCamData.renderShadows = true;
             cameraGo.tag = "MainCamera";
             cameraGo.AddComponent<AudioListener>();
 
