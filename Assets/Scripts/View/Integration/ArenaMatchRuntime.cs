@@ -153,9 +153,10 @@ namespace VanguardBreach.View.Integration
                 if (!_level1MasteryAwarded && _telemetry != null && _progression != null)
                 {
                     _level1MasteryAwarded = true;
-                    _telemetry.TrackMissionTraversalSummary(_story.ActiveMission.Id, _story.ElapsedSeconds);
-                    SinglePlayerTraversalTelemetry snapshot = _telemetry.GetMissionTraversalSnapshot();
-                    _progression.ApplySinglePlayerTraversalMastery(_story.ActiveMission.Id, _story.ElapsedSeconds, snapshot);
+                    string missionId = _story.ActiveMission.Id;
+                    _telemetry.TrackMissionTraversalSummary(missionId, _story.ElapsedSeconds);
+                    SinglePlayerTraversalTelemetry snapshot = _telemetry.GetMissionTraversalSnapshot(missionId);
+                    _progression.ApplySinglePlayerTraversalMastery(snapshot);
                 }
 
                 if (Keyboard.current != null && Keyboard.current.nKey.wasPressedThisFrame)
@@ -219,7 +220,11 @@ namespace VanguardBreach.View.Integration
                         : $"cp_{nextIdx + 1}";
                     arena.MarkStoryCheckpointReached(nextIdx);
                     _story.AdvancePrimaryObjective(cpId);
-                    _telemetry?.TrackSectorSplit(nextIdx + 1, cpId, _story.ElapsedSeconds);
+                    _telemetry?.TrackSectorSplit(
+                        _story.ActiveMission != null ? _story.ActiveMission.Id : "story_01",
+                        nextIdx + 1,
+                        _story.ElapsedSeconds,
+                        sectorName: cpId);
                 }
             }
         }
@@ -229,17 +234,22 @@ namespace VanguardBreach.View.Integration
             _story?.RecordObstacleCleared(obstacleType);
             if (_telemetry != null)
             {
+                string missionId = _story != null && _story.ActiveMission != null
+                    ? _story.ActiveMission.Id
+                    : _mode.ToString();
                 TraversalObstacleType mapped = obstacleType switch
                 {
-                    LevelObstacleType.LadderClimb => TraversalObstacleType.LadderClimb,
-                    LevelObstacleType.MantleLedge => TraversalObstacleType.MantleLedge,
-                    LevelObstacleType.VaultBarricade => TraversalObstacleType.VaultBarricade,
-                    LevelObstacleType.JumpGap => TraversalObstacleType.JumpGap,
-                    LevelObstacleType.Zipline => TraversalObstacleType.Zipline,
-                    LevelObstacleType.JumpPad => TraversalObstacleType.JumpPad,
-                    _ => TraversalObstacleType.VaultBarricade
+                    LevelObstacleType.LadderClimb => TraversalObstacleType.Climb,
+                    LevelObstacleType.MantleLedge => TraversalObstacleType.VaultOrMantle,
+                    LevelObstacleType.VaultBarricade => TraversalObstacleType.VaultOrMantle,
+                    LevelObstacleType.JumpGap => TraversalObstacleType.JumpGapClear,
+                    LevelObstacleType.Zipline => TraversalObstacleType.JumpGapClear,
+                    LevelObstacleType.JumpPad => TraversalObstacleType.JumpGapClear,
+                    _ => TraversalObstacleType.VaultOrMantle
                 };
-                _telemetry.TrackTraversalObstacle(mapped);
+                int sectorIdx = _story != null ? Mathf.Max(1, _story.PrimaryCompletedCount + 1) : 1;
+                double timestamp = _story != null ? _story.ElapsedSeconds : Time.timeSinceLevelLoadAsDouble;
+                _telemetry.TrackTraversalObstacle(missionId, mapped, sectorIdx, true, timestamp);
             }
         }
 
@@ -247,7 +257,12 @@ namespace VanguardBreach.View.Integration
         {
             _localHealth = Mathf.Max(0f, _localHealth - Mathf.Max(0f, damage));
             _story?.RecordHazardHit();
-            _telemetry?.TrackTraversalObstacle(TraversalObstacleType.HazardHit);
+            string hazardMissionId = _story != null && _story.ActiveMission != null
+                ? _story.ActiveMission.Id
+                : _mode.ToString();
+            int hazardSector = _story != null ? Mathf.Max(1, _story.PrimaryCompletedCount + 1) : 1;
+            double hazardTime = _story != null ? _story.ElapsedSeconds : Time.timeSinceLevelLoadAsDouble;
+            _telemetry?.TrackTraversalObstacle(hazardMissionId, TraversalObstacleType.HazardHit, hazardSector, false, hazardTime);
             if (_localHealth <= 0f && _respawnTimer <= 0f)
             {
                 _respawnTimer = 2.0f;
