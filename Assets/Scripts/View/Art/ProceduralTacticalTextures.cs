@@ -15,6 +15,9 @@ namespace VanguardBreach.View.Art
         public Texture2D BrushedGunmetalNormalMap { get; private set; }
         public Texture2D BrushedGunmetalSmoothnessMap { get; private set; }
         public Texture2D CircuitCamoTexture { get; private set; }
+        public Texture2D LadderRungGripTexture { get; private set; }
+        public Texture2D VaultBarricadeChevronTexture { get; private set; }
+        public Texture2D HazardStripeTexture { get; private set; }
         public bool IsDisposed { get; private set; }
 
         public ProceduralTacticalTextures(int seed = 2026)
@@ -23,6 +26,9 @@ namespace VanguardBreach.View.Art
             BrushedGunmetalNormalMap = GenerateBrushedGunmetalNormalMap(DefaultResolution, seed);
             BrushedGunmetalSmoothnessMap = GenerateBrushedGunmetalSmoothnessMap(DefaultResolution, seed);
             CircuitCamoTexture = GenerateCircuitCamoTexture(DefaultResolution, seed);
+            LadderRungGripTexture = GenerateLadderRungGripTexture(DefaultResolution);
+            VaultBarricadeChevronTexture = GenerateVaultBarricadeChevronTexture(DefaultResolution, seed);
+            HazardStripeTexture = GenerateHazardStripeTexture(DefaultResolution);
         }
 
         public static Texture2D GenerateHexGridTexture(int size = DefaultResolution)
@@ -210,6 +216,158 @@ namespace VanguardBreach.View.Art
             return texture;
         }
 
+        public static Texture2D GenerateLadderRungGripTexture(int size = DefaultResolution)
+        {
+            int resolution = Mathf.Clamp(size, 32, 1024);
+            var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: false)
+            {
+                name = "Proc_LadderRungGrip",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[resolution * resolution];
+            var steelDark = new Color32(30, 36, 43, 255);
+            var railEdge = new Color32(58, 68, 79, 255);
+            var safetyYellow = new Color32(242, 183, 5, 255);
+            var cyanGrip = new Color32(24, 216, 240, 255);
+
+            const float rungBands = 4.0f;
+
+            for (int y = 0; y < resolution; y++)
+            {
+                float v = (float)y / resolution;
+                float bandV = PositiveMod(v * rungBands, 1.0f);
+                bool inRung = bandV >= 0.28f && bandV <= 0.72f;
+                bool isRungBorder = inRung && (bandV < 0.34f || bandV > 0.66f);
+
+                for (int x = 0; x < resolution; x++)
+                {
+                    float u = (float)x / resolution;
+                    bool isSideRail = u < 0.12f || u > 0.88f;
+
+                    if (isSideRail)
+                    {
+                        pixels[y * resolution + x] = (u < 0.04f || u > 0.96f) ? railEdge : steelDark;
+                        continue;
+                    }
+
+                    if (!inRung)
+                    {
+                        pixels[y * resolution + x] = steelDark;
+                        continue;
+                    }
+
+                    // Center knurled cyan grip zone inside safety-yellow rung
+                    bool inCyanZone = u >= 0.28f && u <= 0.72f && !isRungBorder;
+                    bool knurlCheck = ((x / 4) + (y / 4)) % 2 == 0;
+                    if (inCyanZone && knurlCheck)
+                    {
+                        pixels[y * resolution + x] = cyanGrip;
+                    }
+                    else
+                    {
+                        pixels[y * resolution + x] = safetyYellow;
+                    }
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            return texture;
+        }
+
+        public static Texture2D GenerateVaultBarricadeChevronTexture(int size = DefaultResolution, int seed = 2026)
+        {
+            int resolution = Mathf.Clamp(size, 32, 1024);
+            var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: false)
+            {
+                name = "Proc_VaultBarricadeChevron",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[resolution * resolution];
+            var chevronGold = new Color32(232, 155, 37, 255);
+            var chevronDark = new Color32(28, 32, 38, 255);
+
+            for (int y = 0; y < resolution; y++)
+            {
+                float v = (float)y / resolution;
+                bool inTopTrim = v >= 0.74f && v <= 0.94f;
+                bool isSeam = Mathf.Abs(v - 0.72f) < 0.015f || Mathf.Abs(v - 0.35f) < 0.01f;
+
+                for (int x = 0; x < resolution; x++)
+                {
+                    float u = (float)x / resolution;
+
+                    if (inTopTrim)
+                    {
+                        // Symmetric tactical chevron pattern pointing upward for mantle/vault readability
+                        float tri = Mathf.Abs(PositiveMod(u * 6.0f, 1.0f) - 0.5f) * 2.0f;
+                        float chevronCoord = PositiveMod((v - 0.74f) * 10.0f - tri * 0.85f, 1.0f);
+                        pixels[y * resolution + x] = chevronCoord < 0.5f ? chevronGold : chevronDark;
+                        continue;
+                    }
+
+                    uint h = Hash2D(x / 2, y / 2, seed + 91);
+                    float grain = ((h & 0x1F) / 31.0f - 0.5f) * 0.07f;
+                    float baseLum = isSeam ? 0.16f : Mathf.Clamp01(0.30f + grain);
+
+                    byte r = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 0.96f) * 255f);
+                    byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 1.00f) * 255f);
+                    byte b = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 1.06f) * 255f);
+                    pixels[y * resolution + x] = new Color32(r, g, b, 255);
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            return texture;
+        }
+
+        public static Texture2D GenerateHazardStripeTexture(int size = DefaultResolution)
+        {
+            int resolution = Mathf.Clamp(size, 32, 1024);
+            var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: false)
+            {
+                name = "Proc_HazardStripe",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[resolution * resolution];
+            var hazardAmber = new Color32(255, 132, 20, 255);
+            var hazardCore = new Color32(255, 56, 36, 255);
+            var darkCharcoal = new Color32(20, 23, 28, 255);
+
+            const float stripeCount = 6.0f;
+
+            for (int y = 0; y < resolution; y++)
+            {
+                float v = (float)y / resolution;
+                bool isEdgeRail = v < 0.08f || v > 0.92f;
+
+                for (int x = 0; x < resolution; x++)
+                {
+                    float u = (float)x / resolution;
+
+                    if (isEdgeRail)
+                    {
+                        pixels[y * resolution + x] = hazardCore;
+                        continue;
+                    }
+
+                    float diag = PositiveMod((u + v) * stripeCount, 1.0f);
+                    pixels[y * resolution + x] = diag < 0.48f ? hazardAmber : darkCharcoal;
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            return texture;
+        }
+
         public void Dispose()
         {
             if (IsDisposed)
@@ -222,11 +380,17 @@ namespace VanguardBreach.View.Art
             DestroyTexture(BrushedGunmetalNormalMap);
             DestroyTexture(BrushedGunmetalSmoothnessMap);
             DestroyTexture(CircuitCamoTexture);
+            DestroyTexture(LadderRungGripTexture);
+            DestroyTexture(VaultBarricadeChevronTexture);
+            DestroyTexture(HazardStripeTexture);
 
             HexGridTexture = null;
             BrushedGunmetalNormalMap = null;
             BrushedGunmetalSmoothnessMap = null;
             CircuitCamoTexture = null;
+            LadderRungGripTexture = null;
+            VaultBarricadeChevronTexture = null;
+            HazardStripeTexture = null;
         }
 
         private static float[] BuildBrushedMetalHeightField(int resolution, int seed)

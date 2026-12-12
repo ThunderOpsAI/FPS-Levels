@@ -25,6 +25,7 @@ namespace VanguardBreach.View.Art
         public static readonly int CamoMap = Shader.PropertyToID("_CamoMap");
         public static readonly int AccentColor = Shader.PropertyToID("_AccentColor");
         public static readonly int AccentIntensity = Shader.PropertyToID("_AccentIntensity");
+        public static readonly int EmissionMap = Shader.PropertyToID("_EmissionMap");
         public static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         public static readonly int HeatRatio = Shader.PropertyToID("_HeatRatio");
         public static readonly int FrostAmount = Shader.PropertyToID("_FrostAmount");
@@ -71,6 +72,16 @@ namespace VanguardBreach.View.Art
         public static Shader FindArenaTrimShader()
         {
             return FindUrpShaderOrFallback(ArenaTrimShaderName, useUnlitFallback: false);
+        }
+
+        public static Shader FindUrpLitShader()
+        {
+            return FindUrpShaderOrFallback(UrpLitFallbackShaderName, useUnlitFallback: false);
+        }
+
+        public static Shader FindUrpUnlitShader()
+        {
+            return FindUrpShaderOrFallback(UrpUnlitFallbackShaderName, useUnlitFallback: true);
         }
 
         public static Shader FindUrpShaderOrFallback(string primaryShaderName, bool useUnlitFallback = false)
