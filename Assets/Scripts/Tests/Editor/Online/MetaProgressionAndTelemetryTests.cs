@@ -143,5 +143,127 @@ namespace FPS.Tests.Online
             Assert.That(buffer.PendingEventCount, Is.EqualTo(0));
             Assert.That(buffer.PendingLeaderboardCount, Is.EqualTo(0));
         }
+
+        [Test]
+        public void Level1SinglePlayer_SectorSplitsAndTraversalObstacles_AreTrackedAndSummarized()
+        {
+            var buffer = new MatchTelemetryBuffer();
+            const string missionId = "sp_level1_4x_01";
+
+            // Record per-sector split timestamps for sectors 1..6.
+            TelemetryEventRecord split1 = buffer.TrackSectorSplit(missionId, 1, 18.5);
+            TelemetryEventRecord split2 = buffer.TrackSectorSplit(missionId, 2, 41.0);
+            buffer.TrackSectorSplit(missionId, 3, 66.5);
+            buffer.TrackSectorSplit(missionId, 4, 95.0);
+            buffer.TrackSectorSplit(missionId, 5, 128.0);
+            buffer.TrackSectorSplit(missionId, 6, 162.5);
+
+            Assert.That(split1.EventName, Is.EqualTo(MatchTelemetryBuffer.EventSectorSplit));
+            Assert.That(split1.Parameters["sector_index"], Is.EqualTo(1));
+            Assert.That((double)split1.Parameters["sector_elapsed_sec"], Is.EqualTo(18.5).Within(0.001));
+            Assert.That((double)split2.Parameters["sector_elapsed_sec"], Is.EqualTo(22.5).Within(0.001));
+
+            // Record traversal obstacles: 3 climbs (1 failed), 2 vaults, 4 jump-gap clears, 1 hazard hit.
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.Climb, sectorIndex: 1, succeeded: true, timestampSec: 5.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.Climb, sectorIndex: 2, succeeded: true, timestampSec: 25.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.Climb, sectorIndex: 2, succeeded: false, timestampSec: 27.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.VaultOrMantle, sectorIndex: 3, succeeded: true, timestampSec: 50.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.VaultOrMantle, sectorIndex: 4, succeeded: true, timestampSec: 80.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.JumpGapClear, sectorIndex: 4, succeeded: true, timestampSec: 88.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.JumpGapClear, sectorIndex: 5, succeeded: true, timestampSec: 105.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.JumpGapClear, sectorIndex: 5, succeeded: true, timestampSec: 118.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.JumpGapClear, sectorIndex: 6, succeeded: true, timestampSec: 145.0);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.HazardHit, sectorIndex: 6, succeeded: false, timestampSec: 150.0);
+
+            SinglePlayerTraversalTelemetry snapshot = buffer.GetMissionTraversalSnapshot(missionId);
+            Assert.That(snapshot.SectorsCompleted, Is.EqualTo(6));
+            Assert.That(snapshot.SectorSplitTimestampsSec[1], Is.EqualTo(18.5).Within(0.001));
+            Assert.That(snapshot.SectorSplitTimestampsSec[6], Is.EqualTo(162.5).Within(0.001));
+            Assert.That(snapshot.Climbs, Is.EqualTo(2));
+            Assert.That(snapshot.VaultsOrMantles, Is.EqualTo(2));
+            Assert.That(snapshot.JumpGapClears, Is.EqualTo(4));
+            Assert.That(snapshot.HazardHits, Is.EqualTo(1));
+            Assert.That(snapshot.TotalObstaclesCleared, Is.EqualTo(8));
+
+            TelemetryEventRecord summary = buffer.TrackMissionTraversalSummary(missionId, totalDurationSec: 162.5, timestampSec: 162.5);
+            Assert.That(summary.EventName, Is.EqualTo(MatchTelemetryBuffer.EventMissionTraversalSummary));
+            Assert.That(summary.Parameters["sectors_completed"], Is.EqualTo(6));
+            Assert.That(summary.Parameters["climbs"], Is.EqualTo(2));
+            Assert.That(summary.Parameters["vaults_or_mantles"], Is.EqualTo(2));
+            Assert.That(summary.Parameters["jump_gap_clears"], Is.EqualTo(4));
+            Assert.That(summary.Parameters["hazard_hits"], Is.EqualTo(1));
+            Assert.That(summary.Parameters["total_obstacles_cleared"], Is.EqualTo(8));
+        }
+
+        [Test]
+        public void Level1SinglePlayer_TraversalMasteryBonus_CalculatesCleanRunAndHazardPenalties()
+        {
+            // Clean run across 6 sectors with 10 obstacles:
+            // XP = 6*40 (240) + 10*15 (150) + 150 clean = 540 XP
+            // Scrap = 6*8 (48) + 10*3 (30) + 30 clean = 108 Scrap
+            TraversalMasteryBonus cleanBonus = PlayerProgressionService.CalculateTraversalMasteryBonus(
+                sectorsCompleted: 6,
+                climbs: 3,
+                vaultsOrMantles: 3,
+                jumpGapClears: 4,
+                hazardHits: 0);
+
+            Assert.That(cleanBonus.CleanRunBonusAwarded, Is.True);
+            Assert.That(cleanBonus.BonusXp, Is.EqualTo(540));
+            Assert.That(cleanBonus.BonusScrap, Is.EqualTo(108));
+
+            // Hazard-hit run across 6 sectors with 8 obstacles and 2 hazard hits:
+            // XP = 6*40 (240) + 8*15 (120) - 2*20 (40) = 320 XP
+            // Scrap = 6*8 (48) + 8*3 (24) - 2*4 (8) = 64 Scrap
+            TraversalMasteryBonus hazardBonus = PlayerProgressionService.CalculateTraversalMasteryBonus(
+                sectorsCompleted: 6,
+                climbs: 2,
+                vaultsOrMantles: 2,
+                jumpGapClears: 4,
+                hazardHits: 2);
+
+            Assert.That(hazardBonus.CleanRunBonusAwarded, Is.False);
+            Assert.That(hazardBonus.BonusXp, Is.EqualTo(320));
+            Assert.That(hazardBonus.BonusScrap, Is.EqualTo(64));
+
+            // Excessive hazards clamp bonus to 0.
+            TraversalMasteryBonus clampedBonus = PlayerProgressionService.CalculateTraversalMasteryBonus(
+                sectorsCompleted: 1,
+                climbs: 0,
+                vaultsOrMantles: 0,
+                jumpGapClears: 0,
+                hazardHits: 10);
+
+            Assert.That(clampedBonus.BonusXp, Is.EqualTo(0));
+            Assert.That(clampedBonus.BonusScrap, Is.EqualTo(0));
+
+            // Apply telemetry snapshot directly to PlayerProgressionService (offline progression).
+            var buffer = new MatchTelemetryBuffer();
+            const string missionId = "sp_level1_clean";
+            for (int s = 1; s <= 6; s++)
+            {
+                buffer.TrackSectorSplit(missionId, s, s * 20.0);
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.Climb, sectorIndex: 1);
+                buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.VaultOrMantle, sectorIndex: 2);
+            }
+
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.JumpGapClear, sectorIndex: 3);
+            buffer.TrackTraversalObstacle(missionId, TraversalObstacleType.JumpGapClear, sectorIndex: 4);
+
+            var progression = new PlayerProgressionService();
+            TraversalMasteryPayoutSummary payout =
+                progression.ApplySinglePlayerTraversalMastery(buffer.GetMissionTraversalSnapshot(missionId));
+
+            Assert.That(payout.CleanRunBonusAwarded, Is.True);
+            Assert.That(payout.BonusXpEarned, Is.EqualTo(540));
+            Assert.That(payout.BonusScrapEarned, Is.EqualTo(108));
+            Assert.That(progression.AccountXp, Is.EqualTo(540));
+            Assert.That(progression.AccountLevel, Is.EqualTo(2));
+            Assert.That(progression.ScrapBalance, Is.EqualTo(108));
+        }
     }
 }

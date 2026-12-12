@@ -37,6 +37,64 @@ namespace FPS.Online.Meta
         }
     }
 
+    public readonly struct TraversalMasteryBonus
+    {
+        public int BonusXp { get; }
+        public int BonusScrap { get; }
+        public bool CleanRunBonusAwarded { get; }
+
+        public TraversalMasteryBonus(int bonusXp, int bonusScrap, bool cleanRunBonusAwarded)
+        {
+            BonusXp = bonusXp;
+            BonusScrap = bonusScrap;
+            CleanRunBonusAwarded = cleanRunBonusAwarded;
+        }
+    }
+
+    public sealed class TraversalMasteryPayoutSummary
+    {
+        public string MissionId { get; }
+        public int SectorsCompleted { get; }
+        public int Climbs { get; }
+        public int VaultsOrMantles { get; }
+        public int JumpGapClears { get; }
+        public int HazardHits { get; }
+        public bool CleanRunBonusAwarded { get; }
+        public int BonusXpEarned { get; }
+        public int BonusScrapEarned { get; }
+        public int PreviousLevel { get; }
+        public int NewLevel { get; }
+        public IReadOnlyList<string> NewlyUnlockedOperators { get; }
+
+        public TraversalMasteryPayoutSummary(
+            string missionId,
+            int sectorsCompleted,
+            int climbs,
+            int vaultsOrMantles,
+            int jumpGapClears,
+            int hazardHits,
+            bool cleanRunBonusAwarded,
+            int bonusXpEarned,
+            int bonusScrapEarned,
+            int previousLevel,
+            int newLevel,
+            IReadOnlyList<string> newlyUnlockedOperators)
+        {
+            MissionId = missionId;
+            SectorsCompleted = sectorsCompleted;
+            Climbs = climbs;
+            VaultsOrMantles = vaultsOrMantles;
+            JumpGapClears = jumpGapClears;
+            HazardHits = hazardHits;
+            CleanRunBonusAwarded = cleanRunBonusAwarded;
+            BonusXpEarned = bonusXpEarned;
+            BonusScrapEarned = bonusScrapEarned;
+            PreviousLevel = previousLevel;
+            NewLevel = newLevel;
+            NewlyUnlockedOperators = newlyUnlockedOperators;
+        }
+    }
+
     /// <summary>
     /// Pure C# meta progression ledger: Account Match XP (Lvl 1-20), Operator unlock gates,
     /// Scrap wallet & mod unlock ledger, Weapon Mastery skins (25/75/200), and ethical monetization entitlements.
@@ -69,6 +127,15 @@ namespace FPS.Online.Meta
         public const int XpBonusHeadshotOrSignature = 25;
         public const int ScrapPerKill = 15;
         public const int ScrapPerAssist = 8;
+
+        public const int XpPerTraversalObstacle = 15;
+        public const int XpPerSectorSplit = 40;
+        public const int XpNoHazardCleanRunBonus = 150;
+        public const int XpHazardPenalty = 20;
+        public const int ScrapPerTraversalObstacle = 3;
+        public const int ScrapPerSectorSplit = 8;
+        public const int ScrapNoHazardCleanRunBonus = 30;
+        public const int ScrapHazardPenalty = 4;
 
         private static readonly IReadOnlyDictionary<string, int> OperatorUnlockLevels =
             new Dictionary<string, int>(StringComparer.Ordinal)
@@ -439,6 +506,101 @@ namespace FPS.Online.Meta
 
             AddScrap(bonusScrap);
             return bonusScrap;
+        }
+
+        /// <summary>
+        /// Calculates local offline single-player traversal mastery bonus XP &amp; Scrap
+        /// from completed sectors, obstacle clears (climbs, vaults/mantles, jump-gap clears),
+        /// and hazard-hit penalties.
+        /// </summary>
+        public static TraversalMasteryBonus CalculateTraversalMasteryBonus(
+            int sectorsCompleted,
+            int climbs,
+            int vaultsOrMantles,
+            int jumpGapClears,
+            int hazardHits)
+        {
+            if (sectorsCompleted < 0 || climbs < 0 || vaultsOrMantles < 0 || jumpGapClears < 0 || hazardHits < 0)
+            {
+                throw new ArgumentOutOfRangeException("Traversal counters cannot be negative.");
+            }
+
+            int totalObstacles = climbs + vaultsOrMantles + jumpGapClears;
+            bool cleanRunBonus = sectorsCompleted > 0 && hazardHits == 0;
+
+            int rawXp = (sectorsCompleted * XpPerSectorSplit) +
+                        (totalObstacles * XpPerTraversalObstacle) +
+                        (cleanRunBonus ? XpNoHazardCleanRunBonus : 0) -
+                        (hazardHits * XpHazardPenalty);
+
+            int rawScrap = (sectorsCompleted * ScrapPerSectorSplit) +
+                           (totalObstacles * ScrapPerTraversalObstacle) +
+                           (cleanRunBonus ? ScrapNoHazardCleanRunBonus : 0) -
+                           (hazardHits * ScrapHazardPenalty);
+
+            return new TraversalMasteryBonus(
+                Math.Max(0, rawXp),
+                Math.Max(0, rawScrap),
+                cleanRunBonus);
+        }
+
+        /// <summary>
+        /// Applies local offline single-player traversal mastery XP &amp; Scrap rewards to progression.
+        /// </summary>
+        public TraversalMasteryPayoutSummary ApplySinglePlayerTraversalMastery(
+            string missionId,
+            int sectorsCompleted,
+            int climbs,
+            int vaultsOrMantles,
+            int jumpGapClears,
+            int hazardHits)
+        {
+            if (string.IsNullOrWhiteSpace(missionId))
+            {
+                throw new ArgumentException("Mission ID cannot be empty.", nameof(missionId));
+            }
+
+            TraversalMasteryBonus bonus = CalculateTraversalMasteryBonus(
+                sectorsCompleted,
+                climbs,
+                vaultsOrMantles,
+                jumpGapClears,
+                hazardHits);
+
+            int previousLevel = AccountLevel;
+            IReadOnlyList<string> unlockedOperators = AddMatchXp(bonus.BonusXp);
+            AddScrap(bonus.BonusScrap);
+
+            return new TraversalMasteryPayoutSummary(
+                missionId,
+                sectorsCompleted,
+                climbs,
+                vaultsOrMantles,
+                jumpGapClears,
+                hazardHits,
+                bonus.CleanRunBonusAwarded,
+                bonus.BonusXp,
+                bonus.BonusScrap,
+                previousLevel,
+                AccountLevel,
+                unlockedOperators);
+        }
+
+        public TraversalMasteryPayoutSummary ApplySinglePlayerTraversalMastery(
+            SinglePlayerTraversalTelemetry telemetry)
+        {
+            if (telemetry == null)
+            {
+                throw new ArgumentNullException(nameof(telemetry));
+            }
+
+            return ApplySinglePlayerTraversalMastery(
+                telemetry.MissionId,
+                telemetry.SectorsCompleted,
+                telemetry.Climbs,
+                telemetry.VaultsOrMantles,
+                telemetry.JumpGapClears,
+                telemetry.HazardHits);
         }
 
         private static string BuildModKey(string weaponId, string modId)
