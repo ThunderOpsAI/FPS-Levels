@@ -83,6 +83,7 @@ namespace VanguardBreach.View.Integration
             UniversalAdditionalCameraData urpCamData = _camera.GetUniversalAdditionalCameraData();
             urpCamData.renderType = CameraRenderType.Base;
             urpCamData.renderShadows = true;
+            urpCamData.renderPostProcessing = true;
             cameraGo.tag = "MainCamera";
             cameraGo.AddComponent<AudioListener>();
 

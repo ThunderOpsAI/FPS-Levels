@@ -388,7 +388,7 @@ namespace VanguardBreach.View.Integration
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
 
-            _hudText = CreateText(canvasGo.transform, "ModeScoreText", new Vector2(0f, 0f), new Vector2(600f, 60f), TextAlignmentOptions.Top);
+            _hudText = CreateText(canvasGo.transform, "ModeScoreText", new Vector2(0f, 360f), new Vector2(960f, 60f), TextAlignmentOptions.Top);
             _healthText = CreateText(canvasGo.transform, "HealthText", new Vector2(-420f, -420f), new Vector2(280f, 80f), TextAlignmentOptions.BottomLeft);
         }
 
@@ -444,8 +444,7 @@ namespace VanguardBreach.View.Integration
                 }
                 else
                 {
-                    _hudText.text = "SOLO: " + _story.ActiveMission.Title.ToUpperInvariant()
-                        + "  |  CHECKPOINT " + _story.PrimaryCompletedCount + "/" + _story.ActiveMission.PrimaryTargetCount
+                    _hudText.text = "CHECKPOINT " + _story.PrimaryCompletedCount + "/" + _story.ActiveMission.PrimaryTargetCount
                         + "  |  " + seconds / 60 + ":" + (seconds % 60).ToString("00")
                         + "  |  KILLS " + _story.EnemiesEliminated;
                 }

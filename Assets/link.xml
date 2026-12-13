@@ -1,0 +1,10 @@
+<linker>
+  <!--
+    Preserve Physics/Collider types created dynamically via GameObject.CreatePrimitive()
+    (e.g. ArenaLevelBuilder floors/walls/ramps/anchors) so stripEngineCode + ManagedStrippingLevel
+    never strip BoxCollider or SphereCollider from WebGL or Android IL2CPP builds.
+  -->
+  <assembly fullname="UnityEngine.PhysicsModule" preserve="all"/>
+  <assembly fullname="UnityEngine.AudioModule" preserve="all"/>
+  <assembly fullname="UnityEngine.VideoModule" preserve="all"/>
+</linker>

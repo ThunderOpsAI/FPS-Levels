@@ -58,6 +58,8 @@ namespace VanguardBreach.View.Integration
             Palette palette = CreatePalette();
 
             // 1. Floor & 11m Fortress Perimeter Walls (72m x 72m)
+            palette.FloorTrim.SetFloat(TacticalShaderIds.GridScale, 24f);
+            palette.FloorTrim.SetColor(TacticalShaderIds.GridColor, new Color(0.28f, 0.34f, 0.44f));
             CreateBox(root, "Arena_Floor", new Vector3(0f, -0.1f, 0f), new Vector3(half * 2f, 0.2f, half * 2f), palette.FloorTrim);
             CreateBox(root, "Arena_Wall_North", new Vector3(0f, 5.5f, half), new Vector3(half * 2f + 0.6f, 11f, 0.6f), palette.WallMat);
             CreateBox(root, "Arena_Wall_South", new Vector3(0f, 5.5f, -half), new Vector3(half * 2f + 0.6f, 11f, 0.6f), palette.WallMat);
@@ -445,7 +447,7 @@ namespace VanguardBreach.View.Integration
             node.transform.SetParent(parent, false);
             node.transform.position = position;
             node.transform.localScale = Vector3.one * 0.55f;
-            if (node.TryGetComponent(out Collider col))
+            if (node.TryGetComponent(out SphereCollider col))
             {
                 col.enabled = false;
             }
@@ -482,6 +484,10 @@ namespace VanguardBreach.View.Integration
             box.transform.SetParent(parent, false);
             box.transform.position = position;
             box.transform.localScale = scale;
+            if (!box.TryGetComponent<BoxCollider>(out _))
+            {
+                box.AddComponent<BoxCollider>();
+            }
             box.GetComponent<Renderer>().sharedMaterial = mat;
             return box;
         }
@@ -586,6 +592,8 @@ namespace VanguardBreach.View.Integration
             palette.LaserTrimMat = TacticalArenaLightingHelper.CreateHazardLaserGridTrimMaterial();
 
             // 1. 4x Area Floor & 16m Perimeter Fortress Walls (144m x 144m)
+            palette.FloorTrim.SetFloat(TacticalShaderIds.GridScale, 48f);
+            palette.FloorTrim.SetColor(TacticalShaderIds.GridColor, new Color(0.28f, 0.36f, 0.48f));
             CreateBox(root, "L1_Floor", new Vector3(0f, -0.15f, 0f), new Vector3(half * 2f, 0.3f, half * 2f), palette.FloorTrim);
             CreateBox(root, "L1_Wall_North", new Vector3(0f, 8f, half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
             CreateBox(root, "L1_Wall_South", new Vector3(0f, 8f, -half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
@@ -596,6 +604,13 @@ namespace VanguardBreach.View.Integration
             // Sector 1: Entry Trench (-54, 0, -54)
             BuildBaseBunker(root, "L1_EntryBunker", -54f, -54f, 1f, palette.AlphaTrim, palette.WallMat, palette.DoorLeafMat);
             CreateBox(root, "L1_TrenchWall_E", new Vector3(-36f, 1.5f, -56f), new Vector3(1.2f, 3f, 18f), palette.WallMat);
+            CreateBox(root, "L1_TrenchCover_A", new Vector3(-44f, 0.7f, -43f), new Vector3(3.4f, 1.4f, 1.1f), palette.CoverMat);
+            CreateBox(root, "L1_TrenchCover_B", new Vector3(-34f, 0.7f, -45f), new Vector3(1.1f, 1.4f, 3.6f), palette.CoverMat);
+            GameObject laneStrip = CreateBox(root, "L1_LaneStrip_1", new Vector3(-36f, 0.015f, -46f), new Vector3(24f, 0.03f, 0.55f), palette.AlphaTrim);
+            if (laneStrip.TryGetComponent(out BoxCollider laneCol))
+            {
+                laneCol.enabled = false;
+            }
 
             // Sector 2: Cargo Yard (-18, 0, -44)
             CreateBox(root, "L1_Cargo_ContainerA", new Vector3(-24f, 1.8f, -48f), new Vector3(6f, 3.6f, 3.2f), palette.CoverMat);

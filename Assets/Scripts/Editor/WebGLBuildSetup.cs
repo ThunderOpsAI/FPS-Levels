@@ -56,6 +56,7 @@ namespace VanguardBreach.Editor
             if (summary.result == BuildResult.Succeeded)
             {
                 WriteVercelHeadersJson(Path.Combine(OutputDir, "vercel.json"));
+                PatchResponsiveIndexHtml(Path.Combine(OutputDir, "index.html"));
                 Debug.Log($"[WebGLBuildSetup] WebGL build succeeded ({summary.totalSize / (1024f * 1024f):F2} MB) -> {OutputDir}/ (deploy with: npx vercel --prod Builds/WebGL)");
             }
             else
@@ -171,11 +172,39 @@ namespace VanguardBreach.Editor
             }
         }
 
+        private static void PatchResponsiveIndexHtml(string indexPath)
+        {
+            if (!File.Exists(indexPath))
+            {
+                return;
+            }
+
+            string html = File.ReadAllText(indexPath);
+            const string responsiveStyleId = "vanguard-responsive-viewport";
+            if (!html.Contains(responsiveStyleId) && html.Contains("</head>"))
+            {
+                const string css = @"    <style id=""vanguard-responsive-viewport"">
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0B1018; }
+      #unity-container.unity-desktop { position: fixed; inset: 0; left: 0; top: 0; transform: none; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; background: #0B1018; }
+      #unity-canvas { width: min(100vw, calc(100vh * 16 / 9)) !important; height: min(100vh, calc(100vw * 9 / 16)) !important; display: block; background: #0B1018; }
+      #unity-footer { position: fixed; right: 12px; bottom: 8px; opacity: 0.72; z-index: 20; }
+      #unity-logo-title-footer, #unity-build-title { display: none; }
+    </style>
+  </head>";
+                html = html.Replace("  </head>", css);
+            }
+
+            html = html.Replace("canvas.style.width = \"960px\";", "canvas.style.width = \"100%\";");
+            html = html.Replace("canvas.style.height = \"540px\";", "canvas.style.height = \"100%\";");
+            File.WriteAllText(indexPath, html);
+        }
+
         private static void EnsureUpToDateUrpPipelineAsset()
         {
             const string legacyPath = "Assets/Rendering/Default_PipelineAsset.asset";
             const string webGlRendererPath = "Assets/Rendering/WebGL_URP_Renderer.asset";
             const string webGlAssetPath = "Assets/Rendering/WebGL_URP_Asset.asset";
+            const string postProcessProfilePath = "Assets/Rendering/PostProcessingProfile.asset";
 
             var legacyAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(legacyPath);
             if (legacyAsset != null)
@@ -183,18 +212,36 @@ namespace VanguardBreach.Editor
                 EditorUtility.SetDirty(legacyAsset);
             }
 
+            var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(webGlRendererPath);
+            if (rendererData == null)
+            {
+                rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(rendererData, webGlRendererPath);
+            }
+
+            if (rendererData.postProcessData == null)
+            {
+                string postDataPath = AssetDatabase.GUIDToAssetPath("41439944d30ece34e96484bdb6645b55");
+                if (!string.IsNullOrEmpty(postDataPath))
+                {
+                    rendererData.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(postDataPath);
+                    EditorUtility.SetDirty(rendererData);
+                }
+            }
+
             var webGlAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(webGlAssetPath);
             if (webGlAsset == null)
             {
-                var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(webGlRendererPath);
-                if (rendererData == null)
-                {
-                    rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
-                    AssetDatabase.CreateAsset(rendererData, webGlRendererPath);
-                }
-
                 webGlAsset = UniversalRenderPipelineAsset.Create(rendererData);
                 AssetDatabase.CreateAsset(webGlAsset, webGlAssetPath);
+            }
+
+            const string webGlVolumeProfilePath = "Assets/Rendering/WebGL_VolumeProfile.asset";
+            var webGlVolumeProfile = EnsureWebGlVolumeProfile(postProcessProfilePath, webGlVolumeProfilePath);
+            if (webGlVolumeProfile != null && webGlAsset.volumeProfile != webGlVolumeProfile)
+            {
+                webGlAsset.volumeProfile = webGlVolumeProfile;
+                EditorUtility.SetDirty(webGlAsset);
             }
 
             GraphicsSettings.defaultRenderPipeline = webGlAsset;
@@ -232,6 +279,57 @@ namespace VanguardBreach.Editor
             }
 
             AssetDatabase.SaveAssets();
+        }
+
+        private static VolumeProfile EnsureWebGlVolumeProfile(string sourceProfilePath, string webGlProfilePath)
+        {
+            var sourceProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(sourceProfilePath);
+            var webGlProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(webGlProfilePath);
+
+            if (webGlProfile == null)
+            {
+                webGlProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(webGlProfile, webGlProfilePath);
+
+                if (sourceProfile != null)
+                {
+                    foreach (VolumeComponent component in sourceProfile.components)
+                    {
+                        if (component == null || component is MotionBlur || component is FilmGrain)
+                        {
+                            continue;
+                        }
+
+                        var clone = UnityEngine.Object.Instantiate(component);
+                        clone.name = component.name;
+                        clone.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+                        webGlProfile.components.Add(clone);
+                        AssetDatabase.AddObjectToAsset(clone, webGlProfile);
+                    }
+                }
+
+                EditorUtility.SetDirty(webGlProfile);
+                return webGlProfile;
+            }
+
+            bool dirty = false;
+            for (int i = webGlProfile.components.Count - 1; i >= 0; i--)
+            {
+                VolumeComponent component = webGlProfile.components[i];
+                if (component is MotionBlur || component is FilmGrain)
+                {
+                    webGlProfile.components.RemoveAt(i);
+                    UnityEngine.Object.DestroyImmediate(component, true);
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                EditorUtility.SetDirty(webGlProfile);
+            }
+
+            return webGlProfile;
         }
     }
 }

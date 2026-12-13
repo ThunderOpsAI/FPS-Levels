@@ -8,6 +8,7 @@ using FPS.Online.Matchmaking;
 using FPS.Online.Meta;
 using Studio.Core.Foundation;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using VanguardBreach.View.Art;
 using VanguardBreach.View.Feel;
 using VanguardBreach.View.UI;
@@ -184,6 +185,20 @@ namespace VanguardBreach.View.Integration
                 _hudRefs.EditorController.LoadActiveLayout();
             }
 
+            if (Application.isPlaying && !Application.isMobilePlatform && Touchscreen.current == null && _hudRefs.SafeAreaRoot != null)
+            {
+                Transform touchLayer = _hudRefs.SafeAreaRoot.Find("HudControlsLayer");
+                if (touchLayer != null)
+                {
+                    touchLayer.gameObject.SetActive(false);
+                }
+            }
+
+            if (selectedGameMode == GameMode.Story && _hudRefs.KillFeedText != null)
+            {
+                _hudRefs.KillFeedText.transform.parent.gameObject.SetActive(false);
+            }
+
             if (_resolvedWeaponStats != null && _hudRefs.AutoFireCoordinator != null)
             {
                 _hudRefs.AutoFireCoordinator.ConfigureWeapon(
@@ -277,7 +292,7 @@ namespace VanguardBreach.View.Integration
                 int mins = totalSec / 60;
                 int secs = totalSec % 60;
                 _hudRefs.ScoreBarText.text = selectedGameMode == GameMode.Story
-                    ? $"SOLO CAMPAIGN  |  {mins:00}:{secs:00}  |  BREACH DRILL"
+                    ? "SOLO CAMPAIGN  |  BREACH DRILL"
                     : $"ALPHA {_matchEngine.AlphaScore}  |  {mins:00}:{secs:00}  |  {_matchEngine.BravoScore} BRAVO";
             }
 

@@ -207,18 +207,23 @@ namespace VanguardBreach.View.Integration
 
             if (rightHand != null)
             {
+                Vector3 parentScale = rightHand.lossyScale;
+                float invX = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.x));
+                float invY = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.y));
+                float invZ = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.z));
+
                 weaponInstance.transform.SetParent(rightHand, worldPositionStays: false);
-                weaponInstance.transform.localPosition = new Vector3(0.02f, 0.04f, 0.08f);
+                weaponInstance.transform.localPosition = new Vector3(0.02f * invX, 0.04f * invY, 0.08f * invZ);
                 weaponInstance.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                weaponInstance.transform.localScale = new Vector3(invX, invY, invZ);
             }
             else
             {
                 weaponInstance.transform.SetParent(bot.transform, worldPositionStays: false);
                 weaponInstance.transform.localPosition = new Vector3(0.26f, 1.25f, 0.35f);
                 weaponInstance.transform.localRotation = Quaternion.identity;
+                weaponInstance.transform.localScale = Vector3.one;
             }
-
-            weaponInstance.transform.localScale = Vector3.one;
             Collider[] colliders = weaponInstance.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < colliders.Length; i++)
             {

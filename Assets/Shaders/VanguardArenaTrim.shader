@@ -77,8 +77,16 @@ Shader "VanguardBreach/URP/ArenaTrim"
 
             half4 frag(Varyings input) : SV_Target
             {
-                float2 gridUV = abs(frac(input.uv * _GridScale - 0.5) - 0.5) / fwidth(input.uv * _GridScale);
+                float2 scaledUV = input.uv * _GridScale;
+                float2 gridUV = abs(frac(scaledUV - 0.5) - 0.5) / max(fwidth(scaledUV), 0.0005);
                 float gridLine = 1.0 - saturate(min(gridUV.x, gridUV.y));
+
+                float2 subScaledUV = scaledUV * 4.0;
+                float2 subGridUV = abs(frac(subScaledUV - 0.5) - 0.5) / max(fwidth(subScaledUV), 0.0005);
+                float subGridLine = 1.0 - saturate(min(subGridUV.x, subGridUV.y));
+
+                float2 cellId = floor(scaledUV);
+                float panelChecker = fmod(abs(cellId.x + cellId.y), 2.0);
 
                 float edgeDist = min(min(input.uv.x, 1.0 - input.uv.x), min(input.uv.y, 1.0 - input.uv.y));
                 float trimMask = 1.0 - smoothstep(_TrimWidth * 0.7, _TrimWidth, edgeDist);
@@ -87,11 +95,16 @@ Shader "VanguardBreach/URP/ArenaTrim"
 
                 Light mainLight = GetMainLight();
                 half3 normalWS = normalize(input.normalWS);
-                half ndotl = saturate(dot(normalWS, mainLight.direction));
-                half3 ambient = half3(0.18, 0.20, 0.24);
+                half3 viewDirWS = normalize(GetWorldSpaceViewDir(input.positionWS) + half3(0.0001h, 0.0001h, 0.0001h));
+                half3 halfDir = normalize(mainLight.direction + viewDirWS + half3(0.0001h, 0.0001h, 0.0001h));
 
-                half3 surfaceAlbedo = lerp(_BaseColor.rgb, _GridColor.rgb, gridLine * 0.65);
-                half3 litColor = surfaceAlbedo * (ambient + mainLight.color * ndotl);
+                half ndotl = saturate(dot(normalWS, mainLight.direction));
+                half spec = pow(saturate(dot(normalWS, halfDir)), lerp(12.0h, 64.0h, _Smoothness)) * _Smoothness * 0.35h;
+                half3 ambient = half3(0.20, 0.23, 0.28);
+
+                half3 panelBase = lerp(_BaseColor.rgb * 0.92h, _BaseColor.rgb * 1.12h, panelChecker);
+                half3 surfaceAlbedo = lerp(panelBase, _GridColor.rgb, saturate(gridLine * 0.85h + subGridLine * 0.22h));
+                half3 litColor = surfaceAlbedo * (ambient + mainLight.color * ndotl) + mainLight.color * spec;
                 half3 emissiveTrim = _TeamColor.rgb * (_TrimIntensity * trimMask * pulse);
 
                 half3 finalColor = MixFog(litColor + emissiveTrim, input.fogCoord);

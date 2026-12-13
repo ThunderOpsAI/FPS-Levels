@@ -265,6 +265,11 @@ namespace VanguardBreach.View.Integration
 
         private static void ConfigureLandscapeOrientation()
         {
+            if (Application.platform == RuntimePlatform.WebGLPlayer)
+            {
+                return;
+            }
+
             if (Application.isMobilePlatform)
             {
                 Screen.autorotateToPortrait = false;

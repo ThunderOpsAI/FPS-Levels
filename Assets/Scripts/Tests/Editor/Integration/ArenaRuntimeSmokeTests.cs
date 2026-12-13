@@ -77,6 +77,10 @@ namespace FPS.Tests.Integration
             try
             {
                 Assert.IsNotNull(levelRoot);
+                GameObject floor = GameObject.Find("L1_Floor");
+                Assert.IsNotNull(floor);
+                Assert.IsNotNull(floor.GetComponent<BoxCollider>(), "L1_Floor must have an active BoxCollider so players do not fall through the map.");
+                Assert.IsTrue(floor.GetComponent<BoxCollider>().enabled);
                 Assert.AreEqual(6, built.StoryCheckpoints.Count);
                 Assert.AreEqual(6, built.StoryAmbushPositions.Count);
                 Assert.GreaterOrEqual(ArenaLadder.ActiveLadders.Count, 2);

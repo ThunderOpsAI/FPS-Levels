@@ -609,6 +609,11 @@ namespace VanguardBreach.View.UI
                 }
                 else
                 {
+                    Transform touchLayer = safeAreaRoot.Find("HudControlsLayer");
+                    if (touchLayer != null)
+                    {
+                        touchLayer.gameObject.SetActive(true);
+                    }
                     settingsDrawerRoot.SetActive(false);
                     editorController.EnterEditMode();
                 }

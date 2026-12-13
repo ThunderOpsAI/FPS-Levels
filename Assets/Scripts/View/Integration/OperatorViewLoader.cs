@@ -258,16 +258,21 @@ namespace VanguardBreach.View.Integration
             trimObj.name = "VanguardTeamTrim";
             if (anchor != null)
             {
+                Vector3 parentScale = anchor.lossyScale;
+                float invX = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.x));
+                float invY = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.y));
+                float invZ = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.z));
+
                 trimObj.transform.SetParent(anchor, worldPositionStays: false);
-                trimObj.transform.localPosition = new Vector3(0f, 0.06f, 0.11f);
+                trimObj.transform.localPosition = new Vector3(0f, 0.06f * invY, 0.11f * invZ);
+                trimObj.transform.localScale = new Vector3(0.18f * invX, 0.045f * invY, 0.08f * invZ);
             }
             else
             {
                 trimObj.transform.SetParent(root, worldPositionStays: false);
                 trimObj.transform.localPosition = new Vector3(0f, 1.54f, 0.14f);
+                trimObj.transform.localScale = new Vector3(0.18f, 0.045f, 0.08f);
             }
-
-            trimObj.transform.localScale = new Vector3(0.18f, 0.045f, 0.08f);
 
             Collider trimCollider = trimObj.GetComponent<Collider>();
             if (trimCollider != null)

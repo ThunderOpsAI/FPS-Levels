@@ -6,6 +6,7 @@
         "FPS.View.UI",
         "FPS.View.Feel",
         "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.TextMeshPro",
         "UnityEngine.UI"

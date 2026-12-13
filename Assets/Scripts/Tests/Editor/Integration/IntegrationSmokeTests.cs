@@ -277,6 +277,8 @@ namespace FPS.Tests.Integration
 
                 Assert.IsNotNull(enemyInstance);
                 Assert.IsFalse(enemyInstance.IsPlaceholderRig, "Enemy bots should resolve to op_vanguard prefab, not placeholder rig.");
+                Assert.Less(enemyInstance.TrimBandRenderer.transform.lossyScale.x, 1.0f,
+                    "VanguardTeamTrim must compensate for Vanguard_Humanoid 100x FBX armature bone scale.");
             }
             finally
             {
