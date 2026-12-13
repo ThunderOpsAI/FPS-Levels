@@ -49,12 +49,45 @@ namespace VanguardBreach.Editor
 
             if (summary.result == BuildResult.Succeeded)
             {
-                Debug.Log($"[WebGLBuildSetup] WebGL build succeeded ({summary.totalSize / (1024f * 1024f):F2} MB) -> {OutputDir}/");
+                WriteVercelHeadersJson(Path.Combine(OutputDir, "vercel.json"));
+                Debug.Log($"[WebGLBuildSetup] WebGL build succeeded ({summary.totalSize / (1024f * 1024f):F2} MB) -> {OutputDir}/ (deploy with: npx vercel --prod Builds/WebGL)");
             }
             else
             {
                 Debug.LogError($"[WebGLBuildSetup] WebGL build failed: {summary.result} ({summary.totalErrors} errors)");
             }
+        }
+
+        private static void WriteVercelHeadersJson(string path)
+        {
+            const string json = @"{
+    ""buildCommand"": """",
+    ""headers"": [
+        {
+            ""source"": ""/Build/(.*)\\.wasm\\.(br|unityweb)"",
+            ""headers"": [
+                { ""key"": ""Content-Type"", ""value"": ""application/wasm"" },
+                { ""key"": ""Content-Encoding"", ""value"": ""br"" }
+            ]
+        },
+        {
+            ""source"": ""/Build/(.*)\\.js\\.(br|unityweb)"",
+            ""headers"": [
+                { ""key"": ""Content-Type"", ""value"": ""application/javascript"" },
+                { ""key"": ""Content-Encoding"", ""value"": ""br"" }
+            ]
+        },
+        {
+            ""source"": ""/Build/(.*)\\.data\\.(br|unityweb)"",
+            ""headers"": [
+                { ""key"": ""Content-Type"", ""value"": ""application/octet-stream"" },
+                { ""key"": ""Content-Encoding"", ""value"": ""br"" }
+            ]
+        }
+    ]
+}
+";
+            File.WriteAllText(path, json);
         }
 
         [MenuItem("Tools/Vanguard/Apply WebGL OOM Fix Settings Only")]

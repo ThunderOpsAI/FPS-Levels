@@ -1,47 +1,47 @@
 {
-    "outputDirectory":  "Builds/WebGL",
-    "buildCommand":  "",
-    "headers":  [
-                    {
-                        "headers":  [
-                                        {
-                                            "key":  "Content-Type",
-                                            "value":  "application/wasm"
-                                        },
-                                        {
-                                            "key":  "Content-Encoding",
-                                            "value":  "br"
-                                        }
-                                    ],
-                        "source":  "/Build/(.*)\\.wasm\\.unityweb"
-                    },
-                    {
-                        "headers":  [
-                                        {
-                                            "key":  "Content-Type",
-                                            "value":  "application/javascript"
-                                        },
-                                        {
-                                            "key":  "Content-Encoding",
-                                            "value":  "br"
-                                        }
-                                    ],
-                        "source":  "/Build/(.*)\\.js\\.unityweb"
-                    },
-                    {
-                        "headers":  [
-                                        {
-                                            "key":  "Content-Type",
-                                            "value":  "application/octet-stream"
-                                        },
-                                        {
-                                            "key":  "Content-Encoding",
-                                            "value":  "br"
-                                        }
-                                    ],
-                        "source":  "/Build/(.*)\\.data\\.unityweb"
-                    }
-                ],
-    "installCommand":  "",
-    "framework":  null
+    "outputDirectory": "Builds/WebGL",
+    "buildCommand": "",
+    "installCommand": "",
+    "framework": null,
+    "headers": [
+        {
+            "source": "/Build/(.*)\\.wasm\\.(br|unityweb)",
+            "headers": [
+                {
+                    "key": "Content-Type",
+                    "value": "application/wasm"
+                },
+                {
+                    "key": "Content-Encoding",
+                    "value": "br"
+                }
+            ]
+        },
+        {
+            "source": "/Build/(.*)\\.js\\.(br|unityweb)",
+            "headers": [
+                {
+                    "key": "Content-Type",
+                    "value": "application/javascript"
+                },
+                {
+                    "key": "Content-Encoding",
+                    "value": "br"
+                }
+            ]
+        },
+        {
+            "source": "/Build/(.*)\\.data\\.(br|unityweb)",
+            "headers": [
+                {
+                    "key": "Content-Type",
+                    "value": "application/octet-stream"
+                },
+                {
+                    "key": "Content-Encoding",
+                    "value": "br"
+                }
+            ]
+        }
+    ]
 }
