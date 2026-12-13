@@ -31,6 +31,12 @@ namespace VanguardBreach.Editor
                 Directory.CreateDirectory(OutputDir);
             }
 
+            if ( EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL )
+            {
+                Debug.Log("[WebGLBuildSetup] Switching active build target to WebGL before building so WebGLShaderVariantStripper runs...");
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
+            }
+
             ApplyWebGLMemoryAndReleaseSettings();
             ConfigureWebGLTextureOverrides();
 
