@@ -1,32 +1,47 @@
 {
-  "framework": null,
-  "installCommand": "",
-  "buildCommand": "",
-  "outputDirectory": "Builds/WebGL",
-  "headers": [
-    {
-      "source": "/Build/(.*)\\.br",
-      "headers": [
-        { "key": "Content-Encoding", "value": "br" }
-      ]
-    },
-    {
-      "source": "/Build/(.*)\\.wasm\\.br",
-      "headers": [
-        { "key": "Content-Type", "value": "application/wasm" }
-      ]
-    },
-    {
-      "source": "/Build/(.*)\\.js\\.br",
-      "headers": [
-        { "key": "Content-Type", "value": "application/javascript" }
-      ]
-    },
-    {
-      "source": "/Build/(.*)\\.data\\.br",
-      "headers": [
-        { "key": "Content-Type", "value": "application/octet-stream" }
-      ]
-    }
-  ]
+    "outputDirectory":  "Builds/WebGL",
+    "buildCommand":  "",
+    "headers":  [
+                    {
+                        "headers":  [
+                                        {
+                                            "key":  "Content-Type",
+                                            "value":  "application/wasm"
+                                        },
+                                        {
+                                            "key":  "Content-Encoding",
+                                            "value":  "br"
+                                        }
+                                    ],
+                        "source":  "/Build/(.*)\\.wasm\\.unityweb"
+                    },
+                    {
+                        "headers":  [
+                                        {
+                                            "key":  "Content-Type",
+                                            "value":  "application/javascript"
+                                        },
+                                        {
+                                            "key":  "Content-Encoding",
+                                            "value":  "br"
+                                        }
+                                    ],
+                        "source":  "/Build/(.*)\\.js\\.unityweb"
+                    },
+                    {
+                        "headers":  [
+                                        {
+                                            "key":  "Content-Type",
+                                            "value":  "application/octet-stream"
+                                        },
+                                        {
+                                            "key":  "Content-Encoding",
+                                            "value":  "br"
+                                        }
+                                    ],
+                        "source":  "/Build/(.*)\\.data\\.unityweb"
+                    }
+                ],
+    "installCommand":  "",
+    "framework":  null
 }

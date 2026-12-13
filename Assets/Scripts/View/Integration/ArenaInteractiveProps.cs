@@ -369,6 +369,7 @@ namespace VanguardBreach.View.Integration
     /// <summary>
     /// Climbable industrial ladder volume for Level 1 verticality.
     /// </summary>
+    [ExecuteAlways]
     public sealed class ArenaLadder : MonoBehaviour
     {
         private static readonly List<ArenaLadder> s_activeLadders = new List<ArenaLadder>();
@@ -385,19 +386,30 @@ namespace VanguardBreach.View.Integration
             TopPosition = topPosition;
             ClimbNormal = climbNormal.sqrMagnitude > 0.01f ? climbNormal.normalized : Vector3.back;
             InteractRadius = Mathf.Max(1.2f, interactRadius);
+            Register();
         }
 
         private void OnEnable()
         {
-            if (!s_activeLadders.Contains(this))
-            {
-                s_activeLadders.Add(this);
-            }
+            Register();
         }
 
         private void OnDisable()
         {
             s_activeLadders.Remove(this);
+        }
+
+        private void OnDestroy()
+        {
+            s_activeLadders.Remove(this);
+        }
+
+        private void Register()
+        {
+            if (isActiveAndEnabled && !s_activeLadders.Contains(this))
+            {
+                s_activeLadders.Add(this);
+            }
         }
 
         public static ArenaLadder FindNearest(Vector3 worldPos, float maxDistance)
@@ -443,6 +455,7 @@ namespace VanguardBreach.View.Integration
     /// <summary>
     /// Climbable / mantleable elevated ledge block.
     /// </summary>
+    [ExecuteAlways]
     public sealed class ArenaMantleLedge : MonoBehaviour
     {
         private static readonly List<ArenaMantleLedge> s_activeLedges = new List<ArenaMantleLedge>();
@@ -455,19 +468,30 @@ namespace VanguardBreach.View.Integration
         {
             TopLandingPosition = topLandingPosition;
             TriggerRadius = Mathf.Max(1.5f, triggerRadius);
+            Register();
         }
 
         private void OnEnable()
         {
-            if (!s_activeLedges.Contains(this))
-            {
-                s_activeLedges.Add(this);
-            }
+            Register();
         }
 
         private void OnDisable()
         {
             s_activeLedges.Remove(this);
+        }
+
+        private void OnDestroy()
+        {
+            s_activeLedges.Remove(this);
+        }
+
+        private void Register()
+        {
+            if (isActiveAndEnabled && !s_activeLedges.Contains(this))
+            {
+                s_activeLedges.Add(this);
+            }
         }
 
         public static ArenaMantleLedge FindNearest(Vector3 worldPos)
@@ -502,6 +526,7 @@ namespace VanguardBreach.View.Integration
     /// <summary>
     /// Low tactical barricade that the player can vault over with Space.
     /// </summary>
+    [ExecuteAlways]
     public sealed class ArenaVaultBarricade : MonoBehaviour
     {
         private static readonly List<ArenaVaultBarricade> s_activeVaults = new List<ArenaVaultBarricade>();
@@ -514,19 +539,30 @@ namespace VanguardBreach.View.Integration
         {
             VaultHeight = Mathf.Clamp(vaultHeight, 0.7f, 2.2f);
             TriggerRadius = Mathf.Max(1.5f, triggerRadius);
+            Register();
         }
 
         private void OnEnable()
         {
-            if (!s_activeVaults.Contains(this))
-            {
-                s_activeVaults.Add(this);
-            }
+            Register();
         }
 
         private void OnDisable()
         {
             s_activeVaults.Remove(this);
+        }
+
+        private void OnDestroy()
+        {
+            s_activeVaults.Remove(this);
+        }
+
+        private void Register()
+        {
+            if (isActiveAndEnabled && !s_activeVaults.Contains(this))
+            {
+                s_activeVaults.Add(this);
+            }
         }
 
         public static ArenaVaultBarricade FindNearest(Vector3 worldPos)
@@ -560,6 +596,7 @@ namespace VanguardBreach.View.Integration
     /// <summary>
     /// Electrified / laser hazard zone on the arena floor.
     /// </summary>
+    [ExecuteAlways]
     public sealed class ArenaHazardZone : MonoBehaviour
     {
         private static readonly List<ArenaHazardZone> s_activeHazards = new List<ArenaHazardZone>();
@@ -575,19 +612,30 @@ namespace VanguardBreach.View.Integration
                 Mathf.Max(1.2f, size.y),
                 Mathf.Max(0.8f, size.z * 0.5f));
             DamagePerSecond = Mathf.Max(1f, damagePerSecond);
+            Register();
         }
 
         private void OnEnable()
         {
-            if (!s_activeHazards.Contains(this))
-            {
-                s_activeHazards.Add(this);
-            }
+            Register();
         }
 
         private void OnDisable()
         {
             s_activeHazards.Remove(this);
+        }
+
+        private void OnDestroy()
+        {
+            s_activeHazards.Remove(this);
+        }
+
+        private void Register()
+        {
+            if (isActiveAndEnabled && !s_activeHazards.Contains(this))
+            {
+                s_activeHazards.Add(this);
+            }
         }
 
         public static bool IsInsideAny(Vector3 worldPos, out float damagePerSecond)

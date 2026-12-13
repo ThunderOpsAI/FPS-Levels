@@ -181,7 +181,8 @@ namespace FPS.Tests.Integration
             OperatorCharacterInstance instance = OperatorViewLoader.SpawnOperator(
                 registry,
                 "op_commander",
-                TeamAffiliation.Alpha);
+                TeamAffiliation.Alpha,
+                customPrefabResolver: _ => null);
 
             try
             {

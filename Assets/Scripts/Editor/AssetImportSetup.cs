@@ -114,6 +114,16 @@ namespace VanguardBreach.Editor
             androidSettings.format = androidFormat;
             importer.SetPlatformTextureSettings(androidSettings);
 
+            int webMaxSize = maxSize > 1024 ? 1024 : 512;
+            TextureImporterPlatformSettings webSettings = importer.GetPlatformTextureSettings("WebGL");
+            webSettings.overridden = true;
+            webSettings.maxTextureSize = webMaxSize;
+            webSettings.format = TextureImporterFormat.Automatic;
+            webSettings.textureCompression = TextureImporterCompression.Compressed;
+            webSettings.crunchedCompression = textureType != TextureImporterType.NormalMap;
+            webSettings.compressionQuality = 50;
+            importer.SetPlatformTextureSettings(webSettings);
+
             importer.SaveAndReimport();
         }
 

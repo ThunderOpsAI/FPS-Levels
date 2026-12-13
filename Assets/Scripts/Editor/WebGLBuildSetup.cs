@@ -31,9 +31,8 @@ namespace VanguardBreach.Editor
                 Directory.CreateDirectory(OutputDir);
             }
 
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
-            PlayerSettings.WebGL.decompressionFallback = true;
-            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);
+            ApplyWebGLMemoryAndReleaseSettings();
+            ConfigureWebGLTextureOverrides();
 
             var options = new BuildPlayerOptions
             {
@@ -55,6 +54,81 @@ namespace VanguardBreach.Editor
             else
             {
                 Debug.LogError($"[WebGLBuildSetup] WebGL build failed: {summary.result} ({summary.totalErrors} errors)");
+            }
+        }
+
+        [MenuItem("Tools/Vanguard/Apply WebGL OOM Fix Settings Only")]
+        public static void ApplyWebGLMemoryAndReleaseSettings()
+        {
+            // Vercel already sends Content-Encoding: br via vercel.json, so disable DecompressionFallback
+            // to avoid keeping the JS Brotli decompression copy in browser RAM.
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+            PlayerSettings.WebGL.decompressionFallback = false;
+            PlayerSettings.WebGL.dataCaching = true;
+
+            // Prevent fatal _emscripten_resize_heap OOM on startup when mounting data.unity3d:
+            // pre-allocate 384 MB upfront instead of growing repeatedly from 32 MB in 20% steps.
+            PlayerSettings.WebGL.initialMemorySize = 384;
+            PlayerSettings.WebGL.maximumMemorySize = 2048;
+            PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
+
+            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.stripUnusedMeshComponents = true;
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[WebGLBuildSetup] Applied WebGL OOM fix settings (initialMemorySize=384MB, decompressionFallback=false, stripEngineCode=true).");
+        }
+
+        private static void ConfigureWebGLTextureOverrides()
+        {
+            const string gameReadyFolder = "Assets/Art/Weapons/3D weapon assets/_game_ready";
+            if (!Directory.Exists(gameReadyFolder))
+            {
+                return;
+            }
+
+            string[] pngFiles = Directory.GetFiles(gameReadyFolder, "*.png", SearchOption.TopDirectoryOnly);
+            int updated = 0;
+
+            foreach (string rawPath in pngFiles)
+            {
+                string texPath = rawPath.Replace('\\', '/');
+                TextureImporter importer = AssetImporter.GetAtPath(texPath) as TextureImporter;
+                if (importer == null)
+                {
+                    continue;
+                }
+
+                string fileName = Path.GetFileNameWithoutExtension(texPath);
+                int maxWebSize = fileName.StartsWith("wpn_", System.StringComparison.OrdinalIgnoreCase) ? 1024 : 512;
+
+                TextureImporterPlatformSettings webSettings = importer.GetPlatformTextureSettings("WebGL");
+                bool wantCrunch = importer.textureType != TextureImporterType.NormalMap;
+                if (!webSettings.overridden ||
+                    webSettings.maxTextureSize != maxWebSize ||
+                    webSettings.crunchedCompression != wantCrunch)
+                {
+                    webSettings.overridden = true;
+                    webSettings.maxTextureSize = maxWebSize;
+                    // AutomaticCompressed (DXT on desktop WebGL / ASTC fallback) with Crunch cuts resources.assets by ~65%
+                    webSettings.format = TextureImporterFormat.Automatic;
+                    webSettings.textureCompression = TextureImporterCompression.Compressed;
+                    webSettings.crunchedCompression = wantCrunch;
+                    webSettings.compressionQuality = 50;
+                    importer.SetPlatformTextureSettings(webSettings);
+                    importer.SaveAndReimport();
+                    updated++;
+                }
+            }
+
+            if (updated > 0)
+            {
+                AssetDatabase.SaveAssets();
+                Debug.Log($"[WebGLBuildSetup] Configured WebGL texture compression overrides on {updated} texture(s) in {gameReadyFolder}.");
             }
         }
 
