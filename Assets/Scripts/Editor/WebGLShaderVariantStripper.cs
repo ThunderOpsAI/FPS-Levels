@@ -17,8 +17,8 @@ namespace VanguardBreach.Editor
     {
         private static readonly string[] StrippedGlobalAndMultiCompileKeywords =
         {
-            // No baked/realtime GI lightmaps in procedural arena
-            "LIGHTMAP_ON", "DIRLIGHTMAP_COMBINED", "DYNAMICLIGHTMAP_ON", "LIGHTMAP_SHADOW_MIXING",
+            // Baked lightmaps (LIGHTMAP_ON, DIRLIGHTMAP_COMBINED) are preserved for MainScene.unity
+            "DYNAMICLIGHTMAP_ON", "LIGHTMAP_SHADOW_MIXING",
             "SHADOWS_SHADOWMASK", "USE_LEGACY_LIGHTMAPS",
 
             // Forward-only single directional light + per-object lights, no Forward+, layers, cookies, decals, APV, SSAO
@@ -52,14 +52,12 @@ namespace VanguardBreach.Editor
             "_ALPHATEST_ON",
             "_ALPHAPREMULTIPLY_ON",
             "_ALPHAMODULATE_ON",
-            "_METALLICSPECGLOSSMAP",
             "_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A",
             "_OCCLUSIONMAP",
             "_SPECULARHIGHLIGHTS_OFF",
             "_ENVIRONMENTREFLECTIONS_OFF",
             "_SPECULAR_SETUP",
             "_RECEIVE_SHADOWS_OFF",
-            "_NORMALMAP",
             "_CLEARCOAT",
             "_CLEARCOATMAP",
             "_ADD_PRECOMPUTED_VELOCITY",

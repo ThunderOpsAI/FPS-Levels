@@ -350,8 +350,8 @@ namespace VanguardBreach.View.UI
             var panelGo = new GameObject("Level1SectorProgressPanel", typeof(RectTransform), typeof(Image));
             panelGo.transform.SetParent(safeAreaRoot, false);
             RectTransform rt = panelGo.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.28f, 0.82f);
-            rt.anchorMax = new Vector2(0.72f, 0.89f);
+            rt.anchorMin = new Vector2(0.28f, 0.80f);
+            rt.anchorMax = new Vector2(0.72f, 0.87f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 

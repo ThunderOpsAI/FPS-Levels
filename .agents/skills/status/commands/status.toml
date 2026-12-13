@@ -1,0 +1,4 @@
+﻿description = "Show a Codex-like read-only status snapshot for this session and project."
+prompt = """
+Use the global `status` skill if available. Give me a read-only status snapshot of this Gemini CLI session and the current project. Follow the skill's evidence rules and format. Inspect the current working directory and, if this is a Git repo, use read-only Git status/branch queries. Summarize the current task from this conversation: completed work, next step, blockers, and actual verification. Report model/session/usage/quota/context only when directly available; otherwise clearly say it is not exposed and tell me to run `/stats session` and `/stats model` if those are needed. Do not edit files, install tools, change settings, guess numbers, or claim unverified work is complete. Additional focus: {{args}}
+"""

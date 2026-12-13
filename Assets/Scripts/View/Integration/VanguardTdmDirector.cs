@@ -49,6 +49,7 @@ namespace VanguardBreach.View.Integration
         public TdmMatchEngine MatchEngine => _matchEngine;
         public FPS.Online.Matchmaking.BotBackfillCoordinator BackfillCoordinator => _backfillCoordinator;
         public TdmHudRefs HudRefs => _hudRefs;
+        public ProceduralTacticalTextures TacticalTextures => _textures;
         public ResolvedWeaponStats ResolvedWeaponStats => _resolvedWeaponStats;
         public Material ActiveWeaponMaterial => _activeWeaponMaterial;
         public Material ActiveBarrierMaterial => _activeBarrierMaterial;
@@ -185,7 +186,9 @@ namespace VanguardBreach.View.Integration
                 _hudRefs.EditorController.LoadActiveLayout();
             }
 
-            if (Application.isPlaying && !Application.isMobilePlatform && Touchscreen.current == null && _hudRefs.SafeAreaRoot != null)
+            // Hide touch controls on desktop unless running on an actual mobile platform.
+            // Desktop browsers on touch-capable Windows PCs report Touchscreen.current != null.
+            if (Application.isPlaying && !Application.isMobilePlatform && _hudRefs.SafeAreaRoot != null)
             {
                 Transform touchLayer = _hudRefs.SafeAreaRoot.Find("HudControlsLayer");
                 if (touchLayer != null)

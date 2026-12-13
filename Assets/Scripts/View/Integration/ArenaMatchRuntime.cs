@@ -31,6 +31,8 @@ namespace VanguardBreach.View.Integration
         private bool _transitioningToNextLevel;
         private TMP_Text _hudText;
         private TMP_Text _healthText;
+        private GameObject _fallbackCanvasGo;
+        private bool _hasTdmDirector;
         private Level1SectorHudController _sectorHud;
         private MatchTelemetryBuffer _telemetry;
         private PlayerProgressionService _progression;
@@ -379,7 +381,9 @@ namespace VanguardBreach.View.Integration
 
         private void CreateHud()
         {
+            _hasTdmDirector = UnityEngine.Object.FindFirstObjectByType<VanguardTdmDirector>() != null;
             var canvasGo = new GameObject("ArenaMatchCanvas", typeof(Canvas), typeof(CanvasScaler));
+            _fallbackCanvasGo = canvasGo;
             Canvas canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
@@ -390,6 +394,10 @@ namespace VanguardBreach.View.Integration
 
             _hudText = CreateText(canvasGo.transform, "ModeScoreText", new Vector2(0f, 360f), new Vector2(960f, 60f), TextAlignmentOptions.Top);
             _healthText = CreateText(canvasGo.transform, "HealthText", new Vector2(-420f, -420f), new Vector2(280f, 80f), TextAlignmentOptions.BottomLeft);
+            if (_hasTdmDirector)
+            {
+                _fallbackCanvasGo.SetActive(false);
+            }
         }
 
         private TMP_Text CreateText(Transform parent, string name, Vector2 anchoredPosition, Vector2 size, TextAlignmentOptions alignment)

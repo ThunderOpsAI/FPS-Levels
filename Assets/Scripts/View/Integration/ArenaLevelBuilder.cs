@@ -45,6 +45,11 @@ namespace VanguardBreach.View.Integration
 
         public static BuildOutput Build(float arenaHalfSize, GameMode mode, int storyMissionIndex = 0)
         {
+            GameObject bakedArena = GameObject.Find("BakedArenaGeometry");
+            if (bakedArena != null)
+            {
+                bakedArena.SetActive(mode == GameMode.Story && storyMissionIndex == 0);
+            }
             if (mode == GameMode.Story && storyMissionIndex == 0)
             {
                 return BuildLevelOne4x(Mathf.Max(LevelOneLayoutBlueprint.HalfSizeMeters, arenaHalfSize));
@@ -526,14 +531,31 @@ namespace VanguardBreach.View.Integration
 
         private static Palette CreatePalette()
         {
+            Material floorRes = Resources.Load<Material>("Environment/M_ArenaConcreteFloor");
+            Material modularRes = Resources.Load<Material>("Environment/M_ArenaModular");
+            Material metalRes = Resources.Load<Material>("Environment/M_ArenaMetalTrim");
+
+            Material floorMat = floorRes != null
+                ? new Material(floorRes) { mainTextureScale = new Vector2(24f, 24f) }
+                : TacticalArenaLightingHelper.CreateArenaTrimMaterial(null, trimIntensity: 0.35f);
+            Material wallMat = modularRes != null
+                ? new Material(modularRes) { mainTextureScale = new Vector2(6f, 2f) }
+                : CreateColorMaterial(new Color(0.18f, 0.22f, 0.27f));
+            Material deckMat = metalRes != null
+                ? new Material(metalRes) { mainTextureScale = new Vector2(4f, 4f) }
+                : CreateColorMaterial(new Color(0.24f, 0.29f, 0.35f));
+            Material coverMat = modularRes != null
+                ? new Material(modularRes) { mainTextureScale = new Vector2(2f, 1f) }
+                : CreateColorMaterial(new Color(0.30f, 0.36f, 0.43f));
+
             return new Palette
             {
-                FloorTrim = TacticalArenaLightingHelper.CreateArenaTrimMaterial(null, trimIntensity: 1.35f),
+                FloorTrim = floorMat,
                 AlphaTrim = TacticalArenaLightingHelper.CreateArenaTrimMaterial(TeamAffiliation.Alpha, trimIntensity: 1.75f),
                 BravoTrim = TacticalArenaLightingHelper.CreateArenaTrimMaterial(TeamAffiliation.Bravo, trimIntensity: 1.75f),
-                WallMat = CreateColorMaterial(new Color(0.18f, 0.22f, 0.27f)),
-                DeckMat = CreateColorMaterial(new Color(0.24f, 0.29f, 0.35f)),
-                CoverMat = CreateColorMaterial(new Color(0.30f, 0.36f, 0.43f)),
+                WallMat = wallMat,
+                DeckMat = deckMat,
+                CoverMat = coverMat,
                 DoorLeafMat = CreateColorMaterial(new Color(0.14f, 0.17f, 0.21f)),
                 JumpPadMat = CreateColorMaterial(new Color(0.14f, 0.95f, 0.62f), unlit: true),
                 ZiplineMat = CreateColorMaterial(new Color(0.95f, 0.80f, 0.24f), unlit: true),
@@ -577,14 +599,30 @@ namespace VanguardBreach.View.Integration
             var output = new BuildOutput();
             var root = new GameObject("Arena_Level1_4x_Geometry").transform;
 
-            var lightGo = new GameObject("Arena_DirectionalLight");
-            Light light = lightGo.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.shadows = LightShadows.Hard;
-            lightGo.transform.rotation = Quaternion.Euler(48f, -36f, 0f);
-            TacticalArenaLightingHelper.ApplyLevel1SectorLighting(Level1Sector.EntryTrench, light);
+            bool hasBakedGeometry = GameObject.Find("BakedArenaGeometry") != null;
+            if (!hasBakedGeometry)
+            {
+                var lightGo = new GameObject("Arena_DirectionalLight");
+                Light light = lightGo.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.shadows = LightShadows.Hard;
+                lightGo.transform.rotation = Quaternion.Euler(48f, -36f, 0f);
+                TacticalArenaLightingHelper.ApplyLevel1SectorLighting(Level1Sector.EntryTrench, light);
+            }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.26f, 0.34f, 0.46f);
+            RenderSettings.ambientEquatorColor = new Color(0.18f, 0.20f, 0.24f);
+            RenderSettings.ambientGroundColor = new Color(0.07f, 0.08f, 0.10f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.11f, 0.14f, 0.19f);
+            RenderSettings.fogStartDistance = 28f;
+            RenderSettings.fogEndDistance = 150f;
 
-            var textures = new ProceduralTacticalTextures();
+            var director = UnityEngine.Object.FindFirstObjectByType<VanguardTdmDirector>();
+            var textures = director != null && director.TacticalTextures != null
+                ? director.TacticalTextures
+                : new ProceduralTacticalTextures();
             Palette palette = CreatePalette();
             palette.LadderMat = TacticalArenaLightingHelper.CreateLadderGripMaterial(textures);
             palette.VaultMat = TacticalArenaLightingHelper.CreateVaultBarricadeMaterial(textures);
@@ -594,17 +632,38 @@ namespace VanguardBreach.View.Integration
             // 1. 4x Area Floor & 16m Perimeter Fortress Walls (144m x 144m)
             palette.FloorTrim.SetFloat(TacticalShaderIds.GridScale, 48f);
             palette.FloorTrim.SetColor(TacticalShaderIds.GridColor, new Color(0.28f, 0.36f, 0.48f));
-            CreateBox(root, "L1_Floor", new Vector3(0f, -0.15f, 0f), new Vector3(half * 2f, 0.3f, half * 2f), palette.FloorTrim);
+            if (!hasBakedGeometry)
+            {
+                CreateBox(root, "L1_Floor", new Vector3(0f, -0.15f, 0f), new Vector3(half * 2f, 0.3f, half * 2f), palette.FloorTrim);
+            }
             CreateBox(root, "L1_Wall_North", new Vector3(0f, 8f, half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
             CreateBox(root, "L1_Wall_South", new Vector3(0f, 8f, -half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
             CreateBox(root, "L1_Wall_West", new Vector3(-half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
             CreateBox(root, "L1_Wall_East", new Vector3(half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
 
+            // Architectural framing: perimeter structural columns (skipped if BakedArenaGeometry is already in scene) & overhead truss beams
+            if (!hasBakedGeometry)
+            {
+                for (int c = -2; c <= 2; c++)
+                {
+                    float offset = c * 28f;
+                    CreateBox(root, $"L1_Col_N_{c + 2}", new Vector3(offset, 8f, half - 1.2f), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
+                    CreateBox(root, $"L1_Col_S_{c + 2}", new Vector3(offset, 8f, -half + 1.2f), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
+                    CreateBox(root, $"L1_Col_W_{c + 2}", new Vector3(-half + 1.2f, 8f, offset), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
+                    CreateBox(root, $"L1_Col_E_{c + 2}", new Vector3(half - 1.2f, 8f, offset), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
+                }
+            }
+            CreateBox(root, "L1_OverheadTruss_1", new Vector3(0f, 15.2f, -28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+            CreateBox(root, "L1_OverheadTruss_2", new Vector3(0f, 15.2f, 28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+
             // 2. Build 6 Distinct Sectors Across 144m x 144m Facility
             // Sector 1: Entry Trench (-54, 0, -54)
             BuildBaseBunker(root, "L1_EntryBunker", -54f, -54f, 1f, palette.AlphaTrim, palette.WallMat, palette.DoorLeafMat);
-            CreateBox(root, "L1_TrenchWall_E", new Vector3(-36f, 1.5f, -56f), new Vector3(1.2f, 3f, 18f), palette.WallMat);
-            CreateBox(root, "L1_TrenchCover_A", new Vector3(-44f, 0.7f, -43f), new Vector3(3.4f, 1.4f, 1.1f), palette.CoverMat);
+            if (!hasBakedGeometry)
+            {
+                CreateBox(root, "L1_TrenchWall_E", new Vector3(-36f, 1.5f, -56f), new Vector3(1.2f, 3f, 18f), palette.WallMat);
+                CreateBox(root, "L1_TrenchCover_A", new Vector3(-44f, 0.7f, -43f), new Vector3(3.4f, 1.4f, 1.1f), palette.CoverMat);
+            }
             CreateBox(root, "L1_TrenchCover_B", new Vector3(-34f, 0.7f, -45f), new Vector3(1.1f, 1.4f, 3.6f), palette.CoverMat);
             GameObject laneStrip = CreateBox(root, "L1_LaneStrip_1", new Vector3(-36f, 0.015f, -46f), new Vector3(24f, 0.03f, 0.55f), palette.AlphaTrim);
             if (laneStrip.TryGetComponent(out BoxCollider laneCol))
@@ -613,8 +672,11 @@ namespace VanguardBreach.View.Integration
             }
 
             // Sector 2: Cargo Yard (-18, 0, -44)
-            CreateBox(root, "L1_Cargo_ContainerA", new Vector3(-24f, 1.8f, -48f), new Vector3(6f, 3.6f, 3.2f), palette.CoverMat);
-            CreateBox(root, "L1_Cargo_ContainerB", new Vector3(-10f, 1.8f, -38f), new Vector3(3.2f, 3.6f, 7f), palette.CoverMat);
+            if (!hasBakedGeometry)
+            {
+                CreateBox(root, "L1_Cargo_ContainerA", new Vector3(-24f, 1.8f, -48f), new Vector3(6f, 3.6f, 3.2f), palette.CoverMat);
+                CreateBox(root, "L1_Cargo_ContainerB", new Vector3(-10f, 1.8f, -38f), new Vector3(3.2f, 3.6f, 7f), palette.CoverMat);
+            }
             CreateBox(root, "L1_Cargo_UpperDeck", new Vector3(-20f, 2.2f, -34f), new Vector3(10f, 0.5f, 8f), palette.DeckMat);
             CreateRamp(root, "L1_Cargo_Ramp", new Vector3(-12f, 0f, -34f), new Vector3(-15f, 2.2f, -34f), 3.2f, palette.DeckMat);
 

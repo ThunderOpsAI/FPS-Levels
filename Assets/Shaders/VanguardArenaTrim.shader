@@ -79,11 +79,11 @@ Shader "VanguardBreach/URP/ArenaTrim"
             {
                 float2 scaledUV = input.uv * _GridScale;
                 float2 gridUV = abs(frac(scaledUV - 0.5) - 0.5) / max(fwidth(scaledUV), 0.0005);
-                float gridLine = 1.0 - saturate(min(gridUV.x, gridUV.y));
+                float seamLine = 1.0 - saturate(min(gridUV.x, gridUV.y));
 
-                float2 subScaledUV = scaledUV * 4.0;
-                float2 subGridUV = abs(frac(subScaledUV - 0.5) - 0.5) / max(fwidth(subScaledUV), 0.0005);
-                float subGridLine = 1.0 - saturate(min(subGridUV.x, subGridUV.y));
+                // Subtle world-space concrete/metal micro-grain (cheap, zero texture samples)
+                float2 wsCell = floor(input.positionWS.xz * 2.5 + input.positionWS.y * 1.3);
+                float grain = frac(sin(dot(wsCell, float2(12.9898, 78.233))) * 43758.5453);
 
                 float2 cellId = floor(scaledUV);
                 float panelChecker = fmod(abs(cellId.x + cellId.y), 2.0);
@@ -91,7 +91,7 @@ Shader "VanguardBreach/URP/ArenaTrim"
                 float edgeDist = min(min(input.uv.x, 1.0 - input.uv.x), min(input.uv.y, 1.0 - input.uv.y));
                 float trimMask = 1.0 - smoothstep(_TrimWidth * 0.7, _TrimWidth, edgeDist);
 
-                float pulse = 0.8 + 0.2 * sin(_Time.y * _PulseSpeed);
+                float pulse = 0.85 + 0.15 * sin(_Time.y * _PulseSpeed);
 
                 Light mainLight = GetMainLight();
                 half3 normalWS = normalize(input.normalWS);
@@ -99,13 +99,15 @@ Shader "VanguardBreach/URP/ArenaTrim"
                 half3 halfDir = normalize(mainLight.direction + viewDirWS + half3(0.0001h, 0.0001h, 0.0001h));
 
                 half ndotl = saturate(dot(normalWS, mainLight.direction));
-                half spec = pow(saturate(dot(normalWS, halfDir)), lerp(12.0h, 64.0h, _Smoothness)) * _Smoothness * 0.35h;
-                half3 ambient = half3(0.20, 0.23, 0.28);
+                half spec = pow(saturate(dot(normalWS, halfDir)), lerp(16.0h, 96.0h, _Smoothness)) * _Smoothness * 0.45h;
+                half hemi = normalWS.y * 0.5h + 0.5h;
+                half3 ambient = lerp(half3(0.09, 0.10, 0.13), half3(0.24, 0.28, 0.36), hemi);
 
-                half3 panelBase = lerp(_BaseColor.rgb * 0.92h, _BaseColor.rgb * 1.12h, panelChecker);
-                half3 surfaceAlbedo = lerp(panelBase, _GridColor.rgb, saturate(gridLine * 0.85h + subGridLine * 0.22h));
+                half3 panelBase = lerp(_BaseColor.rgb * 0.94h, _BaseColor.rgb * 1.06h, panelChecker);
+                panelBase *= (0.95h + 0.10h * grain);
+                half3 surfaceAlbedo = lerp(panelBase, _GridColor.rgb, saturate(seamLine * 0.35h));
                 half3 litColor = surfaceAlbedo * (ambient + mainLight.color * ndotl) + mainLight.color * spec;
-                half3 emissiveTrim = _TeamColor.rgb * (_TrimIntensity * trimMask * pulse);
+                half3 emissiveTrim = _TeamColor.rgb * (_TrimIntensity * 0.35h * trimMask * pulse);
 
                 half3 finalColor = MixFog(litColor + emissiveTrim, input.fogCoord);
                 return half4(finalColor, 1.0);

@@ -91,7 +91,7 @@ MonoBehaviour:
   m_MaxPixelLights: 0
   m_ShadowAtlasResolution: 256
   m_VolumeFrameworkUpdateMode: 0
-  m_VolumeProfile: {fileID: 11400000, guid: df837a1f5737d5a489993708ca80ccc9, type: 2}
+  m_VolumeProfile: {fileID: 11400000, guid: 388b1ae7e7f700d4ba4a05b850c42e65, type: 2}
   apvScenesData:
     obsoleteSceneBounds:
       m_Keys: []
