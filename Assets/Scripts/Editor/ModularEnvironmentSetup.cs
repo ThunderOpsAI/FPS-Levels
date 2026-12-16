@@ -33,6 +33,18 @@ namespace VanguardBreach.Editor
         [MenuItem("Tools/Vanguard/Setup Modular Environment & Bake MainScene")]
         public static void SetupAndBake()
         {
+            if (!HasRequiredModelAssets(out string missingModels))
+            {
+                Debug.LogError($"[ModularEnvironmentSetup] Setup cancelled because required FBX assets are missing: {missingModels}");
+                return;
+            }
+
+            if (Shader.Find("Universal Render Pipeline/Lit") == null)
+            {
+                Debug.LogError("[ModularEnvironmentSetup] Setup cancelled because Universal Render Pipeline/Lit could not be found. Confirm the active render pipeline is URP and the URP package is available.");
+                return;
+            }
+
             EnsureDirectories();
             GenerateSharedPbrTextures(out Texture2D baseMap, out Texture2D normalMap, out Texture2D metallicMap);
             Material modularMat = CreateOrUpdateUrpLitMaterial(MaterialPath, baseMap, normalMap, metallicMap, new Color(0.72f, 0.75f, 0.80f, 1f), 0.25f, 0.48f, 1.0f);
@@ -42,6 +54,13 @@ namespace VanguardBreach.Editor
             Material metalMat = CreateOrUpdateUrpLitMaterial(MetalMaterialPath, baseMap, normalMap, metallicMap, new Color(0.45f, 0.50f, 0.58f, 1f), 0.75f, 0.68f, 1.1f);
 
             ConfigureFbxImportsAndBuildPrefabs(modularMat, metalMat);
+
+            if (!HasRequiredPrefabAssets(out string missingPrefabs))
+            {
+                Debug.LogError($"[ModularEnvironmentSetup] Setup stopped before modifying MainScene because required prefabs were not created: {missingPrefabs}");
+                return;
+            }
+
             BuildMainSceneBakedGeometryAndBake(floorMat);
 
             AssetDatabase.SaveAssets();
@@ -54,6 +73,38 @@ namespace VanguardBreach.Editor
             Directory.CreateDirectory(ModelsDir);
             Directory.CreateDirectory(TexturesDir);
             Directory.CreateDirectory(PrefabsDir);
+        }
+
+        private static bool HasRequiredModelAssets(out string missingAssets)
+        {
+            var missing = new System.Collections.Generic.List<string>();
+            foreach (string moduleName in ModuleNames)
+            {
+                string path = $"{ModelsDir}/{moduleName}.fbx";
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null)
+                {
+                    missing.Add(path);
+                }
+            }
+
+            missingAssets = string.Join(", ", missing);
+            return missing.Count == 0;
+        }
+
+        private static bool HasRequiredPrefabAssets(out string missingAssets)
+        {
+            var missing = new System.Collections.Generic.List<string>();
+            foreach (string moduleName in ModuleNames)
+            {
+                string path = $"{PrefabsDir}/{moduleName}.prefab";
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null)
+                {
+                    missing.Add(path);
+                }
+            }
+
+            missingAssets = string.Join(", ", missing);
+            return missing.Count == 0;
         }
 
         private static void GenerateSharedPbrTextures(out Texture2D baseTex, out Texture2D normalTex, out Texture2D metallicTex)
@@ -233,6 +284,12 @@ namespace VanguardBreach.Editor
 
         private static void BuildMainSceneBakedGeometryAndBake(Material floorMat)
         {
+            if (!HasRequiredPrefabAssets(out string missingPrefabs))
+            {
+                Debug.LogError($"[ModularEnvironmentSetup] Baked geometry was not changed because required prefabs are missing: {missingPrefabs}");
+                return;
+            }
+
             var scene = EditorSceneManager.OpenScene("Assets/Scenes/MainScene.unity", OpenSceneMode.Single);
 
             GameObject existing = GameObject.Find("BakedArenaGeometry");
