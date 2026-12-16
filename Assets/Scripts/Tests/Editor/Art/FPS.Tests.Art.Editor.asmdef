@@ -3,6 +3,8 @@
     "rootNamespace": "VanguardBreach.Tests.Editor.Art",
     "references": [
         "FPS.View.Art",
+        "FPS.Core",
+        "FPS.View.Integration",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

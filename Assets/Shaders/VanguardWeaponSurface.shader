@@ -178,7 +178,10 @@ Shader "VanguardBreach/URP/WeaponSurface"
                 inputData.viewDirectionWS = viewDirWS;
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
-                inputData.bakedGI = SampleSH(normalWS);
+                half3 shGI = SampleSH(normalWS);
+                half hemi = normalWS.y * 0.5h + 0.5h;
+                half3 fallbackAmbient = lerp(half3(0.08h, 0.09h, 0.11h), half3(0.22h, 0.26h, 0.32h), hemi);
+                inputData.bakedGI = max(shGI, fallbackAmbient);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);

@@ -566,8 +566,16 @@ namespace VanguardBreach.View.Integration
         private static Material CreateColorMaterial(Color color, bool unlit = false)
         {
             string shaderName = unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit";
-            Shader shader = Shader.Find(shaderName)
-                ?? Shader.Find(unlit ? "Unlit/Color" : "Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null)
+            {
+                Debug.LogWarning($"[ArenaLevelBuilder] Shader.Find(\"{shaderName}\") returned null; falling back.");
+                shader = Shader.Find(unlit ? "Unlit/Color" : "Universal Render Pipeline/Lit");
+                if (shader == null)
+                {
+                    Debug.LogWarning($"[ArenaLevelBuilder] Fallback shader lookup also returned null for \"{shaderName}\".");
+                }
+            }
 
             var material = new Material(shader)
             {
@@ -594,13 +602,72 @@ namespace VanguardBreach.View.Integration
             RenderSettings.fogEndDistance = 148f;
         }
 
+        private static bool HasValidBakedGeometry()
+        {
+            GameObject baked = GameObject.Find("BakedArenaGeometry");
+            if (baked == null || !baked.activeInHierarchy)
+            {
+                return false;
+            }
+
+            MeshRenderer[] renderers = baked.GetComponentsInChildren<MeshRenderer>(false);
+            int validRendererCount = 0;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled)
+                {
+                    continue;
+                }
+
+                MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null)
+                {
+                    return false;
+                }
+
+                Material[] mats = renderer.sharedMaterials;
+                if (mats == null || mats.Length == 0)
+                {
+                    return false;
+                }
+
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null)
+                    {
+                        return false;
+                    }
+                }
+
+                validRendererCount++;
+            }
+
+            return validRendererCount > 0;
+        }
+
+        private static bool HasActiveDirectionalLight()
+        {
+            Light[] lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                Light l = lights[i];
+                if (l != null && l.isActiveAndEnabled && l.type == LightType.Directional)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static BuildOutput BuildLevelOne4x(float half)
         {
             var output = new BuildOutput();
             var root = new GameObject("Arena_Level1_4x_Geometry").transform;
 
-            bool hasBakedGeometry = GameObject.Find("BakedArenaGeometry") != null;
-            if (!hasBakedGeometry)
+            bool hasBakedGeometry = HasValidBakedGeometry();
+            if (!HasActiveDirectionalLight())
             {
                 var lightGo = new GameObject("Arena_DirectionalLight");
                 Light light = lightGo.AddComponent<Light>();
@@ -629,21 +696,18 @@ namespace VanguardBreach.View.Integration
             palette.HazardMat = TacticalArenaLightingHelper.CreateHazardWarningMaterial(textures);
             palette.LaserTrimMat = TacticalArenaLightingHelper.CreateHazardLaserGridTrimMaterial();
 
-            // 1. 4x Area Floor & 16m Perimeter Fortress Walls (144m x 144m)
-            palette.FloorTrim.SetFloat(TacticalShaderIds.GridScale, 48f);
-            palette.FloorTrim.SetColor(TacticalShaderIds.GridColor, new Color(0.28f, 0.36f, 0.48f));
             if (!hasBakedGeometry)
             {
+                // 1. 4x Area Floor & 16m Perimeter Fortress Walls (144m x 144m)
+                palette.FloorTrim.SetFloat(TacticalShaderIds.GridScale, 48f);
+                palette.FloorTrim.SetColor(TacticalShaderIds.GridColor, new Color(0.28f, 0.36f, 0.48f));
                 CreateBox(root, "L1_Floor", new Vector3(0f, -0.15f, 0f), new Vector3(half * 2f, 0.3f, half * 2f), palette.FloorTrim);
-            }
-            CreateBox(root, "L1_Wall_North", new Vector3(0f, 8f, half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
-            CreateBox(root, "L1_Wall_South", new Vector3(0f, 8f, -half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
-            CreateBox(root, "L1_Wall_West", new Vector3(-half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
-            CreateBox(root, "L1_Wall_East", new Vector3(half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
+                CreateBox(root, "L1_Wall_North", new Vector3(0f, 8f, half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
+                CreateBox(root, "L1_Wall_South", new Vector3(0f, 8f, -half), new Vector3(half * 2f + 1f, 16f, 1f), palette.WallMat);
+                CreateBox(root, "L1_Wall_West", new Vector3(-half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
+                CreateBox(root, "L1_Wall_East", new Vector3(half, 8f, 0f), new Vector3(1f, 16f, half * 2f), palette.WallMat);
 
-            // Architectural framing: perimeter structural columns (skipped if BakedArenaGeometry is already in scene) & overhead truss beams
-            if (!hasBakedGeometry)
-            {
+                // Architectural framing: perimeter structural columns & overhead truss beams
                 for (int c = -2; c <= 2; c++)
                 {
                     float offset = c * 28f;
@@ -652,31 +716,24 @@ namespace VanguardBreach.View.Integration
                     CreateBox(root, $"L1_Col_W_{c + 2}", new Vector3(-half + 1.2f, 8f, offset), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
                     CreateBox(root, $"L1_Col_E_{c + 2}", new Vector3(half - 1.2f, 8f, offset), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
                 }
-            }
-            CreateBox(root, "L1_OverheadTruss_1", new Vector3(0f, 15.2f, -28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
-            CreateBox(root, "L1_OverheadTruss_2", new Vector3(0f, 15.2f, 28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+                CreateBox(root, "L1_OverheadTruss_1", new Vector3(0f, 15.2f, -28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+                CreateBox(root, "L1_OverheadTruss_2", new Vector3(0f, 15.2f, 28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
 
-            // 2. Build 6 Distinct Sectors Across 144m x 144m Facility
-            // Sector 1: Entry Trench (-54, 0, -54)
-            BuildBaseBunker(root, "L1_EntryBunker", -54f, -54f, 1f, palette.AlphaTrim, palette.WallMat, palette.DoorLeafMat);
-            if (!hasBakedGeometry)
-            {
+                // 2. Build 6 Distinct Sectors Across 144m x 144m Facility
+                // Sector 1: Entry Trench (-54, 0, -54)
+                BuildBaseBunker(root, "L1_EntryBunker", -54f, -54f, 1f, palette.AlphaTrim, palette.WallMat, palette.DoorLeafMat);
                 CreateBox(root, "L1_TrenchWall_E", new Vector3(-36f, 1.5f, -56f), new Vector3(1.2f, 3f, 18f), palette.WallMat);
                 CreateBox(root, "L1_TrenchCover_A", new Vector3(-44f, 0.7f, -43f), new Vector3(3.4f, 1.4f, 1.1f), palette.CoverMat);
-            }
-            CreateBox(root, "L1_TrenchCover_B", new Vector3(-34f, 0.7f, -45f), new Vector3(1.1f, 1.4f, 3.6f), palette.CoverMat);
-            GameObject laneStrip = CreateBox(root, "L1_LaneStrip_1", new Vector3(-36f, 0.015f, -46f), new Vector3(24f, 0.03f, 0.55f), palette.AlphaTrim);
-            if (laneStrip.TryGetComponent(out BoxCollider laneCol))
-            {
-                laneCol.enabled = false;
-            }
+                CreateBox(root, "L1_TrenchCover_B", new Vector3(-34f, 0.7f, -45f), new Vector3(1.1f, 1.4f, 3.6f), palette.CoverMat);
+                GameObject laneStrip = CreateBox(root, "L1_LaneStrip_1", new Vector3(-36f, 0.015f, -46f), new Vector3(24f, 0.03f, 0.55f), palette.AlphaTrim);
+                if (laneStrip.TryGetComponent(out BoxCollider laneCol))
+                {
+                    laneCol.enabled = false;
+                }
 
-            // Sector 2: Cargo Yard (-18, 0, -44)
-            if (!hasBakedGeometry)
-            {
+                // Sector 2: Cargo Yard (-18, 0, -44)
                 CreateBox(root, "L1_Cargo_ContainerA", new Vector3(-24f, 1.8f, -48f), new Vector3(6f, 3.6f, 3.2f), palette.CoverMat);
                 CreateBox(root, "L1_Cargo_ContainerB", new Vector3(-10f, 1.8f, -38f), new Vector3(3.2f, 3.6f, 7f), palette.CoverMat);
-            }
             CreateBox(root, "L1_Cargo_UpperDeck", new Vector3(-20f, 2.2f, -34f), new Vector3(10f, 0.5f, 8f), palette.DeckMat);
             CreateRamp(root, "L1_Cargo_Ramp", new Vector3(-12f, 0f, -34f), new Vector3(-15f, 2.2f, -34f), 3.2f, palette.DeckMat);
 
@@ -725,9 +782,10 @@ namespace VanguardBreach.View.Integration
                 new Vector3(-24f, 9f, 46f),
                 new Vector3(-48f, 8f, 50f)
             };
-            for (int i = 0; i < anchors.Length; i++)
-            {
-                CreateGrappleAnchor(root, "L1_GrappleAnchor_" + i, anchors[i], palette.AnchorMat);
+                for (int i = 0; i < anchors.Length; i++)
+                {
+                    CreateGrappleAnchor(root, "L1_GrappleAnchor_" + i, anchors[i], palette.AnchorMat);
+                }
             }
 
             // 4. Spawns, Patrols, 6 Checkpoints, and 6 Sector Ambush Positions
