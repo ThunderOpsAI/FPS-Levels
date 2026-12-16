@@ -81,10 +81,6 @@ Shader "VanguardBreach/URP/ArenaTrim"
                 float2 gridUV = abs(frac(scaledUV - 0.5) - 0.5) / max(fwidth(scaledUV), 0.0005);
                 float seamLine = 1.0 - saturate(min(gridUV.x, gridUV.y));
 
-                // Subtle world-space concrete/metal micro-grain (cheap, zero texture samples)
-                float2 wsCell = floor(input.positionWS.xz * 2.5 + input.positionWS.y * 1.3);
-                float grain = frac(sin(dot(wsCell, float2(12.9898, 78.233))) * 43758.5453);
-
                 float2 cellId = floor(scaledUV);
                 float panelChecker = fmod(abs(cellId.x + cellId.y), 2.0);
 
@@ -104,7 +100,6 @@ Shader "VanguardBreach/URP/ArenaTrim"
                 half3 ambient = lerp(half3(0.09, 0.10, 0.13), half3(0.24, 0.28, 0.36), hemi);
 
                 half3 panelBase = lerp(_BaseColor.rgb * 0.94h, _BaseColor.rgb * 1.06h, panelChecker);
-                panelBase *= (0.95h + 0.10h * grain);
                 half3 surfaceAlbedo = lerp(panelBase, _GridColor.rgb, saturate(seamLine * 0.35h));
                 half3 litColor = surfaceAlbedo * (ambient + mainLight.color * ndotl) + mainLight.color * spec;
                 half3 emissiveTrim = _TeamColor.rgb * (_TrimIntensity * 0.35h * trimMask * pulse);
