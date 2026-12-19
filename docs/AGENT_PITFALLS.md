@@ -20,13 +20,18 @@ A test that opens `MainScene` leaves `BakedArenaGeometry` loaded. `ArenaRuntimeS
 - Any test that opens a scene needs a `[TearDown]` that resets to an empty scene.
 - Baked children are named `L1_*` too (e.g. `L1_Floor`). A test asserting "no `L1_*`" must exclude children of `BakedArenaGeometry`.
 
-## 5. Builder rule: all baked or all procedural
-`ArenaLevelBuilder.BuildLevelOne4x` must not mix baked and procedural level geometry. `HasValidBakedGeometry()` decides; the directional light is created whenever none is active.
+## 5. Builder rule: complete baked set or complete procedural set
+`ArenaLevelBuilder.BuildLevelOne4x` may skip procedural geometry only when `BakedArenaGeometry` contains a collidable, rendered `L1_Floor`, all four collidable, rendered perimeter walls (`L1_Wall_North/South/West/East`), and at least one collidable, rendered child named for cover or a barrier. An incomplete active baked root is disabled before the full procedural layout is built. Do not use the existence of arbitrary renderers as proof that a level is complete. The directional light is created whenever none is active.
 
-## 6. WebGL rendering (UNVERIFIED)
+## 6. Story mission 0 geometry regression
+The procedural sector geometry (including the lane strip, decks, ramps, bunkers, obstacles and grapple anchors) is inside the `if (!hasBakedGeometry)` block. Spawn/checkpoint/patrol data is outside it; there are no stray `L1_*` slabs created outside the conditional. `MainSceneBakedGeometryTests` should build Story mission 0 and raycast from the arena centre toward all four sides, then reset to an empty scene in `[TearDown]`.
+
+Story mission 0 needs an operable Cargo Yard gate as part of the Cargo-to-Tower route, in addition to the Entry and Extraction bunker doors. Keep an `ArenaDoor`, visible sliding leaf renderers and colliders together so proximity prompts correspond to real geometry.
+
+## 7. WebGL rendering (UNVERIFIED)
 The broken level in the browser (flat brown floor, floating red/cyan slivers, black weapon) is NOT confirmed fixed. Suspected causes: half-baked/half-procedural geometry, no light, `Universal Render Pipeline/Lit` stripped (now in Always Included Shaders), weapon shader ambient fallback. Confirm with a real WebGL build plus a screenshot before marking anything Runtime-verified.
 
-## 7. Working method
+## 8. Working method
 - Do not claim a fix without compile + EditMode results (AGENTS.md rules 6, 10).
 - If Unity cannot run in your environment, say UNVERIFIED and give the manual steps.
 - Never read the whole level from scene YAML guesses; if prefab/child resolution matters, open it in Unity.

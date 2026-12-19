@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using FPS.Core.Match;
 using FPS.Core.Story;
 using UnityEngine;
@@ -385,7 +386,8 @@ namespace VanguardBreach.View.Integration
             }
 
             ArenaDoor door = doorRoot.AddComponent<ArenaDoor>();
-            door.Initialize(leftLeaf.transform, rightLeaf.transform, statusStrip.GetComponent<Renderer>(), slideDistance: 1.45f);
+            // Leave a clear 3.6m opening when both 1.6m leaves retract.
+            door.Initialize(leftLeaf.transform, rightLeaf.transform, statusStrip.GetComponent<Renderer>(), slideDistance: 1.8f);
         }
 
         private static void CreateZipline(
@@ -643,7 +645,34 @@ namespace VanguardBreach.View.Integration
                 validRendererCount++;
             }
 
-            return validRendererCount > 0;
+            if (validRendererCount == 0)
+            {
+                return false;
+            }
+
+            // A baked set replaces the procedural set only when its walkable floor and
+            // all four physical perimeter boundaries are present.
+            string[] required = { "L1_Floor", "L1_Wall_North", "L1_Wall_South", "L1_Wall_West", "L1_Wall_East" };
+            for (int i = 0; i < required.Length; i++)
+            {
+                Transform piece = baked.transform.Find(required[i]);
+                if (piece == null || piece.GetComponent<Collider>() == null || piece.GetComponent<MeshRenderer>() == null)
+                {
+                    return false;
+                }
+            }
+
+            bool hasCollidableCover = baked.GetComponentsInChildren<Transform>(false).Any(piece =>
+                (piece.name.IndexOf("cover", System.StringComparison.OrdinalIgnoreCase) >= 0
+                 || piece.name.IndexOf("barrier", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                && piece.GetComponent<Collider>() != null
+                && piece.GetComponent<MeshRenderer>() != null);
+            if (!hasCollidableCover)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private static bool HasActiveDirectionalLight()
@@ -666,7 +695,14 @@ namespace VanguardBreach.View.Integration
             var output = new BuildOutput();
             var root = new GameObject("Arena_Level1_4x_Geometry").transform;
 
+            GameObject baked = GameObject.Find("BakedArenaGeometry");
+            int bakedRendererCount = baked != null ? baked.GetComponentsInChildren<MeshRenderer>(false).Length : 0;
             bool hasBakedGeometry = HasValidBakedGeometry();
+            if (baked != null && !hasBakedGeometry)
+            {
+                // Incomplete baked kits are not allowed to mask the complete procedural level.
+                baked.SetActive(false);
+            }
             if (!HasActiveDirectionalLight())
             {
                 var lightGo = new GameObject("Arena_DirectionalLight");
@@ -734,6 +770,9 @@ namespace VanguardBreach.View.Integration
                 // Sector 2: Cargo Yard (-18, 0, -44)
                 CreateBox(root, "L1_Cargo_ContainerA", new Vector3(-24f, 1.8f, -48f), new Vector3(6f, 3.6f, 3.2f), palette.CoverMat);
                 CreateBox(root, "L1_Cargo_ContainerB", new Vector3(-10f, 1.8f, -38f), new Vector3(3.2f, 3.6f, 7f), palette.CoverMat);
+                // A visible, operable gate marks the Cargo Yard's eastern route into the tower lane.
+                CreateDoorwayWall(root, "L1_CargoYard_BlastDoor", new Vector3(-2f, 0f, -44f),
+                    wallLength: 24f, wallHeight: 4.8f, alignAlongX: false, palette.WallMat, palette.DoorLeafMat);
             CreateBox(root, "L1_Cargo_UpperDeck", new Vector3(-20f, 2.2f, -34f), new Vector3(10f, 0.5f, 8f), palette.DeckMat);
             CreateRamp(root, "L1_Cargo_Ramp", new Vector3(-12f, 0f, -34f), new Vector3(-15f, 2.2f, -34f), 3.2f, palette.DeckMat);
 
@@ -766,6 +805,13 @@ namespace VanguardBreach.View.Integration
             {
                 BuildLevelOneObstacle(root, obstacles[i], palette);
             }
+
+            bool perimeterWallsExist = hasBakedGeometry
+                ? HasBakedPerimeterWalls(GameObject.Find("BakedArenaGeometry"))
+                : new[] { "L1_Wall_North", "L1_Wall_South", "L1_Wall_West", "L1_Wall_East" }
+                    .All(name => root.Find(name) != null && root.Find(name).GetComponent<Collider>() != null);
+            int doorCount = root.GetComponentsInChildren<ArenaDoor>(true).Length;
+            Debug.Log($"[ArenaLevelBuilder] Story mission 0: hasBakedGeometry={hasBakedGeometry}, bakedRendererCount={bakedRendererCount}, perimeterWallsExist={perimeterWallsExist}, doorCount={doorCount}");
 
             // Extra climbable ladder & jump blocks for alternate vertical flank routes
             CreateLadder(root, "L1_ExtraLadder_Reactor", new Vector3(-16f, 0f, 35f), new Vector3(-16f, 6f, 35f), Vector3.back, palette.LadderMat);
@@ -810,6 +856,18 @@ namespace VanguardBreach.View.Integration
             }
 
             return output;
+        }
+
+        private static bool HasBakedPerimeterWalls(GameObject baked)
+        {
+            if (baked == null) return false;
+            string[] walls = { "L1_Wall_North", "L1_Wall_South", "L1_Wall_West", "L1_Wall_East" };
+            for (int i = 0; i < walls.Length; i++)
+            {
+                Transform wall = baked.transform.Find(walls[i]);
+                if (wall == null || wall.GetComponent<Collider>() == null) return false;
+            }
+            return true;
         }
 
         private static void BuildLevelOneObstacle(Transform root, LevelObstacleSpec spec, Palette palette)

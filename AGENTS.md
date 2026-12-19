@@ -8,7 +8,8 @@
 1. `CONTEXT.md` - what exists, where it lives, what is known to be missing.
 2. `docs/ASSET_SPEC.md` - the conventions every imported asset must follow.
 3. `docs/ASSET_STATUS.md` - what is actually done per asset. Update only with verified statuses.
-4. For a 3D asset task: `new skills/3d-asset-generation/SKILL.md` and its `references/`.
+4. `docs/AGENT_PITFALLS.md` - mistakes already made (asmdef refs, namespaces, test scene leaks). Read before touching code or tests.
+5. For a 3D asset task: `new skills/3d-asset-generation/SKILL.md` and its `references/`.
 
 ## This repo holds more than one thing
 - **Unity game (repo root: `Assets/`, `Packages/`, `ProjectSettings/`)** - THE GAME. Every rule below applies here.

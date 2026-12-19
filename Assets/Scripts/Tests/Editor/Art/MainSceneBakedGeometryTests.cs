@@ -17,7 +17,7 @@ namespace FPS.Tests.Art.Editor
         }
 
         [Test]
-        public void MainScene_BakedGeometryValid_HasDirectionalLight_AndSkipsProceduralSlabs()
+        public void MainScene_IncompleteBakedGeometry_BuildsFourCollidablePerimeterWalls()
         {
             EditorSceneManager.OpenScene("Assets/Scenes/MainScene.unity", OpenSceneMode.Single);
 
@@ -35,16 +35,46 @@ namespace FPS.Tests.Art.Editor
             Assert.IsTrue(hasNonNullMaterial, "BakedArenaGeometry should have at least one enabled MeshRenderer with a non-null material.");
 
             ArenaLevelBuilder.Build(0f, GameMode.Story, 0);
+            Assert.IsFalse(baked.activeInHierarchy, "The incomplete baked kit must be disabled before procedural fallback.");
 
-            GameObject[] allObjects = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
-            bool hasL1Slab = allObjects.Any(go => go != null && go.name.StartsWith("L1_") && !go.transform.IsChildOf(baked.transform));
-            Assert.IsFalse(hasL1Slab, "No L1_* procedural slab should be spawned when BakedArenaGeometry is valid.");
+            Vector3 origin = new Vector3(0f, 4f, 0f);
+            Vector3[] directions = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+            string[] wallNames = { "L1_Wall_East", "L1_Wall_West", "L1_Wall_North", "L1_Wall_South" };
+            for (int i = 0; i < directions.Length; i++)
+            {
+                bool foundBoundary = Physics.RaycastAll(origin, directions[i], 74f)
+                    .Any(hit => hit.collider != null && hit.collider.gameObject.name == wallNames[i] && hit.distance <= 72f);
+                Assert.IsTrue(foundBoundary,
+                    $"The {wallNames[i]} collider must stop a centre ray within the 72m arena half-size.");
+            }
 
-            bool hasFloorColliderOrRenderer = (Physics.Raycast(new Vector3(0f, 5f, 0f), Vector3.down, out RaycastHit hit, 10f)
-                    && hit.collider.gameObject.name == "L1_Floor")
-                || Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)
-                    .Any(r => r != null && r.enabled && r.gameObject.name == "L1_Floor");
-            Assert.IsTrue(hasFloorColliderOrRenderer, "L1_Floor collider or renderer must exist after Build(GameMode.Story, 0).");
+            Assert.IsNotNull(GameObject.Find("L1_Floor"), "The procedural floor must be present when the baked kit is incomplete.");
+
+            string[] expectedDoors =
+            {
+                "L1_EntryBunker_FrontDoor",
+                "L1_EntryBunker_FlankDoor",
+                "L1_CargoYard_BlastDoor",
+                "L1_ExtractBunker_FrontDoor",
+                "L1_ExtractBunker_FlankDoor"
+            };
+            foreach (string doorName in expectedDoors)
+            {
+                ArenaDoor door = Object.FindObjectsByType<ArenaDoor>(FindObjectsSortMode.None)
+                    .FirstOrDefault(candidate => candidate != null && candidate.gameObject.name == doorName);
+                Assert.IsNotNull(door, $"Playable Level 1 must contain the {doorName} interaction.");
+
+                Transform leftLeaf = door.transform.Find("LeftLeaf");
+                Transform rightLeaf = door.transform.Find("RightLeaf");
+                Assert.IsNotNull(leftLeaf != null ? leftLeaf.GetComponent<Collider>() : null,
+                    $"{doorName} needs a collidable left door leaf.");
+                Assert.IsNotNull(rightLeaf != null ? rightLeaf.GetComponent<Collider>() : null,
+                    $"{doorName} needs a collidable right door leaf.");
+                Assert.IsNotNull(leftLeaf != null ? leftLeaf.GetComponent<Renderer>() : null,
+                    $"{doorName} needs a visible left door leaf.");
+                Assert.IsNotNull(rightLeaf != null ? rightLeaf.GetComponent<Renderer>() : null,
+                    $"{doorName} needs a visible right door leaf.");
+            }
         }
     }
 }
