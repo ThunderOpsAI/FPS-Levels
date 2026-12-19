@@ -40,12 +40,18 @@ namespace VanguardBreach.Editor
             ApplyWebGLMemoryAndReleaseSettings();
             ConfigureWebGLTextureOverrides();
 
+            string buildSubDir = Path.Combine(OutputDir, "Build");
+            if (Directory.Exists(buildSubDir))
+            {
+                Directory.Delete(buildSubDir, recursive: true);
+            }
+
             var options = new BuildPlayerOptions
             {
                 scenes = Scenes,
                 locationPathName = OutputDir,
                 target = BuildTarget.WebGL,
-                options = BuildOptions.None
+                options = BuildOptions.CleanBuildCache
             };
 
             EnsureUpToDateUrpPipelineAsset();

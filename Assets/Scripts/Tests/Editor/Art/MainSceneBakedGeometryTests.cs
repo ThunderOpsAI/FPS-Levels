@@ -36,6 +36,7 @@ namespace FPS.Tests.Art.Editor
 
             ArenaLevelBuilder.Build(0f, GameMode.Story, 0);
             Assert.IsFalse(baked.activeInHierarchy, "The incomplete baked kit must be disabled before procedural fallback.");
+            Physics.SyncTransforms();
 
             Vector3 origin = new Vector3(0f, 4f, 0f);
             Vector3[] directions = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
