@@ -164,6 +164,7 @@ namespace VanguardBreach.View.Integration
 
         private GameObject CreateBot(string name, Vector3 position, TeamId team, int botIndex)
         {
+            Vector3 groundedPosition = GroundBotPosition(position);
             TeamAffiliation affiliation = team == TeamId.Alpha ? TeamAffiliation.Alpha : TeamAffiliation.Bravo;
             // All bots use the saved op_vanguard prefab (OperatorViewLoader resolves op_vanguard directly or via fallback).
             string operatorId = team == TeamId.Bravo ? "op_mercenary" : "op_aegis";
@@ -171,22 +172,53 @@ namespace VanguardBreach.View.Integration
                 _operators,
                 operatorId,
                 affiliation,
-                worldPosition: position);
+                worldPosition: groundedPosition);
             GameObject bot = character.gameObject;
             bot.name = name;
-            bot.transform.localScale = Vector3.one;
 
+            float scaleY = Mathf.Max(0.01f, Mathf.Abs(bot.transform.localScale.y));
+            float scaleXZ = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(bot.transform.localScale.x), Mathf.Abs(bot.transform.localScale.z)));
             CapsuleCollider hitbox = bot.AddComponent<CapsuleCollider>();
-            hitbox.height = 1.8f;
-            hitbox.radius = 0.34f;
-            hitbox.center = new Vector3(0f, 0.9f, 0f);
+            hitbox.height = 1.8f / scaleY;
+            hitbox.radius = 0.34f / scaleXZ;
+            hitbox.center = new Vector3(0f, 0.9f / scaleY, 0f);
 
             BotCombatant combatant = bot.AddComponent<BotCombatant>();
-            combatant.Initialize(team, position);
+            combatant.Initialize(team, groundedPosition);
 
             Transform muzzle = AttachBotWeapon(bot, BotWeaponIds[botIndex % BotWeaponIds.Length]);
             combatant.SetMuzzleTransform(muzzle);
             return bot;
+        }
+
+        private static Vector3 GroundBotPosition(Vector3 position)
+        {
+            Vector3 rayOrigin = position + Vector3.up * 2.5f;
+            RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 8.0f, ~0, QueryTriggerInteraction.Ignore);
+            if (hits == null || hits.Length == 0)
+            {
+                return position;
+            }
+
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null)
+                {
+                    continue;
+                }
+
+                Transform root = col.transform.root;
+                if (root != null && (root.name == "Local_Player" || root.GetComponent<BotCombatant>() != null))
+                {
+                    continue;
+                }
+
+                return new Vector3(position.x, hits[i].point.y, position.z);
+            }
+
+            return position;
         }
 
         private static Transform AttachBotWeapon(GameObject bot, string weaponId)
@@ -214,8 +246,12 @@ namespace VanguardBreach.View.Integration
 
                 weaponInstance.transform.SetParent(rightHand, worldPositionStays: false);
                 weaponInstance.transform.localPosition = new Vector3(0.02f * invX, 0.04f * invY, 0.08f * invZ);
-                weaponInstance.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                weaponInstance.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
                 weaponInstance.transform.localScale = new Vector3(invX, invY, invZ);
+
+                var leftGrip = new GameObject("LeftHandGrip");
+                leftGrip.transform.SetParent(weaponInstance.transform, false);
+                leftGrip.transform.localPosition = new Vector3(0f, 0.02f, 0.28f);
             }
             else
             {

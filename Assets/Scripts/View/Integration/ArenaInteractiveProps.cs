@@ -21,7 +21,7 @@ namespace VanguardBreach.View.Integration
         private float _slideDistance = 1.45f;
         private float _openSpeed = 6.5f;
         private float _autoDetectRadius = 3.8f;
-        private float _manualHoldTimer;
+        private bool _autoOpen;
         private float _openFactor;
         private bool _manualOpen;
 
@@ -29,6 +29,7 @@ namespace VanguardBreach.View.Integration
         private static readonly Color OpenColor = new Color(0.16f, 0.92f, 0.55f, 1f);
 
         public bool IsOpen => _openFactor > 0.5f;
+        public bool AutoOpen { get => _autoOpen; set => _autoOpen = value; }
 
         public void Initialize(
             Transform leftLeaf,
@@ -57,6 +58,10 @@ namespace VanguardBreach.View.Integration
                 Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
                 _statusMaterial = new Material(shader) { name = "Mat_DoorStatusStrip" };
                 _statusMaterial.color = ClosedColor;
+                if (_statusMaterial.HasProperty("_BaseColor"))
+                {
+                    _statusMaterial.SetColor("_BaseColor", ClosedColor);
+                }
                 _statusStripRenderer.sharedMaterial = _statusMaterial;
             }
         }
@@ -84,8 +89,7 @@ namespace VanguardBreach.View.Integration
 
         public void ToggleManual()
         {
-            _manualOpen = !_manualOpen;
-            _manualHoldTimer = _manualOpen ? 4.0f : 0f;
+            _manualOpen = true;
         }
 
         public static ArenaDoor FindNearest(Vector3 worldPos, float maxDistance)
@@ -113,16 +117,7 @@ namespace VanguardBreach.View.Integration
 
         private void Update()
         {
-            if (_manualHoldTimer > 0f)
-            {
-                _manualHoldTimer -= Time.deltaTime;
-                if (_manualHoldTimer <= 0f)
-                {
-                    _manualOpen = false;
-                }
-            }
-
-            bool shouldOpen = _manualOpen || IsAnyCombatantNearby();
+            bool shouldOpen = _manualOpen || (_autoOpen && IsAnyCombatantNearby());
             float target = shouldOpen ? 1f : 0f;
             _openFactor = Mathf.MoveTowards(_openFactor, target, _openSpeed * Time.deltaTime);
 
@@ -136,7 +131,12 @@ namespace VanguardBreach.View.Integration
             }
             if (_statusMaterial != null)
             {
-                _statusMaterial.color = shouldOpen ? OpenColor : ClosedColor;
+                Color stripColor = shouldOpen ? OpenColor : ClosedColor;
+                _statusMaterial.color = stripColor;
+                if (_statusMaterial.HasProperty("_BaseColor"))
+                {
+                    _statusMaterial.SetColor("_BaseColor", stripColor);
+                }
             }
         }
 

@@ -377,31 +377,45 @@ namespace VanguardBreach.View.Integration
                 }
 
                 Ray ray = new Ray(_camera.transform.position, dir);
-                if (Physics.Raycast(ray, out RaycastHit hit, 130f))
+                RaycastHit[] hits = Physics.RaycastAll(ray, 130f, ~0, QueryTriggerInteraction.Ignore);
+                if (hits != null && hits.Length > 0)
                 {
-                    if (p == 0)
+                    System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                    for (int h = 0; h < hits.Length; h++)
                     {
-                        primaryTarget = hit.point;
-                    }
-
-                    var damageable = hit.collider.GetComponentInParent<BotCombatant>();
-                    if (damageable != null)
-                    {
-                        bool isHeadshot = hit.point.y >= damageable.transform.position.y + 1.45f;
-                        damageable.ApplyDamage(isHeadshot ? headDamage : bodyDamage, true);
-                    }
-
-                    if (hit.collider.GetComponentInParent<ArenaRuntimeBootstrap>() == null && p == 0)
-                    {
-                        var impact = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                        impact.name = "ShotImpact";
-                        impact.transform.position = hit.point;
-                        impact.transform.localScale = Vector3.one * 0.08f;
-                        if (impact.TryGetComponent(out Collider col))
+                        RaycastHit hit = hits[h];
+                        if (hit.collider == null || hit.collider.transform.root == transform.root)
                         {
-                            col.enabled = false;
+                            continue;
                         }
-                        Destroy(impact, 0.08f);
+
+                        if (p == 0)
+                        {
+                            primaryTarget = hit.point;
+                        }
+
+                        var damageable = hit.collider.GetComponentInParent<BotCombatant>();
+                        if (damageable != null)
+                        {
+                            bool isHeadshot = hit.point.y >= damageable.transform.position.y + 1.45f;
+                            damageable.ApplyDamage(isHeadshot ? headDamage : bodyDamage, true);
+                            FindFirstObjectByType<ArenaMatchRuntime>()?.NotifyHitMarker(isHeadshot);
+                        }
+
+                        if (hit.collider.GetComponentInParent<ArenaRuntimeBootstrap>() == null && p == 0)
+                        {
+                            var impact = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                            impact.name = "ShotImpact";
+                            impact.transform.position = hit.point;
+                            impact.transform.localScale = Vector3.one * 0.08f;
+                            if (impact.TryGetComponent(out Collider col))
+                            {
+                                col.enabled = false;
+                            }
+                            Destroy(impact, 0.08f);
+                        }
+
+                        break;
                     }
                 }
             }
@@ -413,7 +427,7 @@ namespace VanguardBreach.View.Integration
                 {
                     Vector3 muzzleOrigin = _weaponViewmodel.GetMuzzleWorldOrigin(_camera.transform);
                     Vector3 muzzleForward = _weaponViewmodel.GetMuzzleWorldForward(_camera.transform);
-                    _muzzleVfx.PlayShot(muzzleOrigin, muzzleForward, primaryTarget);
+                    _muzzleVfx.PlayShot(muzzleOrigin, muzzleForward, primaryTarget, new Color(0.18f, 1.0f, 0.35f, 1f));
                 }
             }
 

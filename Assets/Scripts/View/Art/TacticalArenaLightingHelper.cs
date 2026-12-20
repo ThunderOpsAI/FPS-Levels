@@ -15,7 +15,8 @@ namespace VanguardBreach.View.Art
         EntryTrench = 0,
         CargoYard = 1,
         ReactorConduit = 2,
-        ExtractionOverlook = 3
+        ExtractionOverlook = 3,
+        OutdoorCourtyard = 4
     }
 
     [Serializable]
@@ -202,13 +203,13 @@ namespace VanguardBreach.View.Art
                 case Level1Sector.EntryTrench:
                     return new SectorLightingPreset(
                         Level1Sector.EntryTrench,
-                        ambientSkyColor: new Color(0.19f, 0.25f, 0.35f, 1.0f),
-                        ambientEquatorColor: new Color(0.13f, 0.16f, 0.22f, 1.0f),
-                        ambientGroundColor: new Color(0.07f, 0.08f, 0.11f, 1.0f),
-                        fogColor: new Color(0.08f, 0.11f, 0.16f, 1.0f),
-                        fogDensity: 0.0065f,
-                        directionalLightColor: new Color(0.88f, 0.94f, 1.0f, 1.0f),
-                        directionalLightIntensity: 1.15f);
+                        ambientSkyColor: new Color(0.38f, 0.46f, 0.58f, 1.0f),
+                        ambientEquatorColor: new Color(0.26f, 0.30f, 0.36f, 1.0f),
+                        ambientGroundColor: new Color(0.14f, 0.16f, 0.20f, 1.0f),
+                        fogColor: new Color(0.12f, 0.16f, 0.22f, 1.0f),
+                        fogDensity: 0.0045f,
+                        directionalLightColor: new Color(0.95f, 0.97f, 1.0f, 1.0f),
+                        directionalLightIntensity: 1.65f);
 
                 case Level1Sector.CargoYard:
                     return new SectorLightingPreset(
@@ -231,6 +232,17 @@ namespace VanguardBreach.View.Art
                         fogDensity: 0.0085f,
                         directionalLightColor: new Color(0.74f, 0.96f, 1.0f, 1.0f),
                         directionalLightIntensity: 1.05f);
+
+                case Level1Sector.OutdoorCourtyard:
+                    return new SectorLightingPreset(
+                        Level1Sector.OutdoorCourtyard,
+                        ambientSkyColor: new Color(0.54f, 0.68f, 0.85f, 1.0f),
+                        ambientEquatorColor: new Color(0.36f, 0.42f, 0.48f, 1.0f),
+                        ambientGroundColor: new Color(0.18f, 0.19f, 0.21f, 1.0f),
+                        fogColor: new Color(0.42f, 0.54f, 0.68f, 1.0f),
+                        fogDensity: 0.0018f,
+                        directionalLightColor: new Color(1.0f, 0.97f, 0.90f, 1.0f),
+                        directionalLightIntensity: 1.75f);
 
                 case Level1Sector.ExtractionOverlook:
                 default:

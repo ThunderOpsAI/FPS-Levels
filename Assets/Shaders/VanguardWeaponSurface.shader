@@ -180,11 +180,14 @@ Shader "VanguardBreach/URP/WeaponSurface"
                 inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
                 half3 shGI = SampleSH(normalWS);
                 half hemi = normalWS.y * 0.5h + 0.5h;
-                half3 fallbackAmbient = lerp(half3(0.08h, 0.09h, 0.11h), half3(0.22h, 0.26h, 0.32h), hemi);
+                half3 fallbackAmbient = lerp(half3(0.14h, 0.16h, 0.20h), half3(0.32h, 0.38h, 0.46h), hemi);
                 inputData.bakedGI = max(shGI, fallbackAmbient);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                // Cheap mobile viewmodel rim/fill so metallic bevels and silhouette read in shadowed interiors.
+                half3 fillTerm = lerp(albedo, half3(0.45h, 0.58h, 0.72h), _Metallic * 0.65h);
+                color.rgb += fillTerm * (fresnel * 0.42h + hemi * 0.10h);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 return color;
             }

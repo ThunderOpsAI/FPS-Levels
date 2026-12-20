@@ -31,9 +31,15 @@ namespace VanguardBreach.View.Integration
         private bool _transitioningToNextLevel;
         private TMP_Text _hudText;
         private TMP_Text _healthText;
+        private TMP_Text _hitMarkerText;
+        private float _hitMarkerTimer;
+        private UnityEngine.UI.Image _healthBarFill;
+        private UnityEngine.UI.Image _damageFlashOverlay;
+        private float _damageFlashAlpha;
         private GameObject _fallbackCanvasGo;
         private bool _hasTdmDirector;
         private Level1SectorHudController _sectorHud;
+        private int _lastPresentedSector = -1;
         private MatchTelemetryBuffer _telemetry;
         private PlayerProgressionService _progression;
         private bool _level1MasteryAwarded;
@@ -311,6 +317,7 @@ namespace VanguardBreach.View.Integration
             }
 
             _localHealth = Mathf.Max(0f, _localHealth - damage);
+            _damageFlashAlpha = Mathf.Max(_damageFlashAlpha, 0.45f);
             if (_localHealth <= 0f)
             {
                 _respawnTimer = 3f;
@@ -394,10 +401,61 @@ namespace VanguardBreach.View.Integration
 
             _hudText = CreateText(canvasGo.transform, "ModeScoreText", new Vector2(0f, 360f), new Vector2(960f, 60f), TextAlignmentOptions.Top);
             _healthText = CreateText(canvasGo.transform, "HealthText", new Vector2(-420f, -420f), new Vector2(280f, 80f), TextAlignmentOptions.BottomLeft);
-            if (_hasTdmDirector)
+            _hitMarkerText = CreateText(canvasGo.transform, "HitMarkerText", Vector2.zero, new Vector2(80f, 80f), TextAlignmentOptions.Center);
+            _hitMarkerText.text = "✕";
+            _hitMarkerText.fontSize = 36f;
+            _hitMarkerText.color = new Color(1f, 1f, 1f, 0f);
+            CreateHealthBarAndDamageFlash(canvasGo.transform);
+            if (_hasTdmDirector && _hudText != null)
             {
-                _fallbackCanvasGo.SetActive(false);
+                _hudText.gameObject.SetActive(false);
             }
+        }
+
+        public void NotifyHitMarker(bool isHeadshot)
+        {
+            _hitMarkerTimer = 0.16f;
+            if (_hitMarkerText != null)
+            {
+                _hitMarkerText.color = isHeadshot
+                    ? new Color(1f, 0.35f, 0.2f, 1f)
+                    : new Color(1f, 1f, 1f, 0.95f);
+            }
+        }
+
+        private void CreateHealthBarAndDamageFlash(Transform parent)
+        {
+            var flashGo = new GameObject("DamageFlashOverlay", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            flashGo.transform.SetParent(parent, false);
+            RectTransform flashRect = flashGo.GetComponent<RectTransform>();
+            flashRect.anchorMin = Vector2.zero;
+            flashRect.anchorMax = Vector2.one;
+            flashRect.offsetMin = Vector2.zero;
+            flashRect.offsetMax = Vector2.zero;
+            _damageFlashOverlay = flashGo.GetComponent<UnityEngine.UI.Image>();
+            _damageFlashOverlay.color = new Color(0.92f, 0.08f, 0.08f, 0f);
+            _damageFlashOverlay.raycastTarget = false;
+
+            var barBgGo = new GameObject("HealthBarBg", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            barBgGo.transform.SetParent(parent, false);
+            RectTransform bgRect = barBgGo.GetComponent<RectTransform>();
+            bgRect.anchorMin = bgRect.anchorMax = new Vector2(0.5f, 0.5f);
+            bgRect.anchoredPosition = new Vector2(-420f, -460f);
+            bgRect.sizeDelta = new Vector2(260f, 14f);
+            var bgImg = barBgGo.GetComponent<UnityEngine.UI.Image>();
+            bgImg.color = new Color(0.08f, 0.12f, 0.16f, 0.85f);
+            bgImg.raycastTarget = false;
+
+            var barFillGo = new GameObject("HealthBarFill", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            barFillGo.transform.SetParent(barBgGo.transform, false);
+            RectTransform fillRect = barFillGo.GetComponent<RectTransform>();
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = new Vector2(2f, 2f);
+            fillRect.offsetMax = new Vector2(-2f, -2f);
+            _healthBarFill = barFillGo.GetComponent<UnityEngine.UI.Image>();
+            _healthBarFill.color = new Color(0.18f, 0.88f, 0.96f, 0.95f);
+            _healthBarFill.raycastTarget = false;
         }
 
         private TMP_Text CreateText(Transform parent, string name, Vector2 anchoredPosition, Vector2 size, TextAlignmentOptions alignment)
@@ -459,6 +517,28 @@ namespace VanguardBreach.View.Integration
             }
 
             _healthText.text = "HP " + Mathf.CeilToInt(_localHealth).ToString("000");
+            if (_healthBarFill != null)
+            {
+                float ratio = Mathf.Clamp01(_localHealth / 100f);
+                _healthBarFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
+                _healthBarFill.color = ratio > 0.35f
+                    ? new Color(0.18f, 0.88f, 0.96f, 0.95f)
+                    : new Color(0.96f, 0.22f, 0.22f, 0.95f);
+            }
+
+            if (_damageFlashOverlay != null)
+            {
+                _damageFlashAlpha = Mathf.Max(0f, _damageFlashAlpha - Time.deltaTime * 2.2f);
+                _damageFlashOverlay.color = new Color(0.92f, 0.08f, 0.08f, _damageFlashAlpha);
+            }
+
+            if (_hitMarkerText != null && _hitMarkerTimer > 0f)
+            {
+                _hitMarkerTimer = Mathf.Max(0f, _hitMarkerTimer - Time.deltaTime);
+                Color c = _hitMarkerText.color;
+                c.a = Mathf.Clamp01(_hitMarkerTimer / 0.16f);
+                _hitMarkerText.color = c;
+            }
 
             if (_sectorHud == null)
             {
@@ -472,8 +552,11 @@ namespace VanguardBreach.View.Integration
                 {
                     var sectors = LevelOneLayoutBlueprint.GetSectors();
                     int currentSector = Mathf.Clamp(_story.PrimaryCompletedCount + 1, 1, sectors.Count);
-                    string hint = sectors[currentSector - 1].DisplayName.ToUpperInvariant();
-                    _sectorHud.SetSectorProgress(currentSector, sectors.Count, hint);
+                    if (currentSector != _lastPresentedSector)
+                    {
+                        _lastPresentedSector = currentSector;
+                        _sectorHud.GetOrAddObjectivePresenter().UpdateForSector(currentSector);
+                    }
                 }
             }
         }

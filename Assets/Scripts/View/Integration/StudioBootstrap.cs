@@ -13,6 +13,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using VanguardBreach.View.Art;
 using VanguardBreach.View.UI;
 
 namespace VanguardBreach.View.Integration
@@ -66,6 +67,9 @@ namespace VanguardBreach.View.Integration
         public const string SelectedSidearmPrefKey = "vanguard_selected_sidearm";
 
         private static bool s_introPlayedThisSession;
+        private static readonly Vector3 HangarCamBasePos = new Vector3(0f, 3.8f, -11.5f);
+        private static readonly Vector3 HangarCamLookAt = new Vector3(0f, 1.4f, 6f);
+        private Camera _hangarCamera;
 
         private async void Awake()
         {
@@ -83,7 +87,14 @@ namespace VanguardBreach.View.Integration
 
         private void Start()
         {
-            if (!Application.isPlaying || s_introPlayedThisSession)
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            SetupMainMenuBackdrop();
+
+            if (s_introPlayedThisSession)
             {
                 return;
             }
@@ -95,6 +106,131 @@ namespace VanguardBreach.View.Integration
                 "SECTOR 04 DEPLOYMENT  //  2046",
                 startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
                 onComplete: null);
+        }
+
+        private void Update()
+        {
+            if (!Application.isPlaying || _hangarCamera == null)
+            {
+                return;
+            }
+
+            float t = Time.unscaledTime;
+            _hangarCamera.transform.position = HangarCamBasePos + new Vector3(
+                Mathf.Sin(t * 0.22f) * 0.65f,
+                Mathf.Cos(t * 0.17f) * 0.18f,
+                Mathf.Sin(t * 0.13f) * 0.35f);
+            _hangarCamera.transform.LookAt(HangarCamLookAt);
+        }
+
+        private void SetupMainMenuBackdrop()
+        {
+            _hangarCamera = Camera.main;
+            if (_hangarCamera == null)
+            {
+                return;
+            }
+
+            _hangarCamera.clearFlags = CameraClearFlags.SolidColor;
+            _hangarCamera.backgroundColor = new Color(0.012f, 0.022f, 0.036f, 1f);
+            _hangarCamera.cullingMask &= ~(1 << 31);
+            _hangarCamera.fieldOfView = 52f;
+            _hangarCamera.transform.position = HangarCamBasePos;
+            _hangarCamera.transform.LookAt(HangarCamLookAt);
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.012f, 0.022f, 0.036f, 1f);
+            RenderSettings.fogStartDistance = 12f;
+            RenderSettings.fogEndDistance = 42f;
+
+            if (GameObject.Find("HangarBackdrop") != null)
+            {
+                return;
+            }
+
+            var root = new GameObject("HangarBackdrop");
+            Shader trimShader = Shader.Find("VanguardBreach/URP/ArenaTrim") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? trimShader;
+
+            var floorMat = CreateHangarMaterial(trimShader, new Color(0.06f, 0.09f, 0.13f, 1f), new Color(0.10f, 0.18f, 0.26f, 1f), new Color(0.15f, 0.78f, 1f, 1f), 0.12f);
+            var wallMat = CreateHangarMaterial(trimShader, new Color(0.09f, 0.13f, 0.18f, 1f), new Color(0.14f, 0.22f, 0.30f, 1f), new Color(0.18f, 0.65f, 0.95f, 1f), 0.18f);
+            var cyanGlowMat = CreateHangarMaterial(unlitShader, new Color(0.15f, 0.78f, 1f, 1f), Color.black, Color.black, 0f);
+            var amberGlowMat = CreateHangarMaterial(unlitShader, new Color(1f, 0.62f, 0.18f, 1f), Color.black, Color.black, 0f);
+
+            CreateHangarBlock(root.transform, "HangarFloor", new Vector3(0f, -0.5f, 8f), new Vector3(36f, 1f, 44f), floorMat);
+            CreateHangarBlock(root.transform, "RunwayStripLeft", new Vector3(-3.2f, 0.02f, 8f), new Vector3(0.16f, 0.04f, 36f), cyanGlowMat);
+            CreateHangarBlock(root.transform, "RunwayStripRight", new Vector3(3.2f, 0.02f, 8f), new Vector3(0.16f, 0.04f, 36f), cyanGlowMat);
+
+            for (int i = 0; i < 4; i++)
+            {
+                float z = -2f + i * 7.5f;
+                CreateHangarBlock(root.transform, $"PillarL_{i}", new Vector3(-8.5f, 4f, z), new Vector3(1.6f, 8f, 1.6f), wallMat);
+                CreateHangarBlock(root.transform, $"PillarR_{i}", new Vector3(8.5f, 4f, z), new Vector3(1.6f, 8f, 1.6f), wallMat);
+                CreateHangarBlock(root.transform, $"Beam_{i}", new Vector3(0f, 8.2f, z), new Vector3(18.6f, 0.8f, 1.2f), wallMat);
+                CreateHangarBlock(root.transform, $"BeaconL_{i}", new Vector3(-7.65f, 3.2f, z), new Vector3(0.1f, 1.6f, 0.18f), i == 3 ? amberGlowMat : cyanGlowMat);
+                CreateHangarBlock(root.transform, $"BeaconR_{i}", new Vector3(7.65f, 3.2f, z), new Vector3(0.1f, 1.6f, 0.18f), i == 3 ? amberGlowMat : cyanGlowMat);
+            }
+
+            CreateHangarBlock(root.transform, "CoverCrateA", new Vector3(-4.2f, 0.7f, 3.5f), new Vector3(2.2f, 1.4f, 1.6f), wallMat);
+            CreateHangarBlock(root.transform, "CoverCrateB", new Vector3(4.5f, 0.9f, 7.5f), new Vector3(2.6f, 1.8f, 1.8f), wallMat);
+            CreateHangarBlock(root.transform, "ReactorCore", new Vector3(0f, 2.8f, 24f), new Vector3(4.4f, 5.6f, 1.2f), cyanGlowMat);
+
+            var keyLightGo = new GameObject("HangarKeyLight", typeof(Light));
+            keyLightGo.transform.SetParent(root.transform, false);
+            keyLightGo.transform.rotation = Quaternion.Euler(38f, -28f, 0f);
+            Light keyLight = keyLightGo.GetComponent<Light>();
+            keyLight.type = LightType.Directional;
+            keyLight.color = new Color(0.75f, 0.88f, 1f, 1f);
+            keyLight.intensity = 1.15f;
+
+            var rimLightGo = new GameObject("HangarRimLight", typeof(Light));
+            rimLightGo.transform.SetParent(root.transform, false);
+            rimLightGo.transform.rotation = Quaternion.Euler(18f, 155f, 0f);
+            Light rimLight = rimLightGo.GetComponent<Light>();
+            rimLight.type = LightType.Directional;
+            rimLight.color = new Color(0.18f, 0.65f, 0.95f, 1f);
+            rimLight.intensity = 0.85f;
+        }
+
+        private static Material CreateHangarMaterial(Shader shader, Color baseColor, Color gridColor, Color trimColor, float trimIntensity)
+        {
+            var mat = new Material(shader);
+            if (mat.HasProperty(TacticalShaderIds.BaseColor))
+            {
+                mat.SetColor(TacticalShaderIds.BaseColor, baseColor);
+            }
+            if (mat.HasProperty(TacticalShaderIds.GridColor))
+            {
+                mat.SetColor(TacticalShaderIds.GridColor, gridColor);
+            }
+            if (mat.HasProperty(TacticalShaderIds.TeamColor))
+            {
+                mat.SetColor(TacticalShaderIds.TeamColor, trimColor);
+            }
+            if (mat.HasProperty(TacticalShaderIds.TrimIntensity))
+            {
+                mat.SetFloat(TacticalShaderIds.TrimIntensity, trimIntensity);
+            }
+            mat.color = baseColor;
+            return mat;
+        }
+
+        private static void CreateHangarBlock(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.localScale = scale;
+            if (go.TryGetComponent(out Collider col))
+            {
+                Destroy(col);
+            }
+            if (go.TryGetComponent(out Renderer rend) && mat != null)
+            {
+                rend.sharedMaterial = mat;
+            }
         }
 
         public void BindBootHubButtonsIfNeeded()
@@ -118,6 +254,23 @@ namespace VanguardBreach.View.Integration
             if (canvasGo == null)
             {
                 return;
+            }
+
+            if (canvasGo.GetComponent<MainMenuUpgradeController>() == null)
+            {
+                var menuUpgrade = canvasGo.AddComponent<MainMenuUpgradeController>();
+                menuUpgrade.Initialize(canvasGo.transform);
+                menuUpgrade.OnPrivacySettingsRequested += () =>
+                {
+                    bool current = PlayerPrefs.GetInt("vb_ad_consent", 1) == 1;
+                    PlayerPrefs.SetInt("vb_ad_consent", current ? 0 : 1);
+                    Debug.Log($"[StudioBootstrap] Privacy consent toggled to {!current}");
+                };
+            }
+
+            if (canvasGo.GetComponent<LoadingScreenOverlay>() == null)
+            {
+                canvasGo.AddComponent<LoadingScreenOverlay>();
             }
 
             var btnGo = new GameObject("Btn_PlaySoloStory", typeof(RectTransform), typeof(Image), typeof(Button));

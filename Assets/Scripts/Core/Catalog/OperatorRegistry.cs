@@ -86,6 +86,18 @@ namespace FPS.Core.Catalog
 
         public IReadOnlyList<OperatorDefinition> GetAll() => _orderedOperators;
 
+        public static TraversalGadgetType GetSignatureGadget(string operatorId)
+        {
+            switch (operatorId)
+            {
+                case "op_vanguard": return TraversalGadgetType.Jetpack;
+                case "op_phantom": return TraversalGadgetType.GrapplingHook;
+                case "op_aegis": return TraversalGadgetType.JumpPad;
+                case "op_pulse": return TraversalGadgetType.PhaseBlink;
+                default: return TraversalGadgetType.None;
+            }
+        }
+
         public bool Contains(string operatorId)
         {
             return !string.IsNullOrEmpty(operatorId) && _byId.ContainsKey(operatorId);

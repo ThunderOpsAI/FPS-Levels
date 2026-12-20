@@ -240,5 +240,43 @@ namespace FPS.Core.Story
         {
             return Math.Abs(point.X) <= HalfSizeMeters && Math.Abs(point.Z) <= HalfSizeMeters;
         }
+
+        public static bool ValidateTraversalReachability(out string failingObstacleId)
+        {
+            for (int i = 0; i < Obstacles.Length; i++)
+            {
+                LevelObstacleSpec obs = Obstacles[i];
+                if (obs.Type == LevelObstacleType.JumpPad &&
+                    obs.TraversalHeightMeters > FPS.Core.Models.TraversalGadgetEnvelope.JumpPadVerticalLiftMeters)
+                {
+                    failingObstacleId = obs.Id;
+                    return false;
+                }
+
+                if ((obs.Type == LevelObstacleType.MantleLedge || obs.Type == LevelObstacleType.VaultBarricade) &&
+                    obs.TraversalHeightMeters > FPS.Core.Models.TraversalGadgetEnvelope.JetpackMaxVerticalLiftMeters)
+                {
+                    failingObstacleId = obs.Id;
+                    return false;
+                }
+
+                if (obs.Type == LevelObstacleType.Zipline)
+                {
+                    float dx = obs.TargetPosition.X - obs.Position.X;
+                    float dy = obs.TargetPosition.Y - obs.Position.Y;
+                    float dz = obs.TargetPosition.Z - obs.Position.Z;
+                    float distSq = dx * dx + dy * dy + dz * dz;
+                    float maxR = FPS.Core.Models.TraversalGadgetEnvelope.GrappleMaxRangeMeters;
+                    if (distSq > maxR * maxR)
+                    {
+                        failingObstacleId = obs.Id;
+                        return false;
+                    }
+                }
+            }
+
+            failingObstacleId = null;
+            return true;
+        }
     }
 }

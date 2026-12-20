@@ -1,8 +1,12 @@
+using FPS.Core.Catalog;
 using FPS.Core.Match;
+using FPS.Core.Models;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using VanguardBreach.View.Integration.Ads;
+using VanguardBreach.View.UI;
 
 namespace VanguardBreach.View.Integration
 {
@@ -24,6 +28,8 @@ namespace VanguardBreach.View.Integration
             "AR-9 PULSE RIFLE", "VECTOR-K SMG", "BREACHER-12", "LONGBOW RAILGUN", "THUMPER GL"
         };
 
+        private readonly DefaultCatalogRegistry _catalog = new DefaultCatalogRegistry();
+        private readonly IAdService _adService = new NoOpAdService();
         private GameMode _mode;
         private GameMode _lastMultiplayerMode = GameMode.TeamDeathmatch;
         private int _storyMissionIndex;
@@ -31,6 +37,18 @@ namespace VanguardBreach.View.Integration
         private TMP_Text _modeText;
         private TMP_Text _weaponText;
         private TMP_Text _statusText;
+        private Image _dmgBarFill;
+        private Image _rateBarFill;
+        private Image _rangeBarFill;
+        private Image _accuracyBarFill;
+        private Image _recoilBarFill;
+        private Image _magBarFill;
+        private TMP_Text _dmgValueText;
+        private TMP_Text _rateValueText;
+        private TMP_Text _rangeValueText;
+        private TMP_Text _accuracyValueText;
+        private TMP_Text _recoilValueText;
+        private TMP_Text _magValueText;
         private Button _missionButton;
         private TMP_Text _missionButtonLabel;
         private Button _storyButton;
@@ -88,28 +106,53 @@ namespace VanguardBreach.View.Integration
             _multiplayerButton = MakeButton("MultiplayerMode", transform, "MULTIPLAYER", new Vector2(0.80f, 0.68f), new Vector2(0.94f, 0.75f), () => SetMode(_lastMultiplayerMode));
 
             MakeText("RosterHeader", transform, "AVAILABLE OPERATORS", 18,
-                new Vector2(0.06f, 0.59f), new Vector2(0.94f, 0.64f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
+                new Vector2(0.06f, 0.59f), new Vector2(0.68f, 0.64f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
 
-            Image vanguardCard = MakeCard("VanguardCard", transform, "VANGUARD\nASSAULT / ENTRY\nSELECTED - DEFAULT", new Vector2(0.06f, 0.35f), new Vector2(0.27f, 0.57f), true);
-            AddVanguardPreview(vanguardCard.transform);
-            MakeCard("PhantomCard", transform, "PHANTOM\nRECON / FLANKER\n\nLOCKED", new Vector2(0.29f, 0.35f), new Vector2(0.50f, 0.57f), false);
-            MakeCard("AegisCard", transform, "AEGIS\nHEAVY / ANCHOR\n\nLOCKED", new Vector2(0.52f, 0.35f), new Vector2(0.73f, 0.57f), false);
-            MakeCard("PulseCard", transform, "PULSE\nCOMBAT MEDIC\n\nLOCKED", new Vector2(0.75f, 0.35f), new Vector2(0.94f, 0.57f), false);
+            // 3D Operator Turntable Showcase (Right Panel)
+            MakeImage("ShowcasePanel", transform, new Color(0.02f, 0.04f, 0.07f, 0.92f),
+                new Vector2(0.70f, 0.17f), new Vector2(0.94f, 0.64f));
+            var showcaseGo = new GameObject("OperatorTurntableView", typeof(RectTransform), typeof(RawImage));
+            showcaseGo.transform.SetParent(transform, false);
+            RectTransform showcaseRt = showcaseGo.GetComponent<RectTransform>();
+            showcaseRt.anchorMin = new Vector2(0.705f, 0.22f);
+            showcaseRt.anchorMax = new Vector2(0.935f, 0.635f);
+            showcaseRt.offsetMin = Vector2.zero;
+            showcaseRt.offsetMax = Vector2.zero;
+            OperatorShowcasePreview.Attach(showcaseGo.GetComponent<RawImage>());
+            MakeText("TurntableHint", transform, "DRAG TO ORBIT  //  VANGUARD", 14,
+                new Vector2(0.70f, 0.175f), new Vector2(0.94f, 0.215f), new Color(0.45f, 0.72f, 0.88f), TextAlignmentOptions.Center);
+
+            // Operator Cards (Left 4-column grid)
+            MakeCard("VanguardCard", transform, "VANGUARD\nASSAULT / ENTRY\nSELECTED", new Vector2(0.06f, 0.40f), new Vector2(0.205f, 0.57f), true);
+            MakeCard("PhantomCard", transform, "PHANTOM\nRECON / FLANKER\nLOCKED", new Vector2(0.22f, 0.40f), new Vector2(0.365f, 0.57f), false);
+            MakeCard("AegisCard", transform, "AEGIS\nHEAVY / ANCHOR\nLOCKED", new Vector2(0.38f, 0.40f), new Vector2(0.525f, 0.57f), false);
+            MakeCard("PulseCard", transform, "PULSE\nCOMBAT MEDIC\nLOCKED", new Vector2(0.54f, 0.40f), new Vector2(0.68f, 0.57f), false);
+
+            MakeText("AbilitySummary", transform, "TACTICAL ABILITY:  BREACH CHARGE  //  KINETIC ENTRY & STUN", 16,
+                new Vector2(0.06f, 0.335f), new Vector2(0.68f, 0.385f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
 
             MakeText("LoadoutHeader", transform, "PRIMARY WEAPON", 18,
-                new Vector2(0.06f, 0.26f), new Vector2(0.30f, 0.32f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
-            MakeButton("PreviousWeapon", transform, "PREV", new Vector2(0.06f, 0.17f), new Vector2(0.11f, 0.25f), () => CycleWeapon(-1));
+                new Vector2(0.06f, 0.27f), new Vector2(0.30f, 0.32f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
+            MakeButton("PreviousWeapon", transform, "PREV", new Vector2(0.06f, 0.18f), new Vector2(0.11f, 0.26f), () => CycleWeapon(-1));
             _weaponText = MakeText("WeaponName", transform, "", 24,
-                new Vector2(0.12f, 0.17f), new Vector2(0.38f, 0.25f), Color.white, TextAlignmentOptions.Center);
-            MakeButton("NextWeapon", transform, "NEXT", new Vector2(0.39f, 0.17f), new Vector2(0.44f, 0.25f), () => CycleWeapon(1));
-            MakeText("Sidearm", transform, "SIDEARM    KESTREL .44  /  DEFAULT", 18,
-                new Vector2(0.50f, 0.17f), new Vector2(0.94f, 0.25f), new Color(0.72f, 0.78f, 0.82f), TextAlignmentOptions.Left);
-            MakeText("ModelNote", transform, "VANGUARD IS PLAYABLE  /  IDLE + WALK ANIMATIONS", 16,
-                new Vector2(0.06f, 0.10f), new Vector2(0.70f, 0.15f), new Color(1f, 0.72f, 0.3f), TextAlignmentOptions.Left);
+                new Vector2(0.12f, 0.18f), new Vector2(0.38f, 0.26f), Color.white, TextAlignmentOptions.Center);
+            MakeButton("NextWeapon", transform, "NEXT", new Vector2(0.39f, 0.18f), new Vector2(0.44f, 0.26f), () => CycleWeapon(1));
+
+            // Weapon Stat Bars (ROF, DMG, RANGE, ACCURACY, RECOIL, MAG SIZE)
+            CreateStatBar("DmgStat", "DMG", new Vector2(0.47f, 0.245f), new Vector2(0.68f, 0.275f), out _dmgBarFill, out _dmgValueText);
+            CreateStatBar("RateStat", "ROF", new Vector2(0.47f, 0.210f), new Vector2(0.68f, 0.240f), out _rateBarFill, out _rateValueText);
+            CreateStatBar("RangeStat", "RANGE", new Vector2(0.47f, 0.175f), new Vector2(0.68f, 0.205f), out _rangeBarFill, out _rangeValueText);
+            CreateStatBar("AccuracyStat", "ACCURACY", new Vector2(0.71f, 0.245f), new Vector2(0.92f, 0.275f), out _accuracyBarFill, out _accuracyValueText);
+            CreateStatBar("RecoilStat", "RECOIL", new Vector2(0.71f, 0.210f), new Vector2(0.92f, 0.240f), out _recoilBarFill, out _recoilValueText);
+            CreateStatBar("MagStat", "MAG SIZE", new Vector2(0.71f, 0.175f), new Vector2(0.92f, 0.205f), out _magBarFill, out _magValueText);
+
+            MakeText("Sidearm", transform, "SIDEARM:  KESTREL .44  //  DEFAULT", 18,
+                new Vector2(0.06f, 0.105f), new Vector2(0.68f, 0.155f), new Color(0.72f, 0.78f, 0.82f), TextAlignmentOptions.Left);
             _statusText = MakeText("Status", transform, "", 18,
                 new Vector2(0.06f, 0.04f), new Vector2(0.60f, 0.09f), new Color(1f, 0.52f, 0.4f), TextAlignmentOptions.Left);
             MakeButton("Back", transform, "BACK", new Vector2(0.72f, 0.04f), new Vector2(0.82f, 0.12f), () => Destroy(gameObject));
-            MakeButton("Continue", transform, "CONTINUE", new Vector2(0.83f, 0.04f), new Vector2(0.94f, 0.12f), Continue);
+            MakeButton("RewardedAd", transform, "SUPPLY AD", new Vector2(0.60f, 0.04f), new Vector2(0.71f, 0.12f), RequestRewardedSupplyAd);
+            MakeButton("Continue", transform, "DEPLOY", new Vector2(0.83f, 0.04f), new Vector2(0.94f, 0.12f), Continue);
 
             UpdateLabels();
         }
@@ -155,6 +198,84 @@ namespace VanguardBreach.View.Integration
             }
             SetButtonSelected(_storyButton, story);
             SetButtonSelected(_multiplayerButton, !story);
+            UpdateWeaponStatBars();
+        }
+
+        private void CreateStatBar(
+            string name,
+            string label,
+            Vector2 min,
+            Vector2 max,
+            out Image fillImage,
+            out TMP_Text valueText)
+        {
+            var row = new GameObject(name, typeof(RectTransform));
+            row.transform.SetParent(transform, false);
+            RectTransform rt = row.GetComponent<RectTransform>();
+            rt.anchorMin = min;
+            rt.anchorMax = max;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            MakeText("Label", row.transform, label, 13, new Vector2(0f, 0f), new Vector2(0.28f, 1f),
+                new Color(0.62f, 0.75f, 0.85f), TextAlignmentOptions.Left);
+
+            MakeImage("Track", row.transform, new Color(0.08f, 0.13f, 0.19f, 0.95f),
+                new Vector2(0.30f, 0.22f), new Vector2(0.82f, 0.78f));
+
+            fillImage = MakeImage("Fill", row.transform, new Color(0.22f, 0.76f, 1f, 1f),
+                new Vector2(0.30f, 0.22f), new Vector2(0.82f, 0.78f));
+            fillImage.type = Image.Type.Filled;
+            fillImage.fillMethod = Image.FillMethod.Horizontal;
+            fillImage.fillAmount = 0.5f;
+
+            valueText = MakeText("Value", row.transform, "0", 13, new Vector2(0.84f, 0f), new Vector2(1f, 1f),
+                Color.white, TextAlignmentOptions.Right);
+        }
+
+        private void UpdateWeaponStatBars()
+        {
+            if (_dmgBarFill == null || _rateBarFill == null || _rangeBarFill == null ||
+                _accuracyBarFill == null || _recoilBarFill == null || _magBarFill == null)
+            {
+                return;
+            }
+
+            string weaponId = PrimaryWeaponIds[_weaponIndex];
+            _catalog.TryGetWeapon(weaponId, out WeaponDefinition def);
+            WeaponStatReadout readout = WeaponStatPanelFormatter.Format(def);
+
+            _dmgBarFill.fillAmount = readout.DamageNormalized;
+            _rateBarFill.fillAmount = readout.RofNormalized;
+            _rangeBarFill.fillAmount = readout.RangeNormalized;
+            _accuracyBarFill.fillAmount = readout.AccuracyNormalized;
+            _recoilBarFill.fillAmount = readout.RecoilNormalized;
+            _magBarFill.fillAmount = readout.MagazineSizeNormalized;
+
+            _dmgValueText.text = readout.DamageText;
+            _rateValueText.text = readout.RofText;
+            _rangeValueText.text = readout.RangeText;
+            _accuracyValueText.text = readout.AccuracyText;
+            _recoilValueText.text = readout.RecoilText;
+            _magValueText.text = readout.MagazineSizeText;
+        }
+
+        private void RequestRewardedSupplyAd()
+        {
+            if (!_adService.IsInitialized)
+            {
+                _adService.Initialize(hasUserConsent: true);
+            }
+
+            _adService.ShowRewardedAd(NoOpAdService.TestRewardedPlacementId, rewarded =>
+            {
+                if (_statusText != null)
+                {
+                    _statusText.text = rewarded
+                        ? "SUPPLY DROP REWARD GRANTED"
+                        : "AD UNAVAILABLE (TEST/NO-OP)";
+                }
+            });
         }
 
         private static string FormatModeLabel(GameMode mode, int storyMissionIndex)

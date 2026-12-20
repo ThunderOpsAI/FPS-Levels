@@ -2,6 +2,7 @@
     "name": "FPS.Tests.FeelAndUi.Editor",
     "rootNamespace": "VanguardBreach.Tests.FeelAndUi",
     "references": [
+        "FPS.Core",
         "Studio.Core.Foundation",
         "FPS.View.Feel",
         "FPS.View.UI",

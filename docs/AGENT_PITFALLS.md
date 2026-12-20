@@ -35,3 +35,6 @@ The broken level in the browser (flat brown floor, floating red/cyan slivers, bl
 - Do not claim a fix without compile + EditMode results (AGENTS.md rules 6, 10).
 - If Unity cannot run in your environment, say UNVERIFIED and give the manual steps.
 - Never read the whole level from scene YAML guesses; if prefab/child resolution matters, open it in Unity.
+
+## 9. `ArenaLevelBuilder.CreateBox` sets world position, not localPosition (VERIFIED)
+`CreateBox(parent, name, position, scale, mat)` sets `transform.position = position` in world space. When attaching child parts under a positioned/rotated parent (e.g., `LeftLeaf`, `RightLeaf`, `StatusStrip` under `doorRoot` in `CreateDoorwayWall`), you MUST explicitly set `transform.localPosition` and `transform.localRotation = Quaternion.identity` afterward, or the children will spawn at world coordinates far outside the doorway.

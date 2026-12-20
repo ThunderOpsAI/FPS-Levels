@@ -187,16 +187,20 @@ namespace VanguardBreach.View.Integration
             GameObject instanceRoot = UnityEngine.Object.Instantiate(prefab, worldPosition, rotation, parent);
             instanceRoot.name = $"Operator_{definition.Id}_{team}";
 
+            NormalizeStandingHeightAndGround(instanceRoot, worldPosition.y, 1.88f);
+
             TeamColorTrimController trimController = instanceRoot.GetComponent<TeamColorTrimController>();
             if (trimController == null)
             {
                 trimController = instanceRoot.AddComponent<TeamColorTrimController>();
             }
 
+            List<Material> ownedMaterials = new List<Material>(4);
+            ConvertUrpLitMaterialsToWeaponSurface(instanceRoot, ownedMaterials);
+
             Renderer primaryRenderer = instanceRoot.GetComponentInChildren<Renderer>();
             Renderer trimBandRenderer = primaryRenderer;
             Renderer[] explicitTrimRenderers = null;
-            List<Material> ownedMaterials = null;
 
             bool singleMaterialArmor = primaryRenderer != null
                 && primaryRenderer.sharedMaterials != null
@@ -204,7 +208,6 @@ namespace VanguardBreach.View.Integration
             if (singleMaterialArmor)
             {
                 // Preserve the character's dark armor material instead of tinting the whole body solid blue/red.
-                ownedMaterials = new List<Material>(1);
                 Renderer visorTrim = AttachAccentVisorTrim(instanceRoot.transform, definition.Id, team, ownedMaterials);
                 if (visorTrim != null)
                 {
@@ -239,6 +242,139 @@ namespace VanguardBreach.View.Integration
                 ownedRuntimeMaterials: ownedMaterials);
 
             return handle;
+        }
+
+        private static void NormalizeStandingHeightAndGround(GameObject instanceRoot, float targetFootY, float targetHeightMeters)
+        {
+            if (instanceRoot == null)
+            {
+                return;
+            }
+
+            Renderer[] renderers = instanceRoot.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+            {
+                return;
+            }
+
+            Bounds combined = new Bounds(instanceRoot.transform.position, Vector3.zero);
+            bool hasBounds = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null)
+                {
+                    continue;
+                }
+
+                if (!hasBounds)
+                {
+                    combined = renderers[i].bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(renderers[i].bounds);
+                }
+            }
+
+            if (!hasBounds || combined.size.y <= 0.001f)
+            {
+                return;
+            }
+
+            float scaleFactor = targetHeightMeters / combined.size.y;
+            instanceRoot.transform.localScale *= scaleFactor;
+
+            // Recompute bounds after scaling to align feet flush at targetFootY.
+            hasBounds = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null)
+                {
+                    continue;
+                }
+
+                if (!hasBounds)
+                {
+                    combined = renderers[i].bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(renderers[i].bounds);
+                }
+            }
+
+            if (hasBounds)
+            {
+                float deltaY = targetFootY - combined.min.y;
+                instanceRoot.transform.position += new Vector3(0f, deltaY, 0f);
+            }
+        }
+
+        private static void ConvertUrpLitMaterialsToWeaponSurface(GameObject root, List<Material> ownedMaterials)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Shader weaponSurface = Shader.Find("VanguardBreach/URP/WeaponSurface");
+            if (weaponSurface == null)
+            {
+                return;
+            }
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null)
+                {
+                    continue;
+                }
+
+                Material[] mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0)
+                {
+                    continue;
+                }
+
+                bool changed = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material src = mats[m];
+                    if (src == null || src.shader == null || src.shader.name != "Universal Render Pipeline/Lit")
+                    {
+                        continue;
+                    }
+
+                    Material converted = new Material(weaponSurface)
+                    {
+                        name = src.name + "_WebGLWeaponSurface"
+                    };
+                    if (src.HasProperty("_BaseMap"))
+                    {
+                        converted.SetTexture("_BaseMap", src.GetTexture("_BaseMap"));
+                    }
+
+                    Color baseColor = src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor") : src.color;
+                    if (converted.HasProperty("_BaseColor"))
+                    {
+                        converted.SetColor("_BaseColor", baseColor);
+                    }
+
+                    converted.color = baseColor;
+                    mats[m] = converted;
+                    ownedMaterials?.Add(converted);
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    r.sharedMaterials = mats;
+                }
+            }
         }
 
         private static Renderer AttachAccentVisorTrim(

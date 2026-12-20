@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using FPS.Core.Catalog;
+using FPS.Core.Models;
 using FPS.Core.Story;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,7 +16,7 @@ namespace VanguardBreach.View.Integration
     public sealed class ArenaTraversalController : MonoBehaviour
     {
         [Header("Grapple")]
-        [SerializeField] private float grappleMaxRange = 36f;
+        [SerializeField] private float grappleMaxRange = TraversalGadgetEnvelope.GrappleMaxRangeMeters;
         [SerializeField] private float grapplePullSpeed = 25f;
         [SerializeField] private float grappleCooldown = 3.0f;
 
@@ -25,9 +28,38 @@ namespace VanguardBreach.View.Integration
         [SerializeField] private float jetMaxUpSpeed = 9.5f;
 
         [Header("Phase Blink")]
-        [SerializeField] private float blinkDistance = 11f;
+        [SerializeField] private float blinkDistance = TraversalGadgetEnvelope.PhaseBlinkDistanceMeters;
         [SerializeField] private int blinkMaxCharges = 2;
         [SerializeField] private float blinkRechargeSec = 4.5f;
+
+        private readonly HashSet<TraversalGadgetType> _unlockedGadgets = new HashSet<TraversalGadgetType>();
+        private bool _isStoryMode = true;
+
+        public void InitializeLoadout(string operatorId, bool isStoryMode)
+        {
+            _isStoryMode = isStoryMode;
+            _unlockedGadgets.Clear();
+            TraversalGadgetType signature = OperatorRegistry.GetSignatureGadget(operatorId);
+            if (signature != TraversalGadgetType.None)
+            {
+                _unlockedGadgets.Add(signature);
+            }
+        }
+
+        public bool HasGadget(TraversalGadgetType gadget)
+        {
+            return _unlockedGadgets.Contains(gadget);
+        }
+
+        public bool TryUnlockStoryGadget(TraversalGadgetType gadget)
+        {
+            if (!_isStoryMode || gadget == TraversalGadgetType.None)
+            {
+                return false;
+            }
+
+            return _unlockedGadgets.Add(gadget);
+        }
 
         private CharacterController _cc;
         private ArenaFirstPersonController _fps;

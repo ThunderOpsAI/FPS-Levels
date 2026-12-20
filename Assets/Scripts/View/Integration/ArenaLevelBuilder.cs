@@ -174,6 +174,12 @@ namespace VanguardBreach.View.Integration
             float flankX = centerX + sign * 7f;
             CreateDoorwayWall(root, prefix + "_FlankDoor", new Vector3(flankX, 0f, centerZ), wallLength: 14f, wallHeight: 4.3f, alignAlongX: false, wallMat, doorMat);
 
+            // Back and outer walls to completely seal the bunker
+            float backZ = centerZ - sign * 7f;
+            float outerX = centerX - sign * 7f;
+            CreateBox(root, prefix + "_BackWall", new Vector3(centerX, 2.15f, backZ), new Vector3(14f, 4.3f, 0.5f), wallMat);
+            CreateBox(root, prefix + "_OuterWall", new Vector3(outerX, 2.15f, centerZ), new Vector3(0.5f, 4.3f, 14f), wallMat);
+
             // Parapet half-walls on the overlook deck
             CreateBox(root, prefix + "_ParapetFront", new Vector3(centerX, 5.0f, frontZ - sign * 0.25f), new Vector3(10f, 1.0f, 0.35f), wallMat);
             CreateBox(root, prefix + "_ParapetFlank", new Vector3(flankX - sign * 0.25f, 5.0f, centerZ), new Vector3(0.35f, 1.0f, 10f), wallMat);
@@ -376,10 +382,17 @@ namespace VanguardBreach.View.Integration
             doorRoot.transform.SetPositionAndRotation(floorCenter, wallRot);
 
             float leafWidth = doorWidth * 0.5f;
-            GameObject leftLeaf = CreateBox(doorRoot.transform, "LeftLeaf", new Vector3(-leafWidth * 0.5f, doorHeight * 0.5f, 0f), new Vector3(leafWidth, doorHeight, 0.22f), doorMat);
-            GameObject rightLeaf = CreateBox(doorRoot.transform, "RightLeaf", new Vector3(leafWidth * 0.5f, doorHeight * 0.5f, 0f), new Vector3(leafWidth, doorHeight, 0.22f), doorMat);
+            GameObject leftLeaf = CreateBox(doorRoot.transform, "LeftLeaf", Vector3.zero, new Vector3(leafWidth, doorHeight, 0.22f), doorMat);
+            leftLeaf.transform.localPosition = new Vector3(-leafWidth * 0.5f, doorHeight * 0.5f, 0f);
+            leftLeaf.transform.localRotation = Quaternion.identity;
 
-            GameObject statusStrip = CreateBox(doorRoot.transform, "StatusStrip", new Vector3(0f, doorHeight + 0.15f, 0f), new Vector3(1.2f, 0.14f, wallThickness + 0.08f), doorMat);
+            GameObject rightLeaf = CreateBox(doorRoot.transform, "RightLeaf", Vector3.zero, new Vector3(leafWidth, doorHeight, 0.22f), doorMat);
+            rightLeaf.transform.localPosition = new Vector3(leafWidth * 0.5f, doorHeight * 0.5f, 0f);
+            rightLeaf.transform.localRotation = Quaternion.identity;
+
+            GameObject statusStrip = CreateBox(doorRoot.transform, "StatusStrip", Vector3.zero, new Vector3(1.2f, 0.14f, wallThickness + 0.08f), doorMat);
+            statusStrip.transform.localPosition = new Vector3(0f, doorHeight + 0.15f, 0f);
+            statusStrip.transform.localRotation = Quaternion.identity;
             if (statusStrip.TryGetComponent(out Collider stripCol))
             {
                 stripCol.enabled = false;
@@ -567,12 +580,12 @@ namespace VanguardBreach.View.Integration
 
         private static Material CreateColorMaterial(Color color, bool unlit = false)
         {
-            string shaderName = unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit";
+            string shaderName = unlit ? "Universal Render Pipeline/Unlit" : "VanguardBreach/URP/ArenaTrim";
             Shader shader = Shader.Find(shaderName);
             if (shader == null)
             {
                 Debug.LogWarning($"[ArenaLevelBuilder] Shader.Find(\"{shaderName}\") returned null; falling back.");
-                shader = Shader.Find(unlit ? "Unlit/Color" : "Universal Render Pipeline/Lit");
+                shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
                 if (shader == null)
                 {
                     Debug.LogWarning($"[ArenaLevelBuilder] Fallback shader lookup also returned null for \"{shaderName}\".");
@@ -585,6 +598,10 @@ namespace VanguardBreach.View.Integration
                 enableInstancing = true
             };
             material.color = color;
+            if (material.HasProperty("_BaseColor"))
+            {
+                material.SetColor("_BaseColor", color);
+            }
             return material;
         }
 
@@ -713,14 +730,16 @@ namespace VanguardBreach.View.Integration
                 TacticalArenaLightingHelper.ApplyLevel1SectorLighting(Level1Sector.EntryTrench, light);
             }
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.26f, 0.34f, 0.46f);
-            RenderSettings.ambientEquatorColor = new Color(0.18f, 0.20f, 0.24f);
-            RenderSettings.ambientGroundColor = new Color(0.07f, 0.08f, 0.10f);
+            RenderSettings.ambientSkyColor = new Color(0.38f, 0.46f, 0.58f);
+            RenderSettings.ambientEquatorColor = new Color(0.26f, 0.30f, 0.36f);
+            RenderSettings.ambientGroundColor = new Color(0.14f, 0.16f, 0.20f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.11f, 0.14f, 0.19f);
-            RenderSettings.fogStartDistance = 28f;
-            RenderSettings.fogEndDistance = 150f;
+            RenderSettings.fogColor = new Color(0.12f, 0.16f, 0.22f);
+            RenderSettings.fogStartDistance = 36f;
+            RenderSettings.fogEndDistance = 165f;
+
+            EnsureArenaReflectionProbe(root, half);
 
             var director = UnityEngine.Object.FindFirstObjectByType<VanguardTdmDirector>();
             var textures = director != null && director.TacticalTextures != null
@@ -754,6 +773,7 @@ namespace VanguardBreach.View.Integration
                 }
                 CreateBox(root, "L1_OverheadTruss_1", new Vector3(0f, 15.2f, -28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
                 CreateBox(root, "L1_OverheadTruss_2", new Vector3(0f, 15.2f, 28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+                BuildLevelOneRoofAndSupports(root, half, palette);
 
                 // 2. Build 6 Distinct Sectors Across 144m x 144m Facility
                 // Sector 1: Entry Trench (-54, 0, -54)
@@ -832,6 +852,9 @@ namespace VanguardBreach.View.Integration
                 {
                     CreateGrappleAnchor(root, "L1_GrappleAnchor_" + i, anchors[i], palette.AnchorMat);
                 }
+
+                // Sector dressing props from Level1ContentTable (non-colliding, shared material)
+                Level1SectorDressingBuilder.BuildAllSectors(root, palette.CoverMat);
             }
 
             // 4. Spawns, Patrols, 6 Checkpoints, and 6 Sector Ambush Positions
@@ -935,6 +958,73 @@ namespace VanguardBreach.View.Integration
         {
             GameObject barricade = CreateBox(parent, name, position, size, mat);
             barricade.AddComponent<ArenaVaultBarricade>().Initialize(size.y + 0.2f, Mathf.Max(size.x, size.z) * 0.6f + 1.4f);
+        }
+
+        private static void EnsureArenaReflectionProbe(Transform root, float half)
+        {
+            var probeGo = new GameObject("L1_ArenaReflectionProbe");
+            probeGo.transform.SetParent(root, false);
+            probeGo.transform.position = new Vector3(0f, 8f, 0f);
+            ReflectionProbe probe = probeGo.AddComponent<ReflectionProbe>();
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
+            probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.OnAwake;
+            probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            probe.size = new Vector3(half * 2f, 24f, half * 2f);
+            probe.intensity = 1.15f;
+            probe.resolution = 128;
+        }
+
+        private static void BuildLevelOneRoofAndSupports(Transform root, float half, Palette palette)
+        {
+            // Industrial ceiling bays at y = 16m framing 3 recessed skylight strips (non-colliding).
+            float span = half * 2f;
+            CreateCeilingPanel(root, "L1_Roof_SouthBay", new Vector3(0f, 16.1f, -50f), new Vector3(span, 0.5f, 44f), palette.WallMat);
+            CreateCeilingPanel(root, "L1_Roof_MidSouthBay", new Vector3(0f, 16.1f, -10f), new Vector3(span, 0.5f, 22f), palette.WallMat);
+            CreateCeilingPanel(root, "L1_Roof_MidNorthBay", new Vector3(0f, 16.1f, 20f), new Vector3(span, 0.5f, 22f), palette.WallMat);
+            CreateCeilingPanel(root, "L1_Roof_NorthBay", new Vector3(0f, 16.1f, 54f), new Vector3(span, 0.5f, 36f), palette.WallMat);
+
+            // Side ceiling wings + cross rafters framing the skylight bays.
+            CreateCeilingPanel(root, "L1_Roof_WestWing", new Vector3(-54f, 16.1f, 0f), new Vector3(36f, 0.5f, span), palette.WallMat);
+            CreateCeilingPanel(root, "L1_Roof_EastWing", new Vector3(54f, 16.1f, 0f), new Vector3(36f, 0.5f, span), palette.WallMat);
+            for (int r = -2; r <= 2; r++)
+            {
+                CreateCeilingPanel(root, $"L1_Roof_RafterZ_{r + 2}", new Vector3(r * 24f, 15.5f, 0f), new Vector3(1.6f, 0.9f, span), palette.CoverMat);
+            }
+
+            // Structural support pillars under elevated decks so none read as floating slabs.
+            CreateSupportPillar(root, "L1_CargoDeck_Pillar1", new Vector3(-24.2f, 1.1f, -37.2f), 2.2f, palette.WallMat);
+            CreateSupportPillar(root, "L1_CargoDeck_Pillar2", new Vector3(-15.8f, 1.1f, -30.8f), 2.2f, palette.WallMat);
+
+            CreateSupportPillar(root, "L1_TowerBase_Pillar1", new Vector3(20f, 1.9f, -38f), 3.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_TowerBase_Pillar2", new Vector3(32f, 1.9f, -38f), 3.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_TowerBase_Pillar3", new Vector3(20f, 1.9f, -26f), 3.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_TowerBase_Pillar4", new Vector3(32f, 1.9f, -26f), 3.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_TowerUpper_Pillar1", new Vector3(21f, 5.8f, -35f), 4.0f, palette.CoverMat);
+            CreateSupportPillar(root, "L1_TowerUpper_Pillar2", new Vector3(31f, 5.8f, -25f), 4.0f, palette.CoverMat);
+
+            CreateSupportPillar(root, "L1_ConduitS_Pillar1", new Vector3(31.8f, 3.9f, -13.2f), 7.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_ConduitS_Pillar2", new Vector3(40.2f, 3.9f, -2.8f), 7.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_ConduitN_Pillar1", new Vector3(31.8f, 3.9f, 7.8f), 7.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_ConduitN_Pillar2", new Vector3(40.2f, 3.9f, 20.2f), 7.8f, palette.WallMat);
+
+            CreateSupportPillar(root, "L1_ReactorDeck_Pillar1", new Vector3(-17f, 2.9f, 35.8f), 5.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_ReactorDeck_Pillar2", new Vector3(5f, 2.9f, 35.8f), 5.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_ReactorDeck_Pillar3", new Vector3(-17f, 2.9f, 48.2f), 5.8f, palette.WallMat);
+            CreateSupportPillar(root, "L1_ReactorDeck_Pillar4", new Vector3(5f, 2.9f, 48.2f), 5.8f, palette.WallMat);
+        }
+
+        private static void CreateCeilingPanel(Transform root, string name, Vector3 position, Vector3 scale, Material mat)
+        {
+            GameObject panel = CreateBox(root, name, position, scale, mat);
+            if (panel.TryGetComponent(out Collider col))
+            {
+                col.enabled = false;
+            }
+        }
+
+        private static void CreateSupportPillar(Transform root, string name, Vector3 centerPos, float height, Material mat)
+        {
+            CreateBox(root, name, centerPos, new Vector3(1.1f, height, 1.1f), mat);
         }
     }
 }

@@ -22,7 +22,7 @@ namespace VanguardBreach.View.Integration
             EnsurePrimitives();
         }
 
-        public void PlayShot(Vector3 muzzlePosition, Vector3 muzzleForward, Vector3 targetPoint)
+        public void PlayShot(Vector3 muzzlePosition, Vector3 muzzleForward, Vector3 targetPoint, Color? tracerColor = null)
         {
             EnsurePrimitives();
 
@@ -40,6 +40,21 @@ namespace VanguardBreach.View.Integration
 
             if (_tracerLine != null)
             {
+                if (tracerColor.HasValue)
+                {
+                    Color c = tracerColor.Value;
+                    _tracerLine.startColor = c;
+                    _tracerLine.endColor = new Color(c.r, c.g, c.b, 0.25f);
+                    if (_tracerLine.sharedMaterial != null)
+                    {
+                        _tracerLine.sharedMaterial.color = c;
+                        if (_tracerLine.sharedMaterial.HasProperty("_BaseColor"))
+                        {
+                            _tracerLine.sharedMaterial.SetColor("_BaseColor", c);
+                        }
+                    }
+                }
+
                 _tracerLine.SetPosition(0, muzzlePosition);
                 _tracerLine.SetPosition(1, targetPoint);
                 _tracerLine.enabled = true;

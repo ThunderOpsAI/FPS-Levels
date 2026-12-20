@@ -28,13 +28,26 @@ namespace VanguardBreach.View.UI
         private GameObject _sectorRoot;
         private TMP_Text _sectorProgressText;
         private TMP_Text _sectorHintText;
+        private TMP_Text _objectiveBeatText;
 
         public int CurrentSector { get; private set; } = 1;
         public int SectorCount { get; private set; } = TotalSectors;
         public string ActiveRouteHint { get; private set; } = string.Empty;
+        public string ActiveObjectiveBeat { get; private set; } = string.Empty;
         public string ActivePromptText { get; private set; } = string.Empty;
         public bool IsPromptVisible => _promptRoot != null && _promptRoot.activeSelf;
         public bool IsHazardPromptActive { get; private set; }
+
+        public Level1ObjectivePresenter GetOrAddObjectivePresenter()
+        {
+            var presenter = GetComponent<Level1ObjectivePresenter>();
+            if (presenter == null)
+            {
+                presenter = gameObject.AddComponent<Level1ObjectivePresenter>();
+            }
+            presenter.Bind(this);
+            return presenter;
+        }
 
         public void Bind(
             GameObject promptRoot,
@@ -42,7 +55,8 @@ namespace VanguardBreach.View.UI
             TMP_Text promptText,
             GameObject sectorRoot,
             TMP_Text sectorProgressText,
-            TMP_Text sectorHintText)
+            TMP_Text sectorHintText,
+            TMP_Text objectiveBeatText = null)
         {
             _promptRoot = promptRoot;
             _promptBackground = promptBackground;
@@ -50,9 +64,22 @@ namespace VanguardBreach.View.UI
             _sectorRoot = sectorRoot;
             _sectorProgressText = sectorProgressText;
             _sectorHintText = sectorHintText;
+            _objectiveBeatText = objectiveBeatText;
 
             HideTraversalPrompt();
             SetSectorProgress(1, TotalSectors, "CLEAR BREACH ENTRY");
+        }
+
+        public void SetObjectiveAndBeat(string objective, string storyBeat)
+        {
+            string obj = string.IsNullOrWhiteSpace(objective) ? string.Empty : objective.Trim();
+            string beat = string.IsNullOrWhiteSpace(storyBeat) ? string.Empty : storyBeat.Trim();
+            ActiveObjectiveBeat = string.IsNullOrEmpty(beat) ? obj : $"{obj} — {beat}";
+
+            if (_objectiveBeatText != null)
+            {
+                _objectiveBeatText.text = ActiveObjectiveBeat;
+            }
         }
 
         public void SetSectorHudVisible(bool visible)

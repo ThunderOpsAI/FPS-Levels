@@ -20,6 +20,35 @@ namespace FPS.Core.Models
         TacticalRally = 9
     }
 
+    public enum TraversalGadgetType
+    {
+        None = 0,
+        Jetpack = 1,
+        GrapplingHook = 2,
+        JumpPad = 3,
+        PhaseBlink = 4
+    }
+
+    public static class TraversalGadgetEnvelope
+    {
+        public const float JetpackMaxVerticalLiftMeters = 4.2f;
+        public const float JumpPadVerticalLiftMeters = 9.0f;
+        public const float GrappleMaxRangeMeters = 22.0f;
+        public const float PhaseBlinkDistanceMeters = 9.0f;
+
+        public static string GetBadgeLabel(TraversalGadgetType gadget)
+        {
+            switch (gadget)
+            {
+                case TraversalGadgetType.Jetpack: return "JETPACK — 4.2M BURST";
+                case TraversalGadgetType.GrapplingHook: return "GRAPPLING HOOK — 22M TETHER";
+                case TraversalGadgetType.JumpPad: return "JUMP PAD — 9M LAUNCH";
+                case TraversalGadgetType.PhaseBlink: return "PHASE BLINK — 9M WARP";
+                default: return "NO SIGNATURE GADGET";
+            }
+        }
+    }
+
     /// <summary>
     /// Immutable definition of an operator's active tactical ability.
     /// </summary>

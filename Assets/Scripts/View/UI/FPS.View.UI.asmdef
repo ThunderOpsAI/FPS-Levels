@@ -2,6 +2,7 @@
     "name": "FPS.View.UI",
     "rootNamespace": "VanguardBreach.View.UI",
     "references": [
+        "FPS.Core",
         "Studio.Core.Foundation",
         "FPS.View.Feel",
         "Unity.InputSystem",

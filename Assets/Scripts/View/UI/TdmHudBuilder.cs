@@ -29,6 +29,7 @@ namespace VanguardBreach.View.UI
         public TMP_Text TraversalPromptText;
         public TMP_Text SectorProgressText;
         public TMP_Text SectorHintText;
+        public TMP_Text ObjectiveBeatText;
         public Dictionary<HudControlId, DraggableHudWidget> Widgets = new Dictionary<HudControlId, DraggableHudWidget>();
     }
 
@@ -109,7 +110,8 @@ namespace VanguardBreach.View.UI
             GameObject sectorProgressRoot = BuildSectorProgressPanel(
                 safeAreaRoot,
                 out TMP_Text sectorProgressText,
-                out TMP_Text sectorHintText);
+                out TMP_Text sectorHintText,
+                out TMP_Text objectiveBeatText);
 
             sectorHudController.Bind(
                 traversalPromptRoot,
@@ -117,7 +119,8 @@ namespace VanguardBreach.View.UI
                 traversalPromptText,
                 sectorProgressRoot,
                 sectorProgressText,
-                sectorHintText);
+                sectorHintText,
+                objectiveBeatText);
 
             // Top-Right Corner Kill-Feed
             TMP_Text killFeedText = BuildKillFeedPanel(safeAreaRoot);
@@ -177,6 +180,7 @@ namespace VanguardBreach.View.UI
                 TraversalPromptText = traversalPromptText,
                 SectorProgressText = sectorProgressText,
                 SectorHintText = sectorHintText,
+                ObjectiveBeatText = objectiveBeatText,
                 Widgets = widgets
             };
         }
@@ -345,42 +349,56 @@ namespace VanguardBreach.View.UI
         private static GameObject BuildSectorProgressPanel(
             RectTransform safeAreaRoot,
             out TMP_Text sectorProgressText,
-            out TMP_Text sectorHintText)
+            out TMP_Text sectorHintText,
+            out TMP_Text objectiveBeatText)
         {
             var panelGo = new GameObject("Level1SectorProgressPanel", typeof(RectTransform), typeof(Image));
             panelGo.transform.SetParent(safeAreaRoot, false);
             RectTransform rt = panelGo.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.28f, 0.80f);
-            rt.anchorMax = new Vector2(0.72f, 0.87f);
+            rt.anchorMin = new Vector2(0.24f, 0.76f);
+            rt.anchorMax = new Vector2(0.76f, 0.88f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
             Image bg = panelGo.GetComponent<Image>();
-            bg.color = new Color(0.05f, 0.08f, 0.13f, 0.68f);
+            bg.color = new Color(0.05f, 0.08f, 0.13f, 0.78f);
             bg.raycastTarget = false;
 
-            sectorProgressText = CreateTmpText("SectorProgressText", panelGo.transform, "SECTOR 1/6", 17f, TextAlignmentOptions.Left);
+            sectorProgressText = CreateTmpText("SectorProgressText", panelGo.transform, "SECTOR 1/6", 16f, TextAlignmentOptions.Left);
             sectorProgressText.enableAutoSizing = true;
             sectorProgressText.fontSizeMin = 12f;
-            sectorProgressText.fontSizeMax = 18f;
+            sectorProgressText.fontSizeMax = 17f;
             sectorProgressText.color = DraggableHudWidget.SelectionCyanColor;
             RectTransform prt = sectorProgressText.rectTransform;
-            prt.anchorMin = new Vector2(0.03f, 0.05f);
-            prt.anchorMax = new Vector2(0.36f, 0.95f);
+            prt.anchorMin = new Vector2(0.03f, 0.56f);
+            prt.anchorMax = new Vector2(0.32f, 0.96f);
             prt.offsetMin = Vector2.zero;
             prt.offsetMax = Vector2.zero;
             sectorProgressText.raycastTarget = false;
 
-            sectorHintText = CreateTmpText("SectorHintText", panelGo.transform, "CLEAR BREACH ENTRY", 15f, TextAlignmentOptions.Right);
+            sectorHintText = CreateTmpText("SectorHintText", panelGo.transform, "CLEAR BREACH ENTRY", 14f, TextAlignmentOptions.Right);
             sectorHintText.enableAutoSizing = true;
             sectorHintText.fontSizeMin = 10f;
-            sectorHintText.fontSizeMax = 16f;
+            sectorHintText.fontSizeMax = 15f;
             RectTransform hrt = sectorHintText.rectTransform;
-            hrt.anchorMin = new Vector2(0.38f, 0.05f);
-            hrt.anchorMax = new Vector2(0.97f, 0.95f);
+            hrt.anchorMin = new Vector2(0.33f, 0.56f);
+            hrt.anchorMax = new Vector2(0.97f, 0.96f);
             hrt.offsetMin = Vector2.zero;
             hrt.offsetMax = Vector2.zero;
             sectorHintText.raycastTarget = false;
+
+            objectiveBeatText = CreateTmpText("ObjectiveBeatText", panelGo.transform, string.Empty, 13f, TextAlignmentOptions.Left);
+            objectiveBeatText.enableAutoSizing = true;
+            objectiveBeatText.fontSizeMin = 10f;
+            objectiveBeatText.fontSizeMax = 14f;
+            objectiveBeatText.color = new Color(0.88f, 0.94f, 1.0f, 0.95f);
+            objectiveBeatText.textWrappingMode = TextWrappingModes.Normal;
+            RectTransform ort = objectiveBeatText.rectTransform;
+            ort.anchorMin = new Vector2(0.03f, 0.06f);
+            ort.anchorMax = new Vector2(0.97f, 0.54f);
+            ort.offsetMin = Vector2.zero;
+            ort.offsetMax = Vector2.zero;
+            objectiveBeatText.raycastTarget = false;
 
             return panelGo;
         }

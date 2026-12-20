@@ -48,12 +48,44 @@ namespace VanguardBreach.View.Integration
             s_activeBots.Remove(this);
         }
 
+        private Animator _animator;
+        private Transform _leftHandGrip;
+
         public void SetMuzzleTransform(Transform muzzleTransform)
         {
             _muzzleTransform = muzzleTransform;
             if (_muzzleVfx == null)
             {
                 _muzzleVfx = GetComponent<WeaponMuzzleVfx>() ?? gameObject.AddComponent<WeaponMuzzleVfx>();
+            }
+
+            _animator = GetComponentInChildren<Animator>();
+            if (muzzleTransform != null)
+            {
+                Transform grip = muzzleTransform.parent != null ? muzzleTransform.parent.Find("LeftHandGrip") : null;
+                _leftHandGrip = grip;
+            }
+        }
+
+        private void OnAnimatorIK(int layerIndex)
+        {
+            if (_animator == null || !_animator.isHuman || !IsAlive)
+            {
+                return;
+            }
+
+            if (_leftHandGrip != null)
+            {
+                _animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 1f);
+                _animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 0.8f);
+                _animator.SetIKPosition(AvatarIKGoal.LeftHand, _leftHandGrip.position);
+                _animator.SetIKRotation(AvatarIKGoal.LeftHand, _leftHandGrip.rotation);
+            }
+
+            if (_localPlayer != null)
+            {
+                _animator.SetLookAtWeight(0.75f, 0.35f, 0.8f);
+                _animator.SetLookAtPosition(_localPlayer.transform.position + Vector3.up * 1.4f);
             }
         }
 
@@ -116,16 +148,29 @@ namespace VanguardBreach.View.Integration
                 : transform.position + Vector3.up * 1.25f + transform.forward * 0.4f;
             Vector3 tracerTarget = eyeOrigin + direction * fireRange;
 
-            if (Physics.Raycast(eyeOrigin, direction, out RaycastHit hit, fireRange))
+            RaycastHit[] hits = Physics.RaycastAll(eyeOrigin, direction, fireRange, ~0, QueryTriggerInteraction.Ignore);
+            if (hits != null && hits.Length > 0)
             {
-                tracerTarget = hit.point;
-                if (hit.collider.transform.root == _localPlayer.transform)
+                System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                for (int i = 0; i < hits.Length; i++)
                 {
-                    float accuracyFactor = Mathf.Clamp01(1f - (distance - 6f) / 36f);
-                    if (Random.value <= accuracyFactor * 0.34f)
+                    Collider col = hits[i].collider;
+                    if (col == null || col.transform.root == transform.root)
                     {
-                        ApplyLocalPlayerDamage(8f);
+                        continue;
                     }
+
+                    tracerTarget = hits[i].point;
+                    if (col.transform.root == _localPlayer.transform)
+                    {
+                        float accuracyFactor = Mathf.Clamp01(1f - (distance - 6f) / 36f);
+                        if (Random.value <= accuracyFactor * 0.34f)
+                        {
+                            ApplyLocalPlayerDamage(8f);
+                        }
+                    }
+
+                    break;
                 }
             }
 
@@ -134,7 +179,10 @@ namespace VanguardBreach.View.Integration
                 _muzzleVfx = GetComponent<WeaponMuzzleVfx>() ?? gameObject.AddComponent<WeaponMuzzleVfx>();
             }
 
-            _muzzleVfx.PlayShot(vfxOrigin, direction, tracerTarget);
+            Color laserColor = Team == FPS.Core.Match.TeamId.Alpha
+                ? new Color(0.18f, 1.0f, 0.35f, 1f)
+                : new Color(1.0f, 0.22f, 0.18f, 1f);
+            _muzzleVfx.PlayShot(vfxOrigin, direction, tracerTarget, laserColor);
         }
 
         private static void ApplyLocalPlayerDamage(float damage)
