@@ -45,6 +45,12 @@ Sizes are targets from the concept proportions. Triangle budgets are starting po
 | Hunter-Killer Micro-Swarm drone | `enm_swarm_drone.png` | `enm_swarm_drone` | 0.28 m | centre | 7k | 1024 | Resources/Enemies |
 | Quadruped Breacher Hound | `enm_hound.png` | `enm_hound` | 0.80 m | feet centre | 12k | 2048 | Resources/Enemies |
 | Tactical Overwatch Node (airborne) | `enm_overwatch_node.png` | `enm_overwatch_node` | 0.90 m | centre | 10k | 2048 | Resources/Enemies |
+| Proxy Carbine (PROPOSED) | `proxy-carbine.png` | `wpn_proxy_carbine` | 0.62 m | pistol grip | 12k | 2048 | Resources/Weapons |
+| Lancer (PROPOSED) | `lancer-marksman-rifle.png` | `wpn_lancer_ai` | 0.95 m | pistol grip | 16k | 2048 | Resources/Weapons |
+| Chorus (PROPOSED) | `chorus-scatter-pulse.png` | `wpn_chorus_pulse` | 0.55 m | pistol grip | 11k | 2048 | Resources/Weapons |
+| Needle (PROPOSED) | `needle-pulse-pistol.png` | `wpn_needle_pulse` | 0.22 m | grip | 7k | 1024 | Resources/Weapons |
+| Sentry Turret (PROPOSED) | `enm_sentry_turret.png` | `enm_sentry_turret` | 0.90 m tall | bottom centre | 12k | 2048 | Resources/Enemies |
+| Ablative Plate (PROPOSED) | `pickup_ablative_plate.png` | `pickup_ablative_plate` | 0.30 m | bottom centre | 4k | 1024 | Resources/Equipment |
 
 Texture sizes: 2048 for firearms, Hound and Node; 1024 for everything else. Import as ASTC for Android (6x6 for base and mask, 5x5 for normal).
 
