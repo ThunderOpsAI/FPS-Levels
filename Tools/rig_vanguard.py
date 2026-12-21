@@ -1,12 +1,36 @@
-"""Add a lightweight Unity-humanoid armature and automatic skin weights to Vanguard's source FBX."""
+"""Add a lightweight Unity-humanoid armature and automatic skin weights to an operator FBX."""
 
+import argparse
 from pathlib import Path
+import sys
 import bpy
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "Assets/Art/Characters/RawModels/Vanguard/Vanguard_Hunyuan3D-2mini_review_30k.fbx"
-OUTPUT = ROOT / "Assets/Art/Characters/Rigged/Vanguard_animated.fbx"
+DEFAULT_SOURCE = ROOT / "Assets/Art/Characters/RawModels/Vanguard/Vanguard_Hunyuan3D-2mini_review_30k.fbx"
+DEFAULT_OUTPUT = ROOT / "Assets/Art/Characters/Rigged/Vanguard_animated.fbx"
+
+
+def parse_args():
+    raw = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--input", type=Path, default=DEFAULT_SOURCE)
+    p.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    p.add_argument("--name", default="Vanguard")
+    p.add_argument("--height", type=float, default=1.90)
+    p.add_argument("--feet-pivot", action="store_true", help="Shift armature so feet sit at Z=0")
+    return p.parse_args(raw)
+
+
+args = parse_args()
+SOURCE = args.input.resolve()
+OUTPUT = args.output.resolve()
+OP_NAME = args.name
+SCALE_H = args.height / 1.90
+Z_OFFSET = 0.96 if args.feet_pivot else 0.0
+
+def pt(x, y, z):
+    return (x * SCALE_H, y * SCALE_H, (z + Z_OFFSET) * SCALE_H)
 
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
@@ -16,8 +40,8 @@ for obj in list(bpy.context.scene.objects):
     if obj != mesh:
         bpy.data.objects.remove(obj, do_unlink=True)
 
-armature_data = bpy.data.armatures.new("Vanguard_Humanoid")
-armature = bpy.data.objects.new("Vanguard_Humanoid", armature_data)
+armature_data = bpy.data.armatures.new(f"{OP_NAME}_Humanoid")
+armature = bpy.data.objects.new(f"{OP_NAME}_Humanoid", armature_data)
 bpy.context.collection.objects.link(armature)
 bpy.context.view_layer.objects.active = armature
 armature.select_set(True)
@@ -33,29 +57,28 @@ def bone(name, head, tail, parent=None, connected=False):
         item.use_connect = connected
     bones[name] = item
 
-bone("Hips", (0, 0, -0.10), (0, 0, 0.12))
-bone("Spine", (0, 0, 0.12), (0, 0, 0.32), "Hips", True)
-bone("Spine1", (0, 0, 0.32), (0, 0, 0.50), "Spine", True)
-bone("Neck", (0, 0, 0.50), (0, 0, 0.68), "Spine1", True)
-bone("Head", (0, 0, 0.68), (0, 0, 0.94), "Neck", True)
+bone("Hips", pt(0, 0, -0.10), pt(0, 0, 0.12))
+bone("Spine", pt(0, 0, 0.12), pt(0, 0, 0.32), "Hips", True)
+bone("Spine1", pt(0, 0, 0.32), pt(0, 0, 0.50), "Spine", True)
+bone("Neck", pt(0, 0, 0.50), pt(0, 0, 0.68), "Spine1", True)
+bone("Head", pt(0, 0, 0.68), pt(0, 0, 0.94), "Neck", True)
 
 for side, sign in (("Left", -1), ("Right", 1)):
-    shoulder = (sign * 0.08, 0, 0.45)
-    upper = (sign * 0.23, 0, 0.43)
-    elbow = (sign * 0.48, 0, 0.36)
-    wrist = (sign * 0.68, 0, 0.30)
-    hand = (sign * 0.80, 0, 0.29)
-    bone(side + "Shoulder", (0, 0, 0.47), shoulder, "Spine1")
+    shoulder = pt(sign * 0.08, 0, 0.45)
+    upper = pt(sign * 0.23, 0, 0.43)
+    elbow = pt(sign * 0.48, 0, 0.36)
+    wrist = pt(sign * 0.68, 0, 0.30)
+    bone(side + "Shoulder", pt(0, 0, 0.47), shoulder, "Spine1")
     bone(side + "Arm", shoulder, upper, side + "Shoulder", True)
     bone(side + "ForeArm", upper, elbow, side + "Arm", True)
     bone(side + "Hand", elbow, wrist, side + "ForeArm", True)
-    bone(side + "UpLeg", (sign * 0.09, 0, -0.08), (sign * 0.12, 0, -0.52), "Hips")
-    bone(side + "Leg", (sign * 0.12, 0, -0.52), (sign * 0.11, 0, -0.88), side + "UpLeg", True)
-    bone(side + "Foot", (sign * 0.11, 0, -0.88), (sign * 0.11, -0.16, -0.96), side + "Leg", True)
-    bone(side + "ToeBase", (sign * 0.11, -0.16, -0.96), (sign * 0.11, -0.25, -0.96), side + "Foot", True)
+    bone(side + "UpLeg", pt(sign * 0.09, 0, -0.08), pt(sign * 0.12, 0, -0.52), "Hips")
+    bone(side + "Leg", pt(sign * 0.12, 0, -0.52), pt(sign * 0.11, 0, -0.88), side + "UpLeg", True)
+    bone(side + "Foot", pt(sign * 0.11, 0, -0.88), pt(sign * 0.11, -0.16, -0.96), side + "Leg", True)
+    bone(side + "ToeBase", pt(sign * 0.11, -0.16, -0.96), pt(sign * 0.11, -0.25, -0.96), side + "Foot", True)
 
 bpy.ops.object.mode_set(mode="OBJECT")
-mesh.data.name = "Vanguard_SkinnedMesh"
+mesh.data.name = f"{OP_NAME}_SkinnedMesh"
 for polygon in mesh.data.polygons:
     polygon.use_smooth = True
 
@@ -99,7 +122,7 @@ if assigned != len(mesh.data.vertices):
                 bucket = vertex_indices[quantized == weight]
                 if weight > 0.0:
                     group.add(bucket.tolist(), float(weight), "REPLACE")
-    armature_modifier = mesh.modifiers.new("Vanguard_Armature", "ARMATURE")
+    armature_modifier = mesh.modifiers.new(f"{OP_NAME}_Armature", "ARMATURE")
     armature_modifier.object = armature
     mesh.parent = armature
     assigned = sum(1 for vertex in mesh.data.vertices if vertex.groups)
@@ -163,4 +186,4 @@ bpy.ops.export_scene.fbx(
     bake_anim_simplify_factor=0.0, apply_unit_scale=True,
     axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE", use_mesh_modifiers=True,
 )
-print(f"Rigged Vanguard: {OUTPUT}; vertices={len(mesh.data.vertices)}; faces={len(mesh.data.polygons)}; weighted={assigned}")
+print(f"Rigged {OP_NAME}: {OUTPUT}; vertices={len(mesh.data.vertices)}; faces={len(mesh.data.polygons)}; weighted={assigned}")

@@ -1,0 +1,38 @@
+{
+  "source_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Props\\_work\\upscaled\\prop_barrier.png",
+  "prepared_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Props\\RawModels\\prop_barrier_input_rgba.png",
+  "raw_mesh": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Props\\RawModels\\prop_barrier_hunyuan3d-2mini_raw.glb",
+  "provider": "Local Tencent Hunyuan3D-2mini",
+  "subfolder": "hunyuan3d-dit-v2-mini",
+  "background_removal": "BRIA RMBG via rembg",
+  "settings": {
+    "steps": 30,
+    "guidance_scale": 5.0,
+    "octree_resolution": 256,
+    "num_chunks": 8000,
+    "seed": 1234,
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "precision": "pipeline default FP16",
+    "batch_order": 3,
+    "batch_size": 6
+  },
+  "mesh": {
+    "vertices": 155166,
+    "faces": 310332,
+    "bounds": [
+      [
+        -1.000785231590271,
+        -0.5783270001411438,
+        -0.4129364490509033
+      ],
+      [
+        0.9925661683082581,
+        0.5675804018974304,
+        0.40408533811569214
+      ]
+    ]
+  },
+  "elapsed_seconds": 25.04,
+  "stage": "raw generated geometry; not yet DCC-cleaned, Unity-imported, or runtime-verified",
+  "release_terms": "pending review; do not treat as release-cleared"
+}

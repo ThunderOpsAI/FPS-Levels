@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 
 namespace VanguardBreach.Editor
@@ -8,10 +10,211 @@ namespace VanguardBreach.Editor
     public static class AssetImportSetup
     {
         private const string GameReadyFolder = "Assets/Art/Weapons/3D weapon assets/_game_ready";
+        private const string PropsGameReadyFolder = "Assets/Art/Props/_game_ready";
+        private const string RiggedCharactersFolder = "Assets/Art/Characters/Rigged";
         private const string ShaderName = "VanguardBreach/URP/WeaponSurface";
 
         private static readonly Color PlayerAccentColor = new Color(0.18f, 0.61f, 0.86f, 1.0f);
         private static readonly Color EnemyAccentColor = new Color(0.92f, 0.55f, 0.12f, 1.0f);
+
+        [MenuItem("Tools/Vanguard/Import All New Assets")]
+        public static void ImportAllNewAssets()
+        {
+            ImportHandheldAssets();
+            ImportProps();
+            ImportOperators();
+        }
+
+        [MenuItem("Tools/Vanguard/Import Props")]
+        public static void ImportProps()
+        {
+            ImportStaticFolder(PropsGameReadyFolder, "Assets/Resources/Props");
+        }
+
+        [MenuItem("Tools/Vanguard/Import Operators")]
+        public static void ImportOperators()
+        {
+            if (!Directory.Exists(RiggedCharactersFolder))
+            {
+                throw new DirectoryNotFoundException($"Rigged characters folder not found: {RiggedCharactersFolder}");
+            }
+
+            Shader weaponShader = Shader.Find(ShaderName);
+            if (weaponShader == null)
+            {
+                throw new InvalidOperationException($"Shader '{ShaderName}' not found. Ensure VanguardWeaponSurface.shader compiles.");
+            }
+
+            Directory.CreateDirectory("Assets/Resources/Operators");
+            AssetDatabase.Refresh();
+
+            string[] fbxFiles = Directory.GetFiles(RiggedCharactersFolder, "op_*.fbx", SearchOption.TopDirectoryOnly);
+            if (fbxFiles.Length == 0)
+            {
+                Debug.LogWarning($"No op_*.fbx files found in {RiggedCharactersFolder}.");
+                return;
+            }
+
+            int importedCount = 0;
+            foreach (string rawPath in fbxFiles)
+            {
+                string fbxPath = rawPath.Replace('\\', '/');
+                string id = Path.GetFileNameWithoutExtension(fbxPath);
+
+                ModelImporter importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+                if (importer == null)
+                {
+                    throw new InvalidOperationException($"Unity did not import '{fbxPath}' as a ModelImporter.");
+                }
+
+                importer.globalScale = 1.0f;
+                importer.useFileScale = true;
+                importer.animationType = ModelImporterAnimationType.Human;
+                importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                importer.importAnimation = true;
+                importer.optimizeGameObjects = false;
+                importer.meshCompression = ModelImporterMeshCompression.Medium;
+                importer.maxBonesPerVertex = 4;
+                importer.isReadable = false;
+                ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
+                foreach (ModelImporterClipAnimation clip in clips)
+                {
+                    clip.loopTime = true;
+                }
+                importer.clipAnimations = clips;
+                importer.SaveAndReimport();
+
+                string baseMapPath = $"{RiggedCharactersFolder}/{id}_BaseMap.png";
+                string normalPath = $"{RiggedCharactersFolder}/{id}_Normal.png";
+                string maskPath = $"{RiggedCharactersFolder}/{id}_Mask.png";
+                ConfigureTextureImporter(baseMapPath, TextureImporterType.Default, true, TextureImporterFormat.ASTC_6x6, 1024);
+                ConfigureTextureImporter(normalPath, TextureImporterType.NormalMap, false, TextureImporterFormat.ASTC_5x5, 1024);
+                ConfigureTextureImporter(maskPath, TextureImporterType.Default, false, TextureImporterFormat.ASTC_6x6, 1024);
+
+                Material armorMat = BuildOrUpdateMaterialInFolder(RiggedCharactersFolder, id, weaponShader, baseMapPath, normalPath, maskPath, PlayerAccentColor);
+                Material trimMat = BuildOrUpdateTrimMaterial(RiggedCharactersFolder, id, weaponShader, PlayerAccentColor);
+
+                GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+                Animator modelAnimator = model != null ? model.GetComponent<Animator>() : null;
+                Avatar avatar = modelAnimator != null ? modelAnimator.avatar : null;
+                if (avatar == null || !avatar.isValid || !avatar.isHuman)
+                {
+                    throw new InvalidOperationException($"Unity could not create a valid Humanoid Avatar from {fbxPath}.");
+                }
+
+                AnimationClip idleClip = null;
+                AnimationClip walkClip = null;
+                foreach (UnityEngine.Object asset in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
+                {
+                    if (asset is AnimationClip clip)
+                    {
+                        if (clip.name.EndsWith("Idle", StringComparison.OrdinalIgnoreCase)) idleClip = clip;
+                        if (clip.name.EndsWith("Walk", StringComparison.OrdinalIgnoreCase)) walkClip = clip;
+                    }
+                }
+
+                AnimatorController controller = BuildOperatorAnimatorController(id, idleClip, walkClip);
+                string prefabPath = $"Assets/Resources/Operators/{id}.prefab";
+                GameObject instance = PrefabUtility.InstantiatePrefab(model) as GameObject;
+                if (instance == null)
+                {
+                    throw new InvalidOperationException($"Unity could not instantiate '{fbxPath}'.");
+                }
+
+                try
+                {
+                    instance.name = id;
+                    Animator animator = instance.GetComponent<Animator>();
+                    if (animator != null)
+                    {
+                        animator.runtimeAnimatorController = controller;
+                        animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                    }
+
+                    foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
+                    {
+                        Material[] mats = renderer.sharedMaterials;
+                        if (mats.Length >= 2)
+                        {
+                            mats[0] = armorMat;
+                            mats[1] = trimMat;
+                            for (int i = 2; i < mats.Length; i++) mats[i] = armorMat;
+                        }
+                        else if (mats.Length == 1)
+                        {
+                            mats = new Material[] { armorMat, trimMat };
+                        }
+                        renderer.sharedMaterials = mats;
+                    }
+
+                    PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                }
+
+                importedCount++;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"AssetImportSetup: Imported and prefabbed {importedCount} operator(s) from {RiggedCharactersFolder}.");
+        }
+
+        private static void ImportStaticFolder(string sourceFolder, string targetPrefabFolder)
+        {
+            if (!Directory.Exists(sourceFolder))
+            {
+                throw new DirectoryNotFoundException($"Game-ready folder not found: {sourceFolder}");
+            }
+
+            Shader weaponShader = Shader.Find(ShaderName);
+            if (weaponShader == null)
+            {
+                throw new InvalidOperationException($"Shader '{ShaderName}' not found. Ensure VanguardWeaponSurface.shader compiles.");
+            }
+
+            AssetDatabase.Refresh();
+
+            string[] fbxFiles = Directory.GetFiles(sourceFolder, "*.fbx", SearchOption.TopDirectoryOnly);
+            if (fbxFiles.Length == 0)
+            {
+                Debug.LogWarning($"No .fbx files found in {sourceFolder}.");
+                return;
+            }
+
+            int importedCount = 0;
+            foreach (string rawPath in fbxFiles)
+            {
+                string fbxPath = rawPath.Replace('\\', '/');
+                string id = Path.GetFileNameWithoutExtension(fbxPath);
+
+                ConfigureModelImporter(fbxPath);
+
+                string baseMapPath = $"{sourceFolder}/{id}_BaseMap.png";
+                string normalPath = $"{sourceFolder}/{id}_Normal.png";
+                string maskPath = $"{sourceFolder}/{id}_Mask.png";
+
+                int maxTexSize = GetMaxTextureSize(id);
+                ConfigureTextureImporter(baseMapPath, TextureImporterType.Default, true, TextureImporterFormat.ASTC_6x6, maxTexSize);
+                ConfigureTextureImporter(normalPath, TextureImporterType.NormalMap, false, TextureImporterFormat.ASTC_5x5, maxTexSize);
+                ConfigureTextureImporter(maskPath, TextureImporterType.Default, false, TextureImporterFormat.ASTC_6x6, maxTexSize);
+
+                Color accent = id.StartsWith("enm_", StringComparison.OrdinalIgnoreCase)
+                    ? EnemyAccentColor
+                    : PlayerAccentColor;
+                Material material = BuildOrUpdateMaterialInFolder(sourceFolder, id, weaponShader, baseMapPath, normalPath, maskPath, accent);
+                string prefabPath = string.IsNullOrEmpty(targetPrefabFolder) ? GetPrefabPath(id) : $"{targetPrefabFolder}/{id}.prefab";
+                BuildPrefab(fbxPath, id, material, prefabPath);
+
+                importedCount++;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"AssetImportSetup: Imported and prefabbed {importedCount} asset(s) from {sourceFolder}.");
+        }
 
         [MenuItem("Tools/Vanguard/Import Hand-held Assets")]
         public static void ImportHandheldAssets()
@@ -127,14 +330,16 @@ namespace VanguardBreach.Editor
             importer.SaveAndReimport();
         }
 
-        private static Material BuildOrUpdateMaterial(
+        private static Material BuildOrUpdateMaterialInFolder(
+            string folder,
             string id,
             Shader shader,
             string baseMapPath,
             string normalPath,
-            string maskPath)
+            string maskPath,
+            Color accent)
         {
-            string materialPath = $"{GameReadyFolder}/M_{id}.mat";
+            string materialPath = $"{folder}/M_{id}.mat";
             Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
             if (material == null)
             {
@@ -159,13 +364,74 @@ namespace VanguardBreach.Editor
             if (normalMap != null) material.SetTexture("_BumpMap", normalMap);
             if (maskMap != null) material.SetTexture("_CamoMap", maskMap);
 
-            Color accent = id.StartsWith("enm_", StringComparison.OrdinalIgnoreCase)
-                ? EnemyAccentColor
-                : PlayerAccentColor;
             material.SetColor("_AccentColor", accent);
 
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        private static Material BuildOrUpdateTrimMaterial(string folder, string id, Shader shader, Color accent)
+        {
+            string materialPath = $"{folder}/M_{id}_Trim.mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material == null)
+            {
+                material = new Material(shader)
+                {
+                    name = $"M_{id}_Trim",
+                    enableInstancing = true
+                };
+                AssetDatabase.CreateAsset(material, materialPath);
+            }
+            else
+            {
+                material.shader = shader;
+                material.enableInstancing = true;
+            }
+
+            material.SetColor("_Color", accent);
+            material.SetColor("_AccentColor", accent);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static AnimatorController BuildOperatorAnimatorController(string id, AnimationClip idleClip, AnimationClip walkClip)
+        {
+            string controllerPath = $"{RiggedCharactersFolder}/{id}.controller";
+            AnimatorController existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+            if (idleClip != null)
+            {
+                AnimatorState idle = sm.AddState("Idle");
+                idle.motion = idleClip;
+                sm.defaultState = idle;
+                if (walkClip != null)
+                {
+                    AnimatorState walk = sm.AddState("Walk");
+                    walk.motion = walkClip;
+                }
+            }
+            EditorUtility.SetDirty(controller);
+            return controller;
+        }
+
+        private static Material BuildOrUpdateMaterial(
+            string id,
+            Shader shader,
+            string baseMapPath,
+            string normalPath,
+            string maskPath)
+        {
+            Color accent = id.StartsWith("enm_", StringComparison.OrdinalIgnoreCase)
+                ? EnemyAccentColor
+                : PlayerAccentColor;
+            return BuildOrUpdateMaterialInFolder(GameReadyFolder, id, shader, baseMapPath, normalPath, maskPath, accent);
         }
 
         private static void BuildPrefab(string fbxPath, string id, Material material, string prefabPath)
@@ -211,9 +477,15 @@ namespace VanguardBreach.Editor
 
         private static int GetMaxTextureSize(string id)
         {
+            if (string.Equals(id, "wpn_needle_pulse", StringComparison.OrdinalIgnoreCase))
+            {
+                return 1024;
+            }
+
             if (id.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(id, "enm_hound", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(id, "enm_overwatch_node", StringComparison.OrdinalIgnoreCase))
+                string.Equals(id, "enm_overwatch_node", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(id, "enm_sentry_turret", StringComparison.OrdinalIgnoreCase))
             {
                 return 2048;
             }
@@ -229,7 +501,8 @@ namespace VanguardBreach.Editor
             }
 
             if (id.StartsWith("gren_", StringComparison.OrdinalIgnoreCase) ||
-                id.StartsWith("tac_", StringComparison.OrdinalIgnoreCase))
+                id.StartsWith("tac_", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("pickup_", StringComparison.OrdinalIgnoreCase))
             {
                 return $"Assets/Resources/Equipment/{id}.prefab";
             }
@@ -237,6 +510,11 @@ namespace VanguardBreach.Editor
             if (id.StartsWith("enm_", StringComparison.OrdinalIgnoreCase))
             {
                 return $"Assets/Resources/Enemies/{id}.prefab";
+            }
+
+            if (id.StartsWith("prop_", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"Assets/Resources/Props/{id}.prefab";
             }
 
             return $"Assets/Resources/Weapons/{id}.prefab";

@@ -42,31 +42,31 @@ Tonight's finish line for hand-held items: **everything through Prefab.**
 | Hunter-Killer Micro-Swarm drone | `enm_swarm_drone.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
 | Quadruped Breacher Hound | `enm_hound.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
 | Tactical Overwatch Node (airborne) | `enm_overwatch_node.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Proxy Carbine | `proxy-carbine.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Lancer | `lancer-marksman-rifle.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Chorus | `chorus-scatter-pulse.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Needle | `needle-pulse-pistol.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Sentry Turret | `enm_sentry_turret.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Ablative Plate | `pickup_ablative_plate.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Prop: Shipping Container | `prop_container.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Prop: Barrel | `prop_barrel.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Prop: Barrier | `prop_barrier.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Prop: Generator | `prop_generator.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Prop: Jump Pad | `prop_jump_pad.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
-| Prop: Supply Crate | `prop_crate.png` | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | n/a | |
+| Proxy Carbine | `proxy-carbine.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | Raw GLB -> `wpn_proxy_carbine.fbx` (12,000 tris, 0 non-manifold, `Muzzle`, 2048px) -> `Assets/Resources/Weapons/wpn_proxy_carbine.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Lancer | `lancer-marksman-rifle.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | Raw GLB -> `wpn_lancer_ai.fbx` (16,000 tris, 0 non-manifold, `Muzzle`, 2048px) -> `Assets/Resources/Weapons/wpn_lancer_ai.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Chorus | `chorus-scatter-pulse.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | Raw GLB -> `wpn_chorus_pulse.fbx` (10,998 tris, 0 non-manifold, `Muzzle`, 2048px) -> `Assets/Resources/Weapons/wpn_chorus_pulse.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Needle | `needle-pulse-pistol.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | Raw GLB -> `wpn_needle_pulse.fbx` (7,000 tris, 0 non-manifold, `Muzzle`, 1024px) -> `Assets/Resources/Weapons/wpn_needle_pulse.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Sentry Turret | `enm_sentry_turret.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | Raw GLB -> `enm_sentry_turret.fbx` (11,998 tris, 0 non-manifold, 2048px) -> `Assets/Resources/Enemies/enm_sentry_turret.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Ablative Plate | `pickup_ablative_plate.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | Raw GLB -> `pickup_ablative_plate.fbx` (3,972 tris, 0 non-manifold, 1024px) -> `Assets/Resources/Equipment/pickup_ablative_plate.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Prop: Shipping Container | `prop_container.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | 4x upscaled crop -> `prop_container.fbx` (6,000 tris, 0 non-manifold, 1024px) -> `Assets/Resources/Props/prop_container.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Prop: Barrel | `prop_barrel.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | 4x upscaled crop -> `prop_barrel.fbx` (3,000 tris, 0 non-manifold, 1024px) -> `Assets/Resources/Props/prop_barrel.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Prop: Barrier | `prop_barrier.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | 4x upscaled crop -> `prop_barrier.fbx` (4,000 tris, 0 non-manifold, 1024px) -> `Assets/Resources/Props/prop_barrier.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Prop: Generator | `prop_generator.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | 4x upscaled crop -> `prop_generator.fbx` (6,000 tris, 0 non-manifold, 1024px) -> `Assets/Resources/Props/prop_generator.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Prop: Jump Pad | `prop_jump_pad.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | 4x upscaled crop -> `prop_jump_pad.fbx` (3,900 tris, 23 non-manifold edges post-FBX, 1024px) -> `Assets/Resources/Props/prop_jump_pad.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
+| Prop: Supply Crate | `prop_crate.png` | [x] | [x] | [x] | [x] | [x] | [x] | [x] | n/a | 4x upscaled crop -> `prop_crate.fbx` (3,000 tris, 0 non-manifold, 1024px) -> `Assets/Resources/Props/prop_crate.prefab`. Unity batchmode imported & prefabbed; PlayMode/device perf UNVERIFIED. |
 
 ## Operators
 | Operator | Concept PNG | Concept | Gen | Rig | Import | Prefab | Notes |
 |---|---|---|---|---|---|---|---|
 | Vanguard | `01_Vanguard_Assault_Concept.png` | [x] | [x] | [x] | [x] | [x] | Rigged, imported, prefab exists (heuristic weights, see case study) |
-| Phantom | `00_Recon_Phantom_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
-| Aegis | `02_Aegis_Heavy_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] | Skull balaclava is very close to a famous CoD character. Change it before release. |
+| Phantom | `00_Recon_Phantom_Concept.png` | [x] | [x] | [x] | [x] | [x] | Rigged `op_phantom.fbx` (18,000 tris, 21 bones, 0 non-manifold, 1.80m, 1024px) -> `Assets/Resources/Operators/op_phantom.prefab` (Humanoid avatar, mat slot 1 trim). PlayMode/device perf UNVERIFIED. |
+| Aegis | `02_Aegis_Heavy_Concept.png` | [x] | [x] | [x] | [x] | [x] | Rigged `op_aegis.fbx` (17,994 tris, 21 bones, 18 non-manifold post-FBX, 1.85m, 1024px) -> `Assets/Resources/Operators/op_aegis.prefab` (Humanoid avatar, mat slot 1 trim). Skull balaclava flagged for pre-release revision. PlayMode/device perf UNVERIFIED. |
 | Pulse | `03_Pulse_Medic_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
-| Marksman Sniper | `04_Marksman_Sniper_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
+| Marksman Sniper | `04_Marksman_Sniper_Concept.png` | [x] | [x] | [x] | [x] | [x] | Rigged `op_marksman.fbx` (18,000 tris, 21 bones, 0 non-manifold, 1.80m, 1024px) -> `Assets/Resources/Operators/op_marksman.prefab` (Humanoid avatar, mat slot 1 trim). PlayMode/device perf UNVERIFIED. |
 | Breacher | - | [ ] | [ ] | [ ] | [ ] | [ ] | NO CONCEPT ART YET (slot 05) |
 | Cyber Infiltrator | - | [ ] | [ ] | [ ] | [ ] | [ ] | NO CONCEPT ART YET (slot 06) |
 | Arctic Operator | `07_Arctic_Operator_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
-| Urban Mercenary | - | [ ] | [ ] | [ ] | [ ] | [ ] | NO CONCEPT ART YET (slot 08); Proxy concept saved as `08_Proxy_Concept.png` (catalog slot rename pending) |
+| Urban Mercenary | - | [ ] | [ ] | [ ] | [ ] | [ ] | NO CONCEPT ART YET (slot 08); Proxy concept saved as `08_Proxy_Concept.png` (`op_proxy.fbx` 18,000 tris, 21 bones, 0 non-manifold, 1.80m -> `Assets/Resources/Operators/op_proxy.prefab`; catalog slot rename pending) |
 | Spec-Ops Commander | `09_SpecOps_Commander_Concept.png` | [x] | [ ] | [ ] | [ ] | [ ] |  |
 
 Operators not listed above have no pipeline state yet. Concept slot numbers: 00 Phantom, 01 Vanguard, 02 Aegis, 03 Pulse, 04 Marksman, 05 Breacher, 06 Cyber Infiltrator, 07 Arctic, 08 Urban Mercenary, 09 Commander.

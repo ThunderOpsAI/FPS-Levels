@@ -1,0 +1,38 @@
+{
+  "source_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Characters\\ConceptArt\\02_Aegis_Heavy_Concept.png",
+  "prepared_image": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Characters\\RawModels\\02_Aegis_Heavy_Concept_input_rgba.png",
+  "raw_mesh": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Characters\\RawModels\\02_Aegis_Heavy_Concept_hunyuan3d-2mini_raw.glb",
+  "provider": "Local Tencent Hunyuan3D-2mini",
+  "subfolder": "hunyuan3d-dit-v2-mini",
+  "background_removal": "BRIA RMBG via rembg",
+  "settings": {
+    "steps": 30,
+    "guidance_scale": 5.0,
+    "octree_resolution": 256,
+    "num_chunks": 8000,
+    "seed": 1234,
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "precision": "pipeline default FP16",
+    "batch_order": 2,
+    "batch_size": 4
+  },
+  "mesh": {
+    "vertices": 107385,
+    "faces": 214762,
+    "bounds": [
+      [
+        -1.0024131536483765,
+        -0.9963217973709106,
+        -0.27595144510269165
+      ],
+      [
+        0.9943627715110779,
+        0.9926396012306213,
+        0.277084082365036
+      ]
+    ]
+  },
+  "elapsed_seconds": 25.93,
+  "stage": "raw generated geometry; not yet DCC-cleaned, Unity-imported, or runtime-verified",
+  "release_terms": "pending review; do not treat as release-cleared"
+}
