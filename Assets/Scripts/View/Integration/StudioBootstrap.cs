@@ -73,6 +73,7 @@ namespace VanguardBreach.View.Integration
 
         private async void Awake()
         {
+            OperatorShowcasePreview.RegisterLoadingScreenBinder();
             BindBootHubButtonsIfNeeded();
 
             if (initializeOnAwake)

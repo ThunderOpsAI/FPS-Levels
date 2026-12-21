@@ -1,3 +1,4 @@
+using FPS.Core.Combat;
 using FPS.Core.Models;
 using UnityEngine;
 
@@ -56,23 +57,64 @@ namespace VanguardBreach.View.UI
         {
             if (def == null)
             {
-                return new WeaponStatReadout(
-                    NotAvailable, 0f,
-                    NotAvailable, 0f,
-                    NotAvailable, 0f,
-                    NotAvailable, 0f,
-                    NotAvailable, 0f,
-                    NotAvailable, 0f);
+                return FormatEmpty();
             }
 
-            string rofText = def.DelayBetweenShots > 0f
-                ? $"{Mathf.RoundToInt(60f / def.DelayBetweenShots)} RPM"
+            return FormatValues(
+                def.DelayBetweenShots,
+                def.BaseDamageBody,
+                def.BulletsPerShot,
+                def.AutoFireMaxRangeMeters,
+                def.BulletSpreadAngle,
+                def.RecoilForce,
+                def.ClipSize);
+        }
+
+        public static WeaponStatReadout Format(ResolvedWeaponStats stats)
+        {
+            if (stats == null)
+            {
+                return FormatEmpty();
+            }
+
+            return FormatValues(
+                stats.DelayBetweenShots,
+                stats.DamageBody,
+                stats.BulletsPerShot,
+                stats.AutoFireMaxRangeMeters,
+                stats.BulletSpreadAngle,
+                stats.RecoilForce,
+                stats.ClipSize);
+        }
+
+        private static WeaponStatReadout FormatEmpty()
+        {
+            return new WeaponStatReadout(
+                NotAvailable, 0f,
+                NotAvailable, 0f,
+                NotAvailable, 0f,
+                NotAvailable, 0f,
+                NotAvailable, 0f,
+                NotAvailable, 0f);
+        }
+
+        private static WeaponStatReadout FormatValues(
+            float delayBetweenShots,
+            float damageBody,
+            int bulletsPerShot,
+            float autoFireMaxRangeMeters,
+            float bulletSpreadAngle,
+            float recoilForce,
+            int clipSize)
+        {
+            string rofText = delayBetweenShots > 0f
+                ? $"{Mathf.RoundToInt(60f / delayBetweenShots)} RPM"
                 : NotAvailable;
-            float rofNorm = def.DelayBetweenShots > 0f
-                ? Mathf.Clamp01((60f / def.DelayBetweenShots) / 900f)
+            float rofNorm = delayBetweenShots > 0f
+                ? Mathf.Clamp01((60f / delayBetweenShots) / 900f)
                 : 0f;
 
-            float totalDamage = def.BaseDamageBody * Mathf.Max(1, def.BulletsPerShot);
+            float totalDamage = damageBody * Mathf.Max(1, bulletsPerShot);
             string damageText = totalDamage > 0f
                 ? Mathf.RoundToInt(totalDamage).ToString()
                 : NotAvailable;
@@ -80,32 +122,32 @@ namespace VanguardBreach.View.UI
                 ? Mathf.Clamp01(totalDamage / 105f)
                 : 0f;
 
-            string rangeText = def.AutoFireMaxRangeMeters > 0f
-                ? $"{Mathf.RoundToInt(def.AutoFireMaxRangeMeters)} m"
+            string rangeText = autoFireMaxRangeMeters > 0f
+                ? $"{Mathf.RoundToInt(autoFireMaxRangeMeters)} m"
                 : NotAvailable;
-            float rangeNorm = def.AutoFireMaxRangeMeters > 0f
-                ? Mathf.Clamp01(def.AutoFireMaxRangeMeters / 95f)
+            float rangeNorm = autoFireMaxRangeMeters > 0f
+                ? Mathf.Clamp01(autoFireMaxRangeMeters / 95f)
                 : 0f;
 
-            float accuracyNorm = def.BulletSpreadAngle >= 0f
-                ? Mathf.Clamp01(1f - (def.BulletSpreadAngle / 15f))
+            float accuracyNorm = bulletSpreadAngle >= 0f
+                ? Mathf.Clamp01(1f - (bulletSpreadAngle / 15f))
                 : 0f;
-            string accuracyText = def.BulletSpreadAngle >= 0f
+            string accuracyText = bulletSpreadAngle >= 0f
                 ? $"{Mathf.RoundToInt(accuracyNorm * 100f)}%"
                 : NotAvailable;
 
-            string recoilText = def.RecoilForce >= 0f
-                ? def.RecoilForce.ToString("0.0")
+            string recoilText = recoilForce >= 0f
+                ? recoilForce.ToString("0.0")
                 : NotAvailable;
-            float recoilNorm = def.RecoilForce >= 0f
-                ? Mathf.Clamp01(def.RecoilForce / 10f)
+            float recoilNorm = recoilForce >= 0f
+                ? Mathf.Clamp01(recoilForce / 10f)
                 : 0f;
 
-            string magText = def.ClipSize > 0
-                ? def.ClipSize.ToString()
+            string magText = clipSize > 0
+                ? clipSize.ToString()
                 : NotAvailable;
-            float magNorm = def.ClipSize > 0
-                ? Mathf.Clamp01(def.ClipSize / 50f)
+            float magNorm = clipSize > 0
+                ? Mathf.Clamp01(clipSize / 50f)
                 : 0f;
 
             return new WeaponStatReadout(

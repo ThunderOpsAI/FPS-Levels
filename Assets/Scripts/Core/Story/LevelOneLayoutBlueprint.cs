@@ -191,7 +191,7 @@ namespace FPS.Core.Story
                 "obs_reactor_zipline_01", LevelObstacleType.Zipline, "cp_reactor_catwalk",
                 new CoreVector3(14f, 10f, 34f),
                 new CoreVector3(1.5f, 1.5f, 1.5f),
-                new CoreVector3(-12f, 6f, 42f),
+                new CoreVector3(-4f, 6f, 40f),
                 traversalHeightMeters: -4f),
 
             new LevelObstacleSpec(

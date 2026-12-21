@@ -28,8 +28,10 @@ The procedural sector geometry (including the lane strip, decks, ramps, bunkers,
 
 Story mission 0 needs an operable Cargo Yard gate as part of the Cargo-to-Tower route, in addition to the Entry and Extraction bunker doors. Keep an `ArenaDoor`, visible sliding leaf renderers and colliders together so proximity prompts correspond to real geometry.
 
-## 7. WebGL rendering (UNVERIFIED)
-The broken level in the browser (flat brown floor, floating red/cyan slivers, black weapon) is NOT confirmed fixed. Suspected causes: half-baked/half-procedural geometry, no light, `Universal Render Pipeline/Lit` stripped (now in Always Included Shaders), weapon shader ambient fallback. Confirm with a real WebGL build plus a screenshot before marking anything Runtime-verified.
+## 7. WebGL rendering — invisible walls/floor/roofs (CODE-FIXED, WEBGL REBUILD PENDING)
+The broken level in the browser (flat brown skybox lower hemisphere, floating red/cyan `ArenaTrim` slivers, invisible walls/floor/roofs) was caused by `WebGLShaderVariantStripper` (order 100) stripping `EVALUATE_SH_VERTEX`, `EVALUATE_SH_MIXED`, and `_REFLECTION_PROBE_BLENDING` after URP's own `ShaderScriptableStripper` (order 0) had already selected them for `WebGL_URP_Asset` (`m_ShEvalMode: 0` Auto, `m_ReflectionProbeBlending: 1`), leaving `Universal Render Pipeline/Lit` `ForwardLit` with **0 variants**.
+- **Permanent guard:** `WebGLShaderVariantStripper.cs` no longer strips `EVALUATE_SH_*` or `_REFLECTION_PROBE_BLENDING` and includes a zero-variant fallback guard for `URP/Lit` `ForwardLit`; `WebGL_URP_Asset.asset` disables `m_ReflectionProbeBlending`, `m_SupportsLightCookies`, and `m_EnableLODCrossFade`; `EnvironmentLightingSmokeTests.WebGLShaderStripper_DoesNotStripRequiredUrpLitKeywordsOrConflictWithUrpAsset` enforces this.
+- Still requires a fresh `Tools > Vanguard > Build WebGL for Vercel` + Vercel deploy + browser screenshot before marking Runtime-verified.
 
 ## 8. Working method
 - Do not claim a fix without compile + EditMode results (AGENTS.md rules 6, 10).

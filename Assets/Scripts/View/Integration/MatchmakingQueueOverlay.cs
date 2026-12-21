@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using FPS.Core.Catalog;
+using FPS.Core.Models;
 using FPS.Online.Matchmaking;
 using TMPro;
 using UnityEngine;
@@ -28,12 +30,20 @@ namespace VanguardBreach.View.Integration
         private string _localWeaponId;
         private Action<string> _onReadyToLoadScene;
 
+        private readonly DefaultCatalogRegistry _catalog = new DefaultCatalogRegistry();
+        private Image _backdropImage;
+        private OperatorShowcasePreview _showcasePreview;
+        private TMP_Text _operatorLabel;
         private TMP_Text _statusLabel;
         private TMP_Text _alphaRosterLabel;
         private TMP_Text _bravoRosterLabel;
         private TMP_Text _timerLabel;
         private float _remainingSec;
         private bool _launched;
+
+        public Color BackdropColor => _backdropImage != null ? _backdropImage.color : Color.clear;
+        public OperatorShowcasePreview ShowcasePreview => _showcasePreview;
+        public string DisplayedOperatorLabel => _operatorLabel != null ? _operatorLabel.text : string.Empty;
 
         public static void ClearPendingCoordinator()
         {
@@ -50,7 +60,8 @@ namespace VanguardBreach.View.Integration
             MatchmakingQueueOverlay existing = FindFirstObjectByType<MatchmakingQueueOverlay>();
             if (existing != null)
             {
-                Destroy(existing.gameObject);
+                if (Application.isPlaying) Destroy(existing.gameObject);
+                else DestroyImmediate(existing.gameObject);
             }
 
             var go = new GameObject("MatchmakingQueueOverlay");
@@ -163,30 +174,82 @@ namespace VanguardBreach.View.Integration
             scaler.matchWidthOrHeight = 0.5f;
             gameObject.AddComponent<GraphicRaycaster>();
 
-            Image backdrop = CreateImage("Backdrop", transform, new Color(0.02f, 0.03f, 0.05f, 0.96f), Vector2.zero, Vector2.one);
-            backdrop.raycastTarget = true;
+            _backdropImage = CreateImage("Backdrop", transform, new Color(0.02f, 0.03f, 0.05f, 1f), Vector2.zero, Vector2.one);
+            _backdropImage.raycastTarget = true;
 
             CreateText("Eyebrow", transform, "VANGUARD BREACH     /     MATCHMAKING", 22,
-                new Vector2(0.08f, 0.84f), new Vector2(0.92f, 0.90f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
+                new Vector2(0.06f, 0.84f), new Vector2(0.94f, 0.90f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
             _statusLabel = CreateText("Title", transform, $"SEARCHING FOR PLAYERS ({_mode.ToString().ToUpperInvariant()})", 42,
-                new Vector2(0.08f, 0.74f), new Vector2(0.92f, 0.83f), Color.white, TextAlignmentOptions.Left);
+                new Vector2(0.06f, 0.74f), new Vector2(0.94f, 0.83f), Color.white, TextAlignmentOptions.Left);
             _timerLabel = CreateText("Timer", transform, "", 22,
-                new Vector2(0.08f, 0.67f), new Vector2(0.92f, 0.73f), new Color(0.75f, 0.85f, 0.95f), TextAlignmentOptions.Left);
+                new Vector2(0.06f, 0.67f), new Vector2(0.94f, 0.73f), new Color(0.75f, 0.85f, 0.95f), TextAlignmentOptions.Left);
 
-            CreateImage("AlphaPanel", transform, new Color(0.06f, 0.11f, 0.18f, 0.92f), new Vector2(0.08f, 0.24f), new Vector2(0.47f, 0.63f));
+            // Left Operator 3D Showcase Panel
+            CreateImage("OperatorPanel", transform, new Color(0.03f, 0.055f, 0.095f, 1f), new Vector2(0.06f, 0.24f), new Vector2(0.28f, 0.63f));
+            var previewGo = new GameObject("MatchmakingOperatorPreview", typeof(RectTransform), typeof(RawImage));
+            previewGo.transform.SetParent(transform, false);
+            RectTransform previewRt = previewGo.GetComponent<RectTransform>();
+            previewRt.anchorMin = new Vector2(0.065f, 0.31f);
+            previewRt.anchorMax = new Vector2(0.275f, 0.62f);
+            previewRt.offsetMin = Vector2.zero;
+            previewRt.offsetMax = Vector2.zero;
+            _showcasePreview = OperatorShowcasePreview.Attach(previewGo.GetComponent<RawImage>());
+
+            Color accentColor = new Color(0.18f, 0.76f, 1f, 1f);
+            string opDisplay = _localOperatorId.ToUpperInvariant();
+            string opRole = "OPERATOR";
+            if (_catalog.TryGetOperator(_localOperatorId, out OperatorDefinition opDef))
+            {
+                opDisplay = opDef.DisplayName.ToUpperInvariant();
+                opRole = opDef.Role.ToString().ToUpperInvariant();
+                if (ColorUtility.TryParseHtmlString(opDef.AccentColorHex, out Color parsed))
+                {
+                    accentColor = parsed;
+                }
+            }
+            if (_showcasePreview != null)
+            {
+                _showcasePreview.SetOperatorAccent(accentColor);
+            }
+
+            string weaponDisplay = _catalog.TryGetWeapon(_localWeaponId, out WeaponDefinition weaponDef)
+                ? weaponDef.DisplayName.ToUpperInvariant()
+                : _localWeaponId.ToUpperInvariant();
+            _operatorLabel = CreateText("LocalOperatorSummary", transform, $"{opDisplay}  //  {opRole}\n{weaponDisplay}", 16,
+                new Vector2(0.065f, 0.245f), new Vector2(0.275f, 0.305f), accentColor, TextAlignmentOptions.Center);
+
+            // Alpha & Bravo Squad Panels
+            CreateImage("AlphaPanel", transform, new Color(0.06f, 0.11f, 0.18f, 0.96f), new Vector2(0.30f, 0.24f), new Vector2(0.59f, 0.63f));
             CreateText("AlphaHeader", transform, "ALPHA SQUAD", 24,
-                new Vector2(0.10f, 0.55f), new Vector2(0.45f, 0.61f), new Color(0.32f, 0.76f, 1f), TextAlignmentOptions.Left);
-            _alphaRosterLabel = CreateText("AlphaRoster", transform, "", 22,
-                new Vector2(0.10f, 0.26f), new Vector2(0.45f, 0.53f), Color.white, TextAlignmentOptions.TopLeft);
+                new Vector2(0.32f, 0.55f), new Vector2(0.57f, 0.61f), new Color(0.32f, 0.76f, 1f), TextAlignmentOptions.Left);
+            _alphaRosterLabel = CreateText("AlphaRoster", transform, "", 20,
+                new Vector2(0.32f, 0.26f), new Vector2(0.57f, 0.53f), Color.white, TextAlignmentOptions.TopLeft);
 
-            CreateImage("BravoPanel", transform, new Color(0.16f, 0.07f, 0.09f, 0.92f), new Vector2(0.53f, 0.24f), new Vector2(0.92f, 0.63f));
+            CreateImage("BravoPanel", transform, new Color(0.16f, 0.07f, 0.09f, 0.96f), new Vector2(0.61f, 0.24f), new Vector2(0.94f, 0.63f));
             CreateText("BravoHeader", transform, "BRAVO SQUAD", 24,
-                new Vector2(0.55f, 0.55f), new Vector2(0.90f, 0.61f), new Color(1f, 0.42f, 0.42f), TextAlignmentOptions.Left);
-            _bravoRosterLabel = CreateText("BravoRoster", transform, "", 22,
-                new Vector2(0.55f, 0.26f), new Vector2(0.90f, 0.53f), Color.white, TextAlignmentOptions.TopLeft);
+                new Vector2(0.63f, 0.55f), new Vector2(0.92f, 0.61f), new Color(1f, 0.42f, 0.42f), TextAlignmentOptions.Left);
+            _bravoRosterLabel = CreateText("BravoRoster", transform, "", 20,
+                new Vector2(0.63f, 0.26f), new Vector2(0.92f, 0.53f), Color.white, TextAlignmentOptions.TopLeft);
 
-            CreateButton("Btn_CancelMatchmaking", transform, "CANCEL", new Vector2(0.64f, 0.08f), new Vector2(0.77f, 0.16f), CancelSearch);
-            CreateButton("Btn_LaunchNow", transform, "DEPLOY NOW", new Vector2(0.79f, 0.08f), new Vector2(0.92f, 0.16f), LaunchNow);
+            CreateButton("Btn_CancelMatchmaking", transform, "CANCEL", new Vector2(0.66f, 0.08f), new Vector2(0.79f, 0.16f), CancelSearch);
+            CreateButton("Btn_LaunchNow", transform, "DEPLOY NOW", new Vector2(0.81f, 0.08f), new Vector2(0.94f, 0.16f), LaunchNow);
+        }
+
+        private void OnDestroy()
+        {
+            if (_showcasePreview != null)
+            {
+                _showcasePreview.Dispose();
+                if (Application.isPlaying)
+                {
+                    Destroy(_showcasePreview);
+                }
+                else
+                {
+                    DestroyImmediate(_showcasePreview);
+                }
+                _showcasePreview = null;
+            }
         }
 
         private void RefreshRosterUi()

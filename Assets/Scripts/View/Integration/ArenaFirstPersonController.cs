@@ -1,4 +1,8 @@
+using System.Collections.Generic;
 using FPS.Core.Catalog;
+using FPS.Core.Combat;
+using FPS.Core.Match;
+using FPS.Core.Meta;
 using FPS.Core.Models;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -11,11 +15,19 @@ namespace VanguardBreach.View.Integration
     {
         public static Transform ActivePlayerTransform { get; private set; }
 
+        public const string AutoFireEnabledPrefKey = "vanguard_auto_fire_enabled";
+        public const float AimAssistMaxConeDegrees = 8.0f;
+        public const float AimAssistMaxRangeMeters = 45.0f;
+        public const float AimAssistMagnetismStrength = 6.5f;
+        public const float AutoFireAcquireDelaySec = 0.14f;
+        public const float AutoFireCrosshairConeDegrees = 2.6f;
+
         [SerializeField] private float moveSpeed = 7.0f;
         [SerializeField] private float airControlFactor = 0.72f;
         [SerializeField] private float mouseSensitivity = 2.0f;
         [SerializeField] private float jumpSpeed = 6.5f;
         [SerializeField] private float gravity = 19f;
+        [SerializeField] private float baseFieldOfView = 72f;
 
         private CharacterController _characterController;
         private Camera _camera;
@@ -25,7 +37,13 @@ namespace VanguardBreach.View.Integration
         private WeaponMuzzleVfx _muzzleVfx;
         private ArenaEquipmentRuntime _equipmentRuntime;
         private ArenaTraversalController _traversalController;
+        private ArenaMatchRuntime _matchRuntime;
         private DefaultCatalogRegistry _catalog;
+        private PlayerProfileRecord _profile;
+
+        private ResolvedWeaponStats _activeWeaponStats;
+        private WeaponHandlingProfile _activeHandlingProfile;
+        private readonly RaycastHit[] _raycastBuffer = new RaycastHit[32];
 
         private int _currentWeaponIndex;
         private int _currentMeleeIndex;
@@ -34,19 +52,43 @@ namespace VanguardBreach.View.Integration
         private float _cameraPitch;
         private Vector3 _externalVelocity;
         private float _verticalVelocity;
+        private bool _isMoving;
+        private bool _isAimingDownSights;
+        private float _autoFireAcquireTimer;
 
         private int[] _weaponAmmo;
         private float _nextShotTime;
         private float _reloadEndTime;
         private bool _isReloading;
+        private bool _initialized;
 
-        public Camera ViewCamera => _camera;
+        public Camera ViewCamera
+        {
+            get
+            {
+                EnsureInitialized();
+                return _camera;
+            }
+        }
         public FirstPersonWeaponViewmodel WeaponViewmodel => _weaponViewmodel;
+        public ResolvedWeaponStats ActiveWeaponStats => _activeWeaponStats;
+        public bool IsAimingDownSights => _isAimingDownSights;
+        public bool AutoFireEnabled { get; set; } = true;
+        public bool AimAssistEnabled { get; set; } = true;
+        public float AutoFireAcquireProgress => _autoFireAcquireTimer;
+
+        public void SetAutoFireEnabled(bool enabled)
+        {
+            AutoFireEnabled = enabled;
+            PlayerPrefs.SetInt(AutoFireEnabledPrefKey, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+        }
 
         public void ApplyTouchLook(Vector2 delta)
         {
-            transform.Rotate(0f, delta.x * mouseSensitivity * 0.12f, 0f);
-            _cameraPitch = Mathf.Clamp(_cameraPitch - delta.y * mouseSensitivity * 0.12f, -82f, 82f);
+            float sensScale = GetAdsSensitivityScale();
+            transform.Rotate(0f, delta.x * mouseSensitivity * 0.12f * sensScale, 0f);
+            _cameraPitch = Mathf.Clamp(_cameraPitch - delta.y * mouseSensitivity * 0.12f * sensScale, -82f, 82f);
             _camera.transform.localRotation = Quaternion.Euler(_cameraPitch, 0f, 0f);
         }
 
@@ -63,6 +105,17 @@ namespace VanguardBreach.View.Integration
 
         private void Awake()
         {
+            EnsureInitialized();
+        }
+
+        public void EnsureInitialized()
+        {
+            if (_initialized)
+            {
+                return;
+            }
+
+            _initialized = true;
             _characterController = GetComponent<CharacterController>();
             _touchControls = GetComponent<ArenaTouchControls>() ?? gameObject.AddComponent<ArenaTouchControls>();
             _traversalController = GetComponent<ArenaTraversalController>();
@@ -75,7 +128,7 @@ namespace VanguardBreach.View.Integration
             cameraGo.transform.localPosition = new Vector3(0f, 1.55f, 0f);
             _camera = cameraGo.AddComponent<Camera>();
             _camera.clearFlags = CameraClearFlags.Skybox;
-            _camera.fieldOfView = 72f;
+            _camera.fieldOfView = baseFieldOfView;
             _camera.nearClipPlane = 0.05f;
             _camera.farClipPlane = 500f;
             _camera.depth = 0f;
@@ -92,12 +145,17 @@ namespace VanguardBreach.View.Integration
             _muzzleVfx = cameraGo.AddComponent<WeaponMuzzleVfx>();
             _equipmentRuntime = gameObject.AddComponent<ArenaEquipmentRuntime>();
             _catalog = _equipmentRuntime.Catalog;
+            _profile = PlayerProfileStore.Load();
+            AutoFireEnabled = PlayerPrefs.GetInt(AutoFireEnabledPrefKey, 1) != 0;
 
+            InitializeEquipmentIndicesFromProfile();
             InitializeWeaponAmmo();
 
-            string initialWeapon = PlayerPrefs.GetString(
-                StudioBootstrap.SelectedPrimaryWeaponPrefKey,
-                FirstPersonWeaponViewmodel.FirearmIds[0]);
+            string initialWeapon = !string.IsNullOrEmpty(_profile.EquippedPrimaryWeaponId)
+                ? _profile.EquippedPrimaryWeaponId
+                : PlayerPrefs.GetString(
+                    StudioBootstrap.SelectedPrimaryWeaponPrefKey,
+                    FirstPersonWeaponViewmodel.FirearmIds[0]);
             EquipWeaponById(initialWeapon);
         }
 
@@ -136,10 +194,42 @@ namespace VanguardBreach.View.Integration
                 Cursor.visible = true;
             }
 
+            UpdateAdsState(mouse, Time.deltaTime);
             UpdateReload();
             UpdateWeaponSwitch(keyboard, mouse);
             UpdateEquipmentActions(keyboard);
-            UpdateFireInput(mouse);
+            bool firedManual = UpdateFireInput(mouse);
+            UpdateCombatAssist(Time.deltaTime, firedManual);
+        }
+
+        private void InitializeEquipmentIndicesFromProfile()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            _currentMeleeIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.MeleeIds, _profile.EquippedMeleeId);
+            _currentGrenadeIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.GrenadeIds, _profile.EquippedGrenadeId);
+            _currentTacticalIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.TacticalIds, _profile.EquippedTacticalId);
+        }
+
+        private static int FindIndexOrDefault(string[] ids, string targetId)
+        {
+            if (string.IsNullOrEmpty(targetId))
+            {
+                return 0;
+            }
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (string.Equals(ids[i], targetId, System.StringComparison.Ordinal))
+                {
+                    return i;
+                }
+            }
+
+            return 0;
         }
 
         private void InitializeWeaponAmmo()
@@ -148,10 +238,31 @@ namespace VanguardBreach.View.Integration
             _weaponAmmo = new int[ids.Length];
             for (int i = 0; i < ids.Length; i++)
             {
-                _weaponAmmo[i] = _catalog != null && _catalog.TryGetWeapon(ids[i], out WeaponDefinition def)
-                    ? def.ClipSize
-                    : 30;
+                ResolvedWeaponStats stats = ResolveStatsForWeaponId(ids[i]);
+                _weaponAmmo[i] = stats != null ? stats.ClipSize : 30;
             }
+        }
+
+        private ResolvedWeaponStats ResolveStatsForWeaponId(string weaponId)
+        {
+            if (_catalog == null || !_catalog.TryGetWeapon(weaponId, out WeaponDefinition def))
+            {
+                return null;
+            }
+
+            IReadOnlyList<WeaponAttachmentMod> mods = _profile != null
+                ? _profile.ResolveEquippedMods(weaponId, _catalog, requireUnlocked: true)
+                : null;
+            return WeaponStatResolver.Resolve(def, mods);
+        }
+
+        public void RefreshActiveWeaponStats()
+        {
+            string weaponId = FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex];
+            _activeWeaponStats = ResolveStatsForWeaponId(weaponId);
+            _activeHandlingProfile = _activeWeaponStats != null
+                ? WeaponHandlingResolver.Resolve(_activeWeaponStats)
+                : default;
         }
 
         private WeaponDefinition GetActiveWeaponDefinition()
@@ -164,13 +275,84 @@ namespace VanguardBreach.View.Integration
             return null;
         }
 
+        private int GetActiveClipSize()
+        {
+            if (_activeWeaponStats != null)
+            {
+                return _activeWeaponStats.ClipSize;
+            }
+
+            WeaponDefinition def = GetActiveWeaponDefinition();
+            return def != null ? def.ClipSize : 30;
+        }
+
+        private float GetAdsSensitivityScale()
+        {
+            if (!_isAimingDownSights)
+            {
+                return 1f;
+            }
+
+            float zoomRatio = _activeWeaponStats != null ? _activeWeaponStats.AimZoomRatio : 0.78f;
+            return Mathf.Clamp(zoomRatio, 0.35f, 0.85f);
+        }
+
+        public float GetCurrentDynamicSpread()
+        {
+            EnsureInitialized();
+            if (_activeWeaponStats == null)
+            {
+                WeaponDefinition def = GetActiveWeaponDefinition();
+                return def != null ? def.BulletSpreadAngle : 1.2f;
+            }
+
+            bool isAirborne = _characterController != null && !_characterController.isGrounded;
+            return WeaponHandlingResolver.ComputeDynamicSpread(
+                _activeWeaponStats,
+                _activeHandlingProfile,
+                _isAimingDownSights,
+                isSliding: false,
+                isAirborne: isAirborne,
+                isMoving: _isMoving);
+        }
+
+        public void StepAdsForTest(bool aiming, float deltaTime)
+        {
+            EnsureInitialized();
+            _isAimingDownSights = aiming;
+            ApplyAdsFovAndViewmodel(deltaTime);
+        }
+
+        private void UpdateAdsState(Mouse mouse, float deltaTime)
+        {
+            bool mouseLocked = mouse != null && Cursor.lockState == CursorLockMode.Locked;
+            bool desktopAds = mouseLocked && mouse.rightButton.isPressed;
+            bool touchAds = _touchControls != null && _touchControls.IsAdsHeld;
+            _isAimingDownSights = desktopAds || touchAds;
+            ApplyAdsFovAndViewmodel(deltaTime);
+        }
+
+        private void ApplyAdsFovAndViewmodel(float deltaTime)
+        {
+            float zoomRatio = _activeWeaponStats != null ? _activeWeaponStats.AimZoomRatio : 0.78f;
+            float targetFov = _isAimingDownSights ? baseFieldOfView * zoomRatio : baseFieldOfView;
+            if (_camera != null)
+            {
+                _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, targetFov, Mathf.Clamp01(14f * deltaTime));
+            }
+
+            if (_weaponViewmodel != null)
+            {
+                _weaponViewmodel.SetAimDownSights(_isAimingDownSights);
+            }
+        }
+
         private void UpdateReload()
         {
             if (_isReloading && Time.time >= _reloadEndTime)
             {
                 _isReloading = false;
-                WeaponDefinition def = GetActiveWeaponDefinition();
-                _weaponAmmo[_currentWeaponIndex] = def != null ? def.ClipSize : 30;
+                _weaponAmmo[_currentWeaponIndex] = GetActiveClipSize();
             }
         }
 
@@ -181,22 +363,25 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
-            WeaponDefinition def = GetActiveWeaponDefinition();
-            int maxAmmo = def != null ? def.ClipSize : 30;
+            int maxAmmo = GetActiveClipSize();
             if (_weaponAmmo[_currentWeaponIndex] >= maxAmmo)
             {
                 return;
             }
 
-            float duration = def != null ? Mathf.Max(0.4f, def.ReloadDurationSec) : 1.5f;
+            float duration = _activeWeaponStats != null
+                ? Mathf.Max(0.25f, _activeWeaponStats.ReloadDurationSec)
+                : 1.5f;
             _isReloading = true;
             _reloadEndTime = Time.time + duration;
         }
 
-        private void UpdateFireInput(Mouse mouse)
+        private bool UpdateFireInput(Mouse mouse)
         {
-            WeaponDefinition def = GetActiveWeaponDefinition();
-            bool isAuto = def != null && def.ShootType == WeaponShootType.Automatic;
+            WeaponShootType shootType = _activeWeaponStats != null
+                ? _activeWeaponStats.ShootType
+                : (GetActiveWeaponDefinition()?.ShootType ?? WeaponShootType.Automatic);
+            bool isAuto = shootType == WeaponShootType.Automatic;
             bool mouseLocked = mouse != null && Cursor.lockState == CursorLockMode.Locked;
 
             bool mouseTrigger = mouseLocked && (isAuto ? mouse.leftButton.isPressed : mouse.leftButton.wasPressedThisFrame);
@@ -204,8 +389,180 @@ namespace VanguardBreach.View.Integration
 
             if (mouseTrigger || touchTrigger)
             {
-                TryShoot(def);
+                return TryShoot();
             }
+
+            return false;
+        }
+
+        public bool StepCombatAssistForTest(float deltaTime)
+        {
+            EnsureInitialized();
+            return UpdateCombatAssist(deltaTime, firedManualThisFrame: false);
+        }
+
+        private bool UpdateCombatAssist(float deltaTime, bool firedManualThisFrame)
+        {
+            if (_camera == null)
+            {
+                return false;
+            }
+
+            if (_matchRuntime == null)
+            {
+                _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
+            }
+
+            BotCombatant bestAimTarget = null;
+            float bestAimAngle = AimAssistMaxConeDegrees;
+            BotCombatant bestAutoFireTarget = null;
+            float bestAutoFireAngle = AutoFireCrosshairConeDegrees;
+
+            float maxAutoFireRange = _activeWeaponStats != null && _activeWeaponStats.AutoFireAllowed
+                ? _activeWeaponStats.AutoFireMaxRangeMeters
+                : 0f;
+
+            Vector3 camOrigin = _camera.transform.position;
+            Vector3 camForward = _camera.transform.forward;
+
+            IReadOnlyList<BotCombatant> bots = BotCombatant.ActiveBots;
+            for (int i = 0; i < bots.Count; i++)
+            {
+                BotCombatant bot = bots[i];
+                if (bot == null || !bot.IsAlive)
+                {
+                    continue;
+                }
+
+                bool isHostile = bot.Team != TeamId.Alpha
+                    || (_matchRuntime != null && _matchRuntime.Mode == GameMode.FreeForAll);
+                if (!isHostile)
+                {
+                    continue;
+                }
+
+                Vector3 aimPoint = bot.transform.position + Vector3.up * 1.3f;
+                Vector3 toBot = aimPoint - camOrigin;
+                float distance = toBot.magnitude;
+                if (distance <= 0.05f || distance > AimAssistMaxRangeMeters)
+                {
+                    continue;
+                }
+
+                Vector3 dir = toBot / distance;
+                float angle = Vector3.Angle(camForward, dir);
+                if (angle > AimAssistMaxConeDegrees)
+                {
+                    continue;
+                }
+
+                if (!HasUnobstructedLineOfSightToBot(bot, camOrigin, aimPoint))
+                {
+                    continue;
+                }
+
+                if (angle < bestAimAngle)
+                {
+                    bestAimAngle = angle;
+                    bestAimTarget = bot;
+                }
+
+                if (maxAutoFireRange > 0f && distance <= maxAutoFireRange && angle <= bestAutoFireAngle)
+                {
+                    bestAutoFireAngle = angle;
+                    bestAutoFireTarget = bot;
+                }
+            }
+
+            if (AimAssistEnabled && bestAimTarget != null && deltaTime > 0f)
+            {
+                Vector3 aimPoint = bestAimTarget.transform.position + Vector3.up * 1.3f;
+                Vector3 desiredDir = (aimPoint - camOrigin).normalized;
+                Vector3 flatDir = new Vector3(desiredDir.x, 0f, desiredDir.z);
+                if (flatDir.sqrMagnitude > 0.0001f)
+                {
+                    Quaternion targetYaw = Quaternion.LookRotation(flatDir.normalized);
+                    transform.rotation = Quaternion.Slerp(
+                        transform.rotation,
+                        targetYaw,
+                        Mathf.Clamp01(AimAssistMagnetismStrength * deltaTime));
+                }
+
+                float desiredPitch = -Mathf.Asin(Mathf.Clamp(desiredDir.y, -0.99f, 0.99f)) * Mathf.Rad2Deg;
+                _cameraPitch = Mathf.Lerp(
+                    _cameraPitch,
+                    Mathf.Clamp(desiredPitch, -82f, 82f),
+                    Mathf.Clamp01(AimAssistMagnetismStrength * deltaTime));
+                _camera.transform.localRotation = Quaternion.Euler(_cameraPitch, 0f, 0f);
+            }
+
+            if (!AutoFireEnabled || _activeWeaponStats == null || !_activeWeaponStats.AutoFireAllowed || _isReloading)
+            {
+                _autoFireAcquireTimer = 0f;
+                return false;
+            }
+
+            if (bestAutoFireTarget != null)
+            {
+                _autoFireAcquireTimer += deltaTime;
+                if (!firedManualThisFrame && _autoFireAcquireTimer >= AutoFireAcquireDelaySec)
+                {
+                    return TryShoot();
+                }
+            }
+            else
+            {
+                _autoFireAcquireTimer = 0f;
+            }
+
+            return false;
+        }
+
+        private bool HasUnobstructedLineOfSightToBot(BotCombatant bot, Vector3 origin, Vector3 targetPoint)
+        {
+            Vector3 toTarget = targetPoint - origin;
+            float dist = toTarget.magnitude;
+            if (dist <= 0.001f)
+            {
+                return false;
+            }
+
+            int hitCount = Physics.RaycastNonAlloc(
+                origin,
+                toTarget / dist,
+                _raycastBuffer,
+                dist + 0.5f,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            if (hitCount <= 0)
+            {
+                return false;
+            }
+
+            float closestDist = float.MaxValue;
+            Collider closestCol = null;
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = _raycastBuffer[i].collider;
+                if (col == null || col.transform.root == transform.root)
+                {
+                    continue;
+                }
+
+                if (_raycastBuffer[i].distance < closestDist)
+                {
+                    closestDist = _raycastBuffer[i].distance;
+                    closestCol = col;
+                }
+            }
+
+            if (closestCol == null)
+            {
+                return false;
+            }
+
+            return closestCol.GetComponentInParent<BotCombatant>() == bot;
         }
 
         private void UpdateEquipmentActions(Keyboard keyboard)
@@ -274,8 +631,9 @@ namespace VanguardBreach.View.Integration
             }
 
             Vector2 pointerDelta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
-            float yaw = pointerDelta.x * mouseSensitivity * 0.02f;
-            float pitch = pointerDelta.y * mouseSensitivity * 0.02f;
+            float sensScale = GetAdsSensitivityScale();
+            float yaw = pointerDelta.x * mouseSensitivity * 0.02f * sensScale;
+            float pitch = pointerDelta.y * mouseSensitivity * 0.02f * sensScale;
 
             transform.Rotate(0f, yaw, 0f);
             _cameraPitch = Mathf.Clamp(_cameraPitch - pitch, -82f, 82f);
@@ -286,6 +644,7 @@ namespace VanguardBreach.View.Integration
         {
             if (_traversalController != null && _traversalController.IsOverridingMovement)
             {
+                _isMoving = true;
                 return;
             }
 
@@ -307,6 +666,8 @@ namespace VanguardBreach.View.Integration
                 planar.Normalize();
             }
 
+            _isMoving = planar.sqrMagnitude > 0.01f;
+
             if (_bodyAnimator == null)
             {
                 _bodyAnimator = GetComponentInChildren<Animator>();
@@ -317,7 +678,8 @@ namespace VanguardBreach.View.Integration
             }
 
             float control = _characterController.isGrounded ? 1f : airControlFactor;
-            Vector3 motion = planar * (moveSpeed * control) + _externalVelocity;
+            float weaponMoveMult = _activeWeaponStats != null ? _activeWeaponStats.MoveSpeedMultiplier : 1f;
+            Vector3 motion = planar * (moveSpeed * weaponMoveMult * control) + _externalVelocity;
 
             if (_characterController.isGrounded && _verticalVelocity <= 0f)
             {
@@ -341,24 +703,37 @@ namespace VanguardBreach.View.Integration
             _characterController.Move(motion * Time.deltaTime);
         }
 
-        private void TryShoot(WeaponDefinition def)
+        public bool FireActiveWeaponOnceForTest(bool ignoreSpread = true)
+        {
+            EnsureInitialized();
+            _nextShotTime = 0f;
+            _isReloading = false;
+            return TryShoot(ignoreSpread);
+        }
+
+        private bool TryShoot(bool ignoreSpread = false)
         {
             if (_isReloading || Time.time < _nextShotTime)
             {
-                return;
+                return false;
             }
 
             if (_weaponAmmo[_currentWeaponIndex] <= 0)
             {
                 StartReload();
-                return;
+                return false;
             }
 
-            float delay = def != null ? Mathf.Max(0.05f, def.DelayBetweenShots) : 0.12f;
-            float bodyDamage = def != null ? def.BaseDamageBody : 28f;
-            float headDamage = def != null ? def.BaseDamageHead : 48f;
-            int pellets = def != null ? Mathf.Max(1, def.BulletsPerShot) : 1;
-            float spreadAngle = def != null ? def.BulletSpreadAngle : 1.2f;
+            if (_activeWeaponStats == null)
+            {
+                RefreshActiveWeaponStats();
+            }
+
+            float delay = _activeWeaponStats != null ? Mathf.Max(0.03f, _activeWeaponStats.DelayBetweenShots) : 0.12f;
+            float bodyDamage = _activeWeaponStats != null ? _activeWeaponStats.DamageBody : 38f;
+            float headDamage = _activeWeaponStats != null ? _activeWeaponStats.DamageHead : 105f;
+            int pellets = _activeWeaponStats != null ? Mathf.Max(1, _activeWeaponStats.BulletsPerShot) : 1;
+            float spreadAngle = ignoreSpread ? 0f : GetCurrentDynamicSpread();
 
             _nextShotTime = Time.time + delay;
             _weaponAmmo[_currentWeaponIndex]--;
@@ -377,45 +752,67 @@ namespace VanguardBreach.View.Integration
                 }
 
                 Ray ray = new Ray(_camera.transform.position, dir);
-                RaycastHit[] hits = Physics.RaycastAll(ray, 130f, ~0, QueryTriggerInteraction.Ignore);
-                if (hits != null && hits.Length > 0)
+                int hitCount = Physics.RaycastNonAlloc(ray, _raycastBuffer, 130f, ~0, QueryTriggerInteraction.Ignore);
+                if (hitCount > 0)
                 {
-                    System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-                    for (int h = 0; h < hits.Length; h++)
+                    float closestDist = float.MaxValue;
+                    RaycastHit closestHit = default;
+                    bool found = false;
+
+                    for (int h = 0; h < hitCount; h++)
                     {
-                        RaycastHit hit = hits[h];
+                        RaycastHit hit = _raycastBuffer[h];
                         if (hit.collider == null || hit.collider.transform.root == transform.root)
                         {
                             continue;
                         }
 
+                        if (hit.distance < closestDist)
+                        {
+                            closestDist = hit.distance;
+                            closestHit = hit;
+                            found = true;
+                        }
+                    }
+
+                    if (found)
+                    {
                         if (p == 0)
                         {
-                            primaryTarget = hit.point;
+                            primaryTarget = closestHit.point;
                         }
 
-                        var damageable = hit.collider.GetComponentInParent<BotCombatant>();
+                        var damageable = closestHit.collider.GetComponentInParent<BotCombatant>();
                         if (damageable != null)
                         {
-                            bool isHeadshot = hit.point.y >= damageable.transform.position.y + 1.45f;
-                            damageable.ApplyDamage(isHeadshot ? headDamage : bodyDamage, true);
-                            FindFirstObjectByType<ArenaMatchRuntime>()?.NotifyHitMarker(isHeadshot);
+                            bool isHeadshot = closestHit.point.y >= damageable.transform.position.y + 1.45f;
+                            damageable.ApplyDamage(isHeadshot ? headDamage : bodyDamage, true, isHeadshot);
+                            if (_matchRuntime == null)
+                            {
+                                _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
+                            }
+                            _matchRuntime?.NotifyHitMarker(isHeadshot);
                         }
 
-                        if (hit.collider.GetComponentInParent<ArenaRuntimeBootstrap>() == null && p == 0)
+                        if (closestHit.collider.GetComponentInParent<ArenaRuntimeBootstrap>() == null && p == 0)
                         {
                             var impact = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                             impact.name = "ShotImpact";
-                            impact.transform.position = hit.point;
+                            impact.transform.position = closestHit.point;
                             impact.transform.localScale = Vector3.one * 0.08f;
                             if (impact.TryGetComponent(out Collider col))
                             {
                                 col.enabled = false;
                             }
-                            Destroy(impact, 0.08f);
+                            if (Application.isPlaying)
+                            {
+                                Destroy(impact, 0.08f);
+                            }
+                            else
+                            {
+                                DestroyImmediate(impact);
+                            }
                         }
-
-                        break;
                     }
                 }
             }
@@ -435,6 +832,8 @@ namespace VanguardBreach.View.Integration
             {
                 StartReload();
             }
+
+            return true;
         }
 
         private void UpdateWeaponSwitch(Keyboard keyboard, Mouse mouse)
@@ -478,14 +877,18 @@ namespace VanguardBreach.View.Integration
 
             _currentWeaponIndex = index;
             _isReloading = false;
+            _autoFireAcquireTimer = 0f;
             if (_weaponViewmodel != null)
             {
                 _weaponViewmodel.EquipWeapon(FirstPersonWeaponViewmodel.FirearmIds[index]);
             }
+
+            RefreshActiveWeaponStats();
         }
 
-        private void EquipWeaponById(string weaponId)
+        public void EquipWeaponById(string weaponId)
         {
+            EnsureInitialized();
             string[] ids = FirstPersonWeaponViewmodel.FirearmIds;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -501,9 +904,10 @@ namespace VanguardBreach.View.Integration
 
         private void OnGUI()
         {
-            WeaponDefinition def = GetActiveWeaponDefinition();
-            string weaponName = def != null ? def.DisplayName : FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex];
-            int clipMax = def != null ? def.ClipSize : 30;
+            string weaponName = _activeWeaponStats != null
+                ? _activeWeaponStats.DisplayName
+                : FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex];
+            int clipMax = GetActiveClipSize();
             string ammoLabel = _isReloading
                 ? weaponName + "  |  RELOADING..."
                 : weaponName + "  |  AMMO " + _weaponAmmo[_currentWeaponIndex] + "/" + clipMax;

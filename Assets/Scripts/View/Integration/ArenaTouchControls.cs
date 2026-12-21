@@ -22,12 +22,19 @@ namespace VanguardBreach.View.Integration
         private bool _tacticalPressed;
         private bool _jumpPressed;
         private bool _jetpackHeld;
+        private bool _adsHeld;
         private bool _grapplePressed;
         private bool _blinkPressed;
         private bool _interactPressed;
 
         public Vector2 MoveInput { get; private set; }
         public bool IsJetpackHeld => _jetpackHeld;
+        public bool IsAdsHeld => _adsHeld;
+
+        public void SetAdsHeldForTest(bool held)
+        {
+            _adsHeld = held;
+        }
 
         private void Awake()
         {
@@ -178,6 +185,7 @@ namespace VanguardBreach.View.Integration
             {
                 _tacticalPressed = true;
             }
+            _adsHeld = GUI.RepeatButton(new Rect(rightX - 3f * (w + 10f), row1Y, w, h), "ADS");
 
             // Traversal actions (upper row)
             bool prevJetHeld = _jetpackHeld;

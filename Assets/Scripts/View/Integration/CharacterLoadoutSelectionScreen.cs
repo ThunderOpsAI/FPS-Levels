@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using FPS.Core.Catalog;
+using FPS.Core.Combat;
 using FPS.Core.Match;
+using FPS.Core.Meta;
 using FPS.Core.Models;
 using TMPro;
 using UnityEngine;
@@ -11,32 +15,85 @@ using VanguardBreach.View.UI;
 namespace VanguardBreach.View.Integration
 {
     /// <summary>
-    /// Boot flow for the available operator and weapon choices. Vanguard is the only
-    /// selectable operator until the remaining operator models are ready.
+    /// Boot flow for required Operator Selection (4 unlocked core operators) and
+    /// CoD-style Loadout & Gunsmith configuration (Primary, Sidearm, Melee, Grenade, Tactical,
+    /// Weapon Level/XP, and 4 attachment slots with live stat bar resolution).
     /// </summary>
     public sealed class CharacterLoadoutSelectionScreen : MonoBehaviour
     {
         private const string StoryScene = "Story01_BreachDrill";
         private const string MultiplayerScene = "MainScene";
+
+        private static readonly string[] CoreOperatorIds =
+        {
+            "op_vanguard", "op_phantom", "op_aegis", "op_pulse"
+        };
+
         private static readonly string[] PrimaryWeaponIds =
         {
             "wpn_ar9_pulse", "wpn_vectork_smg", "wpn_breacher12_shotgun",
             "wpn_longbow_rail", "wpn_thumper_plasma"
         };
-        private static readonly string[] PrimaryWeaponNames =
+
+        private static readonly string[] SidearmWeaponIds =
         {
-            "AR-9 PULSE RIFLE", "VECTOR-K SMG", "BREACHER-12", "LONGBOW RAILGUN", "THUMPER GL"
+            "wpn_magnum_sidearm"
+        };
+
+        private static readonly ModSlotType[] AttachmentSlots =
+        {
+            ModSlotType.Optic,
+            ModSlotType.Barrel,
+            ModSlotType.Magazine,
+            ModSlotType.Signature
         };
 
         private readonly DefaultCatalogRegistry _catalog = new DefaultCatalogRegistry();
         private readonly IAdService _adService = new NoOpAdService();
+
+        private PlayerProfileRecord _profile;
         private GameMode _mode;
         private GameMode _lastMultiplayerMode = GameMode.TeamDeathmatch;
         private int _storyMissionIndex;
+
+        private string _selectedOperatorId = string.Empty;
+        private bool _hasExplicitOperatorSelection;
+        private bool _isGunsmithTabActive;
+
         private int _weaponIndex;
+        private int _sidearmIndex;
+        private int _meleeIndex;
+        private int _grenadeIndex;
+        private int _tacticalIndex;
+
+        private IReadOnlyList<EquipmentDefinition> _meleeCatalog;
+        private IReadOnlyList<EquipmentDefinition> _grenadeCatalog;
+        private IReadOnlyList<EquipmentDefinition> _tacticalCatalog;
+
+        private readonly Dictionary<ModSlotType, int> _slotPreviewIndex = new Dictionary<ModSlotType, int>();
+        private readonly Dictionary<ModSlotType, TMP_Text> _slotTexts = new Dictionary<ModSlotType, TMP_Text>();
+        private readonly Dictionary<string, Button> _operatorButtons = new Dictionary<string, Button>(StringComparer.Ordinal);
+        private readonly Dictionary<string, TMP_Text> _operatorCardTexts = new Dictionary<string, TMP_Text>(StringComparer.Ordinal);
+
+        private GameObject _operatorsPanel;
+        private GameObject _gunsmithPanel;
+        private Button _operatorsTabButton;
+        private Button _gunsmithTabButton;
+
+        private OperatorShowcasePreview _showcasePreview;
+        private TMP_Text _turntableHintText;
+        private TMP_Text _abilitySummaryText;
+
         private TMP_Text _modeText;
         private TMP_Text _weaponText;
+        private TMP_Text _sidearmText;
+        private TMP_Text _meleeText;
+        private TMP_Text _grenadeText;
+        private TMP_Text _tacticalText;
+        private TMP_Text _weaponLevelText;
+        private Image _weaponXpBarFill;
         private TMP_Text _statusText;
+
         private Image _dmgBarFill;
         private Image _rateBarFill;
         private Image _rangeBarFill;
@@ -49,12 +106,21 @@ namespace VanguardBreach.View.Integration
         private TMP_Text _accuracyValueText;
         private TMP_Text _recoilValueText;
         private TMP_Text _magValueText;
+
         private Button _missionButton;
         private TMP_Text _missionButtonLabel;
         private Button _storyButton;
         private Button _multiplayerButton;
+        private Button _deployButton;
+        private TMP_Text _deployButtonLabel;
 
         public GameMode SelectedMode => _mode;
+        public string SelectedOperatorId => _selectedOperatorId;
+        public bool HasExplicitOperatorSelection => _hasExplicitOperatorSelection;
+        public bool IsDeployEnabled => _deployButton != null && _deployButton.interactable;
+        public string ActivePrimaryWeaponId => PrimaryWeaponIds[_weaponIndex];
+        public bool IsGunsmithTabActive => _isGunsmithTabActive;
+        public OperatorShowcasePreview ShowcasePreview => _showcasePreview;
 
         public static void Open(GameMode initialMode)
         {
@@ -71,89 +137,235 @@ namespace VanguardBreach.View.Integration
 
         private void Build(GameMode initialMode)
         {
+            _profile = PlayerProfileStore.Load();
             _mode = initialMode;
             if (initialMode != GameMode.Story)
             {
                 _lastMultiplayerMode = initialMode;
             }
+
             _storyMissionIndex = Mathf.Clamp(PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0), 0, 1);
-            _weaponIndex = Mathf.Max(0, System.Array.IndexOf(PrimaryWeaponIds,
-                PlayerPrefs.GetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, PrimaryWeaponIds[0])));
+
+            _meleeCatalog = _catalog.GetEquipmentByCategory(EquipmentCategory.Melee);
+            _grenadeCatalog = _catalog.GetEquipmentByCategory(EquipmentCategory.Grenade);
+            _tacticalCatalog = _catalog.GetEquipmentByCategory(EquipmentCategory.Tactical);
+
+            _weaponIndex = Mathf.Max(0, Array.IndexOf(PrimaryWeaponIds, _profile.EquippedPrimaryWeaponId));
+            _sidearmIndex = Mathf.Max(0, Array.IndexOf(SidearmWeaponIds, _profile.EquippedSidearmWeaponId));
+            _meleeIndex = FindEquipmentIndex(_meleeCatalog, _profile.EquippedMeleeId);
+            _grenadeIndex = FindEquipmentIndex(_grenadeCatalog, _profile.EquippedGrenadeId);
+            _tacticalIndex = FindEquipmentIndex(_tacticalCatalog, _profile.EquippedTacticalId);
+
+            // Require explicit operator selection each time the screen opens.
+            _selectedOperatorId = string.Empty;
+            _hasExplicitOperatorSelection = false;
 
             Canvas canvas = gameObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.overrideSorting = true;
             canvas.sortingOrder = 100;
-            gameObject.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            GetComponent<CanvasScaler>().referenceResolution = new Vector2(1920f, 1080f);
-            GetComponent<CanvasScaler>().matchWidthOrHeight = 0.5f;
+            CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
             gameObject.AddComponent<GraphicRaycaster>();
 
             Image backdrop = MakeImage("Backdrop", transform, new Color(0.015f, 0.025f, 0.04f, 0.98f),
                 Vector2.zero, Vector2.one);
             backdrop.raycastTarget = true;
 
-            MakeText("Eyebrow", transform, "VANGUARD BREACH     /     OPERATOR CONFIGURATION", 22,
-                new Vector2(0.06f, 0.88f), new Vector2(0.94f, 0.96f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
-            MakeText("Title", transform, "SELECT YOUR OPERATOR", 48,
-                new Vector2(0.06f, 0.77f), new Vector2(0.94f, 0.88f), Color.white, TextAlignmentOptions.Left);
-            _modeText = MakeText("ModeLabel", transform, "", 22,
-                new Vector2(0.06f, 0.68f), new Vector2(0.53f, 0.75f), Color.white, TextAlignmentOptions.Left);
+            MakeText("Eyebrow", transform, "VANGUARD BREACH     /     OPERATOR & GUNSMITH", 22,
+                new Vector2(0.06f, 0.90f), new Vector2(0.94f, 0.96f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
+            MakeText("Title", transform, "DEPLOYMENT CONFIGURATION", 44,
+                new Vector2(0.06f, 0.81f), new Vector2(0.94f, 0.90f), Color.white, TextAlignmentOptions.Left);
+            _modeText = MakeText("ModeLabel", transform, "", 20,
+                new Vector2(0.06f, 0.74f), new Vector2(0.53f, 0.80f), Color.white, TextAlignmentOptions.Left);
 
-            _missionButton = MakeButton("StoryMissionToggle", transform, "MISSION 01", new Vector2(0.54f, 0.68f), new Vector2(0.65f, 0.75f), ToggleStoryMission);
+            _missionButton = MakeButton("StoryMissionToggle", transform, "MISSION 01", new Vector2(0.54f, 0.74f), new Vector2(0.65f, 0.80f), ToggleStoryMission);
             _missionButtonLabel = _missionButton.GetComponentInChildren<TMP_Text>();
-            _storyButton = MakeButton("StoryMode", transform, "SOLO / STORY", new Vector2(0.66f, 0.68f), new Vector2(0.79f, 0.75f), () => SetMode(GameMode.Story));
-            _multiplayerButton = MakeButton("MultiplayerMode", transform, "MULTIPLAYER", new Vector2(0.80f, 0.68f), new Vector2(0.94f, 0.75f), () => SetMode(_lastMultiplayerMode));
+            _storyButton = MakeButton("StoryMode", transform, "SOLO / STORY", new Vector2(0.66f, 0.74f), new Vector2(0.79f, 0.80f), () => SetMode(GameMode.Story));
+            _multiplayerButton = MakeButton("MultiplayerMode", transform, "MULTIPLAYER", new Vector2(0.80f, 0.74f), new Vector2(0.94f, 0.80f), () => SetMode(_lastMultiplayerMode));
 
-            MakeText("RosterHeader", transform, "AVAILABLE OPERATORS", 18,
-                new Vector2(0.06f, 0.59f), new Vector2(0.68f, 0.64f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
+            // Tab Strip
+            _operatorsTabButton = MakeButton("OperatorsTab", transform, "1. OPERATORS (REQUIRED)", new Vector2(0.06f, 0.67f), new Vector2(0.36f, 0.725f), () => SetActiveTab(false));
+            _gunsmithTabButton = MakeButton("GunsmithTab", transform, "2. LOADOUT & GUNSMITH", new Vector2(0.37f, 0.67f), new Vector2(0.68f, 0.725f), () => SetActiveTab(true));
 
-            // 3D Operator Turntable Showcase (Right Panel)
+            // 3D Operator Turntable Showcase (Right Panel - persistent across tabs)
             MakeImage("ShowcasePanel", transform, new Color(0.02f, 0.04f, 0.07f, 0.92f),
-                new Vector2(0.70f, 0.17f), new Vector2(0.94f, 0.64f));
+                new Vector2(0.70f, 0.17f), new Vector2(0.94f, 0.725f));
             var showcaseGo = new GameObject("OperatorTurntableView", typeof(RectTransform), typeof(RawImage));
             showcaseGo.transform.SetParent(transform, false);
             RectTransform showcaseRt = showcaseGo.GetComponent<RectTransform>();
             showcaseRt.anchorMin = new Vector2(0.705f, 0.22f);
-            showcaseRt.anchorMax = new Vector2(0.935f, 0.635f);
+            showcaseRt.anchorMax = new Vector2(0.935f, 0.715f);
             showcaseRt.offsetMin = Vector2.zero;
             showcaseRt.offsetMax = Vector2.zero;
-            OperatorShowcasePreview.Attach(showcaseGo.GetComponent<RawImage>());
-            MakeText("TurntableHint", transform, "DRAG TO ORBIT  //  VANGUARD", 14,
+            _showcasePreview = OperatorShowcasePreview.Attach(showcaseGo.GetComponent<RawImage>());
+            _turntableHintText = MakeText("TurntableHint", transform, "DRAG TO ORBIT  //  SELECT OPERATOR", 14,
                 new Vector2(0.70f, 0.175f), new Vector2(0.94f, 0.215f), new Color(0.45f, 0.72f, 0.88f), TextAlignmentOptions.Center);
 
-            // Operator Cards (Left 4-column grid)
-            MakeCard("VanguardCard", transform, "VANGUARD\nASSAULT / ENTRY\nSELECTED", new Vector2(0.06f, 0.40f), new Vector2(0.205f, 0.57f), true);
-            MakeCard("PhantomCard", transform, "PHANTOM\nRECON / FLANKER\nLOCKED", new Vector2(0.22f, 0.40f), new Vector2(0.365f, 0.57f), false);
-            MakeCard("AegisCard", transform, "AEGIS\nHEAVY / ANCHOR\nLOCKED", new Vector2(0.38f, 0.40f), new Vector2(0.525f, 0.57f), false);
-            MakeCard("PulseCard", transform, "PULSE\nCOMBAT MEDIC\nLOCKED", new Vector2(0.54f, 0.40f), new Vector2(0.68f, 0.57f), false);
+            BuildOperatorsPanel();
+            BuildGunsmithPanel();
 
-            MakeText("AbilitySummary", transform, "TACTICAL ABILITY:  BREACH CHARGE  //  KINETIC ENTRY & STUN", 16,
+            _statusText = MakeText("Status", transform, "SELECT AN OPERATOR TO ENABLE DEPLOY", 18,
+                new Vector2(0.06f, 0.04f), new Vector2(0.58f, 0.10f), new Color(1f, 0.68f, 0.32f), TextAlignmentOptions.Left);
+            MakeButton("RewardedAd", transform, "SUPPLY AD", new Vector2(0.60f, 0.04f), new Vector2(0.71f, 0.12f), RequestRewardedSupplyAd);
+            MakeButton("Back", transform, "BACK", new Vector2(0.72f, 0.04f), new Vector2(0.82f, 0.12f), () => Destroy(gameObject));
+            _deployButton = MakeButton("Continue", transform, "PICK OPERATOR", new Vector2(0.83f, 0.04f), new Vector2(0.94f, 0.12f), Continue);
+            _deployButtonLabel = _deployButton.GetComponentInChildren<TMP_Text>();
+
+            SyncSlotPreviewIndicesFromProfile();
+            SetActiveTab(false);
+            UpdateLabels();
+        }
+
+        private void BuildOperatorsPanel()
+        {
+            _operatorsPanel = new GameObject("OperatorsPanel", typeof(RectTransform));
+            _operatorsPanel.transform.SetParent(transform, false);
+            RectTransform rt = _operatorsPanel.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            MakeText("RosterHeader", _operatorsPanel.transform, "CORE ROSTER  —  ALL 4 OPERATORS UNLOCKED", 18,
+                new Vector2(0.06f, 0.60f), new Vector2(0.68f, 0.65f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
+
+            float cardWidth = 0.145f;
+            float gap = 0.015f;
+            for (int i = 0; i < CoreOperatorIds.Length; i++)
+            {
+                string opId = CoreOperatorIds[i];
+                float xMin = 0.06f + i * (cardWidth + gap);
+                float xMax = xMin + cardWidth;
+
+                Button cardBtn = MakeButton(
+                    $"OperatorCard_{opId}",
+                    _operatorsPanel.transform,
+                    FormatOperatorCardText(opId, selected: false),
+                    new Vector2(xMin, 0.40f),
+                    new Vector2(xMax, 0.59f),
+                    () => SelectOperator(opId));
+
+                TMP_Text label = cardBtn.GetComponentInChildren<TMP_Text>();
+                label.fontSize = 16;
+                _operatorButtons[opId] = cardBtn;
+                _operatorCardTexts[opId] = label;
+            }
+
+            _abilitySummaryText = MakeText("AbilitySummary", _operatorsPanel.transform,
+                "TACTICAL ABILITY:  PICK AN OPERATOR ABOVE TO INSPECT KIT", 16,
                 new Vector2(0.06f, 0.335f), new Vector2(0.68f, 0.385f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
 
-            MakeText("LoadoutHeader", transform, "PRIMARY WEAPON", 18,
-                new Vector2(0.06f, 0.27f), new Vector2(0.30f, 0.32f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
-            MakeButton("PreviousWeapon", transform, "PREV", new Vector2(0.06f, 0.18f), new Vector2(0.11f, 0.26f), () => CycleWeapon(-1));
-            _weaponText = MakeText("WeaponName", transform, "", 24,
+            // Quick Primary preview on Operators tab as well
+            MakeText("QuickPrimaryHeader", _operatorsPanel.transform, "EQUIPPED PRIMARY WEAPON", 16,
+                new Vector2(0.06f, 0.27f), new Vector2(0.45f, 0.315f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
+            MakeButton("QuickPrevWeapon", _operatorsPanel.transform, "PREV", new Vector2(0.06f, 0.18f), new Vector2(0.11f, 0.26f), () => CycleWeapon(-1));
+            _weaponText = MakeText("WeaponName", _operatorsPanel.transform, "", 22,
                 new Vector2(0.12f, 0.18f), new Vector2(0.38f, 0.26f), Color.white, TextAlignmentOptions.Center);
-            MakeButton("NextWeapon", transform, "NEXT", new Vector2(0.39f, 0.18f), new Vector2(0.44f, 0.26f), () => CycleWeapon(1));
+            MakeButton("QuickNextWeapon", _operatorsPanel.transform, "NEXT", new Vector2(0.39f, 0.18f), new Vector2(0.44f, 0.26f), () => CycleWeapon(1));
+        }
 
-            // Weapon Stat Bars (ROF, DMG, RANGE, ACCURACY, RECOIL, MAG SIZE)
-            CreateStatBar("DmgStat", "DMG", new Vector2(0.47f, 0.245f), new Vector2(0.68f, 0.275f), out _dmgBarFill, out _dmgValueText);
-            CreateStatBar("RateStat", "ROF", new Vector2(0.47f, 0.210f), new Vector2(0.68f, 0.240f), out _rateBarFill, out _rateValueText);
-            CreateStatBar("RangeStat", "RANGE", new Vector2(0.47f, 0.175f), new Vector2(0.68f, 0.205f), out _rangeBarFill, out _rangeValueText);
-            CreateStatBar("AccuracyStat", "ACCURACY", new Vector2(0.71f, 0.245f), new Vector2(0.92f, 0.275f), out _accuracyBarFill, out _accuracyValueText);
-            CreateStatBar("RecoilStat", "RECOIL", new Vector2(0.71f, 0.210f), new Vector2(0.92f, 0.240f), out _recoilBarFill, out _recoilValueText);
-            CreateStatBar("MagStat", "MAG SIZE", new Vector2(0.71f, 0.175f), new Vector2(0.92f, 0.205f), out _magBarFill, out _magValueText);
+        private void BuildGunsmithPanel()
+        {
+            _gunsmithPanel = new GameObject("GunsmithPanel", typeof(RectTransform));
+            _gunsmithPanel.transform.SetParent(transform, false);
+            RectTransform rt = _gunsmithPanel.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
 
-            MakeText("Sidearm", transform, "SIDEARM:  KESTREL .44  //  DEFAULT", 18,
-                new Vector2(0.06f, 0.105f), new Vector2(0.68f, 0.155f), new Color(0.72f, 0.78f, 0.82f), TextAlignmentOptions.Left);
-            _statusText = MakeText("Status", transform, "", 18,
-                new Vector2(0.06f, 0.04f), new Vector2(0.60f, 0.09f), new Color(1f, 0.52f, 0.4f), TextAlignmentOptions.Left);
-            MakeButton("Back", transform, "BACK", new Vector2(0.72f, 0.04f), new Vector2(0.82f, 0.12f), () => Destroy(gameObject));
-            MakeButton("RewardedAd", transform, "SUPPLY AD", new Vector2(0.60f, 0.04f), new Vector2(0.71f, 0.12f), RequestRewardedSupplyAd);
-            MakeButton("Continue", transform, "DEPLOY", new Vector2(0.83f, 0.04f), new Vector2(0.94f, 0.12f), Continue);
+            // Weapon Level & XP Bar
+            _weaponLevelText = MakeText("WeaponLevelText", _gunsmithPanel.transform, "LVL 1  //  0 / 100 XP", 16,
+                new Vector2(0.06f, 0.61f), new Vector2(0.36f, 0.655f), new Color(0.95f, 0.78f, 0.28f), TextAlignmentOptions.Left);
+            MakeImage("WeaponXpTrack", _gunsmithPanel.transform, new Color(0.08f, 0.13f, 0.19f, 0.95f),
+                new Vector2(0.37f, 0.625f), new Vector2(0.68f, 0.645f));
+            _weaponXpBarFill = MakeImage("WeaponXpFill", _gunsmithPanel.transform, new Color(0.95f, 0.72f, 0.18f, 1f),
+                new Vector2(0.37f, 0.625f), new Vector2(0.68f, 0.645f));
+            _weaponXpBarFill.type = Image.Type.Filled;
+            _weaponXpBarFill.fillMethod = Image.FillMethod.Horizontal;
 
+            // Left column: 5 Loadout Slots (Primary, Sidearm, Melee, Grenade, Tactical)
+            CreateSelectorRow("PrimaryRow", _gunsmithPanel.transform, 0.545f, "PRIMARY",
+                () => CycleWeapon(-1), () => CycleWeapon(1), out TMP_Text primaryRowText);
+            _gunsmithPrimaryText = primaryRowText;
+
+            CreateSelectorRow("SidearmRow", _gunsmithPanel.transform, 0.485f, "SIDEARM",
+                () => CycleSidearm(-1), () => CycleSidearm(1), out _sidearmText);
+
+            CreateSelectorRow("MeleeRow", _gunsmithPanel.transform, 0.425f, "MELEE",
+                () => CycleMelee(-1), () => CycleMelee(1), out _meleeText);
+
+            CreateSelectorRow("GrenadeRow", _gunsmithPanel.transform, 0.365f, "GRENADE",
+                () => CycleGrenade(-1), () => CycleGrenade(1), out _grenadeText);
+
+            CreateSelectorRow("TacticalRow", _gunsmithPanel.transform, 0.305f, "TACTICAL",
+                () => CycleTactical(-1), () => CycleTactical(1), out _tacticalText);
+
+            // Right-of-loadout column: 4 Attachment Slots (Optic, Barrel, Magazine, Signature)
+            MakeText("AttachmentsHeader", _gunsmithPanel.transform, "GUNSMITH ATTACHMENTS (4 SLOTS)", 15,
+                new Vector2(0.38f, 0.565f), new Vector2(0.68f, 0.605f), new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
+
+            float[] slotYs = { 0.50f, 0.435f, 0.37f, 0.305f };
+            for (int i = 0; i < AttachmentSlots.Length; i++)
+            {
+                ModSlotType slot = AttachmentSlots[i];
+                CreateAttachmentRow(slot, slotYs[i]);
+            }
+
+            // Weapon Stat Bars (bottom half of left+center area, shared nicely)
+            CreateStatBar("DmgStat", _gunsmithPanel.transform, "DMG", new Vector2(0.06f, 0.245f), new Vector2(0.35f, 0.275f), out _dmgBarFill, out _dmgValueText);
+            CreateStatBar("RateStat", _gunsmithPanel.transform, "ROF", new Vector2(0.06f, 0.210f), new Vector2(0.35f, 0.240f), out _rateBarFill, out _rateValueText);
+            CreateStatBar("RangeStat", _gunsmithPanel.transform, "RANGE", new Vector2(0.06f, 0.175f), new Vector2(0.35f, 0.205f), out _rangeBarFill, out _rangeValueText);
+            CreateStatBar("AccuracyStat", _gunsmithPanel.transform, "ACCURACY", new Vector2(0.38f, 0.245f), new Vector2(0.68f, 0.275f), out _accuracyBarFill, out _accuracyValueText);
+            CreateStatBar("RecoilStat", _gunsmithPanel.transform, "RECOIL", new Vector2(0.38f, 0.210f), new Vector2(0.68f, 0.240f), out _recoilBarFill, out _recoilValueText);
+            CreateStatBar("MagStat", _gunsmithPanel.transform, "MAG SIZE", new Vector2(0.38f, 0.175f), new Vector2(0.68f, 0.205f), out _magBarFill, out _magValueText);
+        }
+
+        private TMP_Text _gunsmithPrimaryText;
+
+        private void CreateSelectorRow(
+            string name,
+            Transform parent,
+            float yMin,
+            string label,
+            UnityEngine.Events.UnityAction onPrev,
+            UnityEngine.Events.UnityAction onNext,
+            out TMP_Text valueText)
+        {
+            MakeText(name + "_Label", parent, label, 13, new Vector2(0.06f, yMin), new Vector2(0.13f, yMin + 0.05f),
+                new Color(0.54f, 0.67f, 0.76f), TextAlignmentOptions.Left);
+            MakeButton(name + "_Prev", parent, "<", new Vector2(0.135f, yMin), new Vector2(0.165f, yMin + 0.05f), onPrev);
+            valueText = MakeText(name + "_Value", parent, "", 14, new Vector2(0.17f, yMin), new Vector2(0.325f, yMin + 0.05f),
+                Color.white, TextAlignmentOptions.Center);
+            MakeButton(name + "_Next", parent, ">", new Vector2(0.33f, yMin), new Vector2(0.36f, yMin + 0.05f), onNext);
+        }
+
+        private void CreateAttachmentRow(ModSlotType slot, float yMin)
+        {
+            string slotName = slot.ToString().ToUpperInvariant();
+            MakeButton($"Slot_{slot}_Prev", _gunsmithPanel.transform, "<",
+                new Vector2(0.38f, yMin), new Vector2(0.41f, yMin + 0.055f),
+                () => TryCycleOrEquipAttachment(slot, -1));
+
+            TMP_Text slotText = MakeText($"Slot_{slot}_Text", _gunsmithPanel.transform, slotName, 13,
+                new Vector2(0.415f, yMin), new Vector2(0.645f, yMin + 0.055f), Color.white, TextAlignmentOptions.Center);
+            _slotTexts[slot] = slotText;
+
+            MakeButton($"Slot_{slot}_Next", _gunsmithPanel.transform, ">",
+                new Vector2(0.65f, yMin), new Vector2(0.68f, yMin + 0.055f),
+                () => TryCycleOrEquipAttachment(slot, 1));
+        }
+
+        public void SetActiveTab(bool gunsmithTab)
+        {
+            _isGunsmithTabActive = gunsmithTab;
+            if (_operatorsPanel != null) _operatorsPanel.SetActive(!gunsmithTab);
+            if (_gunsmithPanel != null) _gunsmithPanel.SetActive(gunsmithTab);
+            SetButtonSelected(_operatorsTabButton, !gunsmithTab);
+            SetButtonSelected(_gunsmithTabButton, gunsmithTab);
             UpdateLabels();
         }
 
@@ -164,11 +376,201 @@ namespace VanguardBreach.View.Integration
             {
                 _lastMultiplayerMode = mode;
             }
-            if (_statusText != null)
+            if (_statusText != null && _hasExplicitOperatorSelection)
             {
                 _statusText.text = string.Empty;
             }
             UpdateLabels();
+        }
+
+        public void SelectOperator(string operatorId)
+        {
+            if (string.IsNullOrEmpty(operatorId) || Array.IndexOf(CoreOperatorIds, operatorId) < 0)
+            {
+                return;
+            }
+
+            _selectedOperatorId = operatorId;
+            _hasExplicitOperatorSelection = true;
+
+            if (_profile != null)
+            {
+                _profile.EquippedOperatorId = operatorId;
+                PlayerProfileStore.Save(_profile);
+            }
+
+            if (_catalog.TryGetOperator(operatorId, out OperatorDefinition opDef))
+            {
+                if (_abilitySummaryText != null)
+                {
+                    _abilitySummaryText.text =
+                        $"TACTICAL ABILITY:  {opDef.TacticalAbility.DisplayName.ToUpperInvariant()}  //  {opDef.TacticalAbility.Description.ToUpperInvariant()}";
+                }
+
+                if (_turntableHintText != null)
+                {
+                    _turntableHintText.text =
+                        $"DRAG TO ORBIT  //  {opDef.DisplayName.ToUpperInvariant()} ({opDef.Role.ToString().ToUpperInvariant()})";
+                }
+
+                if (_showcasePreview != null &&
+                    ColorUtility.TryParseHtmlString(opDef.AccentColorHex, out Color accent))
+                {
+                    _showcasePreview.SetOperatorAccent(accent);
+                }
+            }
+
+            if (_statusText != null)
+            {
+                _statusText.text = string.Empty;
+            }
+
+            UpdateLabels();
+        }
+
+        public void SelectPrimaryWeapon(string weaponId)
+        {
+            int idx = Array.IndexOf(PrimaryWeaponIds, weaponId);
+            if (idx < 0)
+            {
+                return;
+            }
+
+            _weaponIndex = idx;
+            SaveLoadoutToProfile();
+            SyncSlotPreviewIndicesFromProfile();
+            UpdateLabels();
+        }
+
+        public void CycleSidearm(int direction)
+        {
+            _sidearmIndex = (_sidearmIndex + direction + SidearmWeaponIds.Length) % SidearmWeaponIds.Length;
+            SaveLoadoutToProfile();
+            UpdateLabels();
+        }
+
+        public void CycleMelee(int direction)
+        {
+            if (_meleeCatalog.Count == 0) return;
+            _meleeIndex = (_meleeIndex + direction + _meleeCatalog.Count) % _meleeCatalog.Count;
+            SaveLoadoutToProfile();
+            UpdateLabels();
+        }
+
+        public void CycleGrenade(int direction)
+        {
+            if (_grenadeCatalog.Count == 0) return;
+            _grenadeIndex = (_grenadeIndex + direction + _grenadeCatalog.Count) % _grenadeCatalog.Count;
+            SaveLoadoutToProfile();
+            UpdateLabels();
+        }
+
+        public void CycleTactical(int direction)
+        {
+            if (_tacticalCatalog.Count == 0) return;
+            _tacticalIndex = (_tacticalIndex + direction + _tacticalCatalog.Count) % _tacticalCatalog.Count;
+            SaveLoadoutToProfile();
+            UpdateLabels();
+        }
+
+        /// <summary>
+        /// Cycles the previewed mod for <paramref name="slot"/> on the active primary weapon.
+        /// Index 0 = NONE; Indices 1..N = available mods. Unlocked mods are immediately equipped &amp; saved.
+        /// </summary>
+        public bool TryCycleOrEquipAttachment(ModSlotType slot, int direction)
+        {
+            string weaponId = ActivePrimaryWeaponId;
+            IReadOnlyList<WeaponAttachmentMod> mods = _catalog.GetModsForWeaponSlot(weaponId, slot);
+            int totalOptions = mods.Count + 1; // 0 = NONE
+
+            _slotPreviewIndex.TryGetValue(slot, out int current);
+            int next = (current + direction + totalOptions) % totalOptions;
+            _slotPreviewIndex[slot] = next;
+
+            bool equipped = false;
+            if (next == 0)
+            {
+                _profile.SetEquippedMod(weaponId, slot, string.Empty);
+                PlayerProfileStore.Save(_profile);
+                equipped = true;
+            }
+            else
+            {
+                WeaponAttachmentMod mod = mods[next - 1];
+                int weaponXp = _profile.GetWeaponXp(weaponId);
+                if (WeaponProgressionTrack.IsModUnlocked(mod.Id, weaponXp))
+                {
+                    _profile.SetEquippedMod(weaponId, slot, mod.Id);
+                    PlayerProfileStore.Save(_profile);
+                    equipped = true;
+                }
+            }
+
+            UpdateLabels();
+            return equipped;
+        }
+
+        public string GetAttachmentStatusText(ModSlotType slot)
+        {
+            string weaponId = ActivePrimaryWeaponId;
+            IReadOnlyList<WeaponAttachmentMod> mods = _catalog.GetModsForWeaponSlot(weaponId, slot);
+            _slotPreviewIndex.TryGetValue(slot, out int idx);
+
+            string slotPrefix = slot.ToString().ToUpperInvariant();
+            if (idx <= 0 || idx > mods.Count)
+            {
+                return $"{slotPrefix}: NONE";
+            }
+
+            WeaponAttachmentMod mod = mods[idx - 1];
+            int weaponXp = _profile.GetWeaponXp(weaponId);
+            int reqLevel = WeaponProgressionTrack.GetRequiredLevel(mod.Id);
+            bool unlocked = WeaponProgressionTrack.IsModUnlocked(mod.Id, weaponXp);
+            bool isEquipped = string.Equals(_profile.GetEquippedMod(weaponId, slot), mod.Id, StringComparison.Ordinal);
+
+            string state = !unlocked
+                ? $"LOCKED (LVL {reqLevel})"
+                : (isEquipped ? "EQUIPPED" : "UNLOCKED");
+            return $"{slotPrefix}: {mod.DisplayName} [{state}]";
+        }
+
+        private void SyncSlotPreviewIndicesFromProfile()
+        {
+            string weaponId = ActivePrimaryWeaponId;
+            for (int i = 0; i < AttachmentSlots.Length; i++)
+            {
+                ModSlotType slot = AttachmentSlots[i];
+                string equippedModId = _profile.GetEquippedMod(weaponId, slot);
+                int idx = 0;
+                if (!string.IsNullOrEmpty(equippedModId))
+                {
+                    IReadOnlyList<WeaponAttachmentMod> mods = _catalog.GetModsForWeaponSlot(weaponId, slot);
+                    for (int m = 0; m < mods.Count; m++)
+                    {
+                        if (string.Equals(mods[m].Id, equippedModId, StringComparison.Ordinal))
+                        {
+                            idx = m + 1;
+                            break;
+                        }
+                    }
+                }
+                _slotPreviewIndex[slot] = idx;
+            }
+        }
+
+        private void SaveLoadoutToProfile()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            _profile.EquippedPrimaryWeaponId = ActivePrimaryWeaponId;
+            _profile.EquippedSidearmWeaponId = SidearmWeaponIds[_sidearmIndex];
+            if (_meleeCatalog.Count > 0) _profile.EquippedMeleeId = _meleeCatalog[_meleeIndex].Id;
+            if (_grenadeCatalog.Count > 0) _profile.EquippedGrenadeId = _grenadeCatalog[_grenadeIndex].Id;
+            if (_tacticalCatalog.Count > 0) _profile.EquippedTacticalId = _tacticalCatalog[_tacticalIndex].Id;
+            PlayerProfileStore.Save(_profile);
         }
 
         private void ToggleStoryMission()
@@ -180,29 +582,115 @@ namespace VanguardBreach.View.Integration
         private void CycleWeapon(int direction)
         {
             _weaponIndex = (_weaponIndex + direction + PrimaryWeaponIds.Length) % PrimaryWeaponIds.Length;
+            SaveLoadoutToProfile();
+            SyncSlotPreviewIndicesFromProfile();
             UpdateLabels();
         }
 
         private void UpdateLabels()
         {
             bool story = _mode == GameMode.Story;
-            _modeText.text = FormatModeLabel(_mode, _storyMissionIndex);
-            _weaponText.text = PrimaryWeaponNames[_weaponIndex];
-            if (_missionButton != null)
+            if (_modeText != null) _modeText.text = FormatModeLabel(_mode, _storyMissionIndex);
+
+            _catalog.TryGetWeapon(ActivePrimaryWeaponId, out WeaponDefinition primaryDef);
+            string primaryName = primaryDef != null ? primaryDef.DisplayName.ToUpperInvariant() : ActivePrimaryWeaponId;
+            if (_weaponText != null) _weaponText.text = primaryName;
+            if (_gunsmithPrimaryText != null) _gunsmithPrimaryText.text = primaryName;
+
+            if (_sidearmText != null)
             {
-                _missionButton.gameObject.SetActive(story);
+                _catalog.TryGetWeapon(SidearmWeaponIds[_sidearmIndex], out WeaponDefinition sidearmDef);
+                _sidearmText.text = sidearmDef != null ? sidearmDef.DisplayName.ToUpperInvariant() : SidearmWeaponIds[_sidearmIndex];
             }
-            if (_missionButtonLabel != null)
-            {
-                _missionButtonLabel.text = _storyMissionIndex == 1 ? "MISSION 02" : "MISSION 01";
-            }
+            if (_meleeText != null && _meleeCatalog.Count > 0) _meleeText.text = _meleeCatalog[_meleeIndex].DisplayName.ToUpperInvariant();
+            if (_grenadeText != null && _grenadeCatalog.Count > 0) _grenadeText.text = _grenadeCatalog[_grenadeIndex].DisplayName.ToUpperInvariant();
+            if (_tacticalText != null && _tacticalCatalog.Count > 0) _tacticalText.text = _tacticalCatalog[_tacticalIndex].DisplayName.ToUpperInvariant();
+
+            if (_missionButton != null) _missionButton.gameObject.SetActive(story);
+            if (_missionButtonLabel != null) _missionButtonLabel.text = _storyMissionIndex == 1 ? "MISSION 02" : "MISSION 01";
+
             SetButtonSelected(_storyButton, story);
             SetButtonSelected(_multiplayerButton, !story);
+
+            // Operator cards
+            for (int i = 0; i < CoreOperatorIds.Length; i++)
+            {
+                string opId = CoreOperatorIds[i];
+                bool isSelected = _hasExplicitOperatorSelection && string.Equals(_selectedOperatorId, opId, StringComparison.Ordinal);
+                if (_operatorButtons.TryGetValue(opId, out Button btn))
+                {
+                    SetButtonSelected(btn, isSelected);
+                }
+                if (_operatorCardTexts.TryGetValue(opId, out TMP_Text cardText))
+                {
+                    cardText.text = FormatOperatorCardText(opId, isSelected);
+                }
+            }
+
+            // Deploy gate
+            if (_deployButton != null)
+            {
+                _deployButton.interactable = _hasExplicitOperatorSelection;
+                SetButtonSelected(_deployButton, _hasExplicitOperatorSelection);
+            }
+            if (_deployButtonLabel != null)
+            {
+                _deployButtonLabel.text = _hasExplicitOperatorSelection ? "DEPLOY" : "PICK OPERATOR";
+            }
+
+            // Weapon XP & Level bar
+            int weaponXp = _profile != null ? _profile.GetWeaponXp(ActivePrimaryWeaponId) : 0;
+            WeaponProgressionTrack.GetLevelProgress(weaponXp, out int lvl, out int curLvlXp, out int nextLvlXp);
+            if (_weaponLevelText != null)
+            {
+                _weaponLevelText.text = lvl >= WeaponProgressionTrack.MaxLevel
+                    ? $"LVL {lvl}  //  MAX LEVEL ({weaponXp} XP)"
+                    : $"LVL {lvl}  //  {weaponXp} / {nextLvlXp} XP";
+            }
+            if (_weaponXpBarFill != null)
+            {
+                float span = Mathf.Max(1, nextLvlXp - curLvlXp);
+                _weaponXpBarFill.fillAmount = lvl >= WeaponProgressionTrack.MaxLevel
+                    ? 1f
+                    : Mathf.Clamp01((weaponXp - curLvlXp) / span);
+            }
+
+            // Attachment slot labels
+            for (int i = 0; i < AttachmentSlots.Length; i++)
+            {
+                ModSlotType slot = AttachmentSlots[i];
+                if (_slotTexts.TryGetValue(slot, out TMP_Text slotText) && slotText != null)
+                {
+                    slotText.text = GetAttachmentStatusText(slot);
+                }
+            }
+
             UpdateWeaponStatBars();
+        }
+
+        private string FormatOperatorCardText(string operatorId, bool selected)
+        {
+            if (_catalog.TryGetOperator(operatorId, out OperatorDefinition op))
+            {
+                string status = selected ? "SELECTED" : "UNLOCKED";
+                return $"{op.DisplayName.ToUpperInvariant()}\n{op.Role.ToString().ToUpperInvariant()}\n[{status}]";
+            }
+            return operatorId.ToUpperInvariant();
+        }
+
+        private static int FindEquipmentIndex(IReadOnlyList<EquipmentDefinition> list, string id)
+        {
+            if (list == null || string.IsNullOrEmpty(id)) return 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].Id, id, StringComparison.Ordinal)) return i;
+            }
+            return 0;
         }
 
         private void CreateStatBar(
             string name,
+            Transform parent,
             string label,
             Vector2 min,
             Vector2 max,
@@ -210,7 +698,7 @@ namespace VanguardBreach.View.Integration
             out TMP_Text valueText)
         {
             var row = new GameObject(name, typeof(RectTransform));
-            row.transform.SetParent(transform, false);
+            row.transform.SetParent(parent, false);
             RectTransform rt = row.GetComponent<RectTransform>();
             rt.anchorMin = min;
             rt.anchorMax = max;
@@ -241,9 +729,20 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
-            string weaponId = PrimaryWeaponIds[_weaponIndex];
+            string weaponId = ActivePrimaryWeaponId;
             _catalog.TryGetWeapon(weaponId, out WeaponDefinition def);
-            WeaponStatReadout readout = WeaponStatPanelFormatter.Format(def);
+
+            WeaponStatReadout readout;
+            if (def != null && _profile != null)
+            {
+                IReadOnlyList<WeaponAttachmentMod> equippedMods = _profile.ResolveEquippedMods(weaponId, _catalog, requireUnlocked: true);
+                ResolvedWeaponStats resolved = WeaponStatResolver.Resolve(def, equippedMods);
+                readout = WeaponStatPanelFormatter.Format(resolved);
+            }
+            else
+            {
+                readout = WeaponStatPanelFormatter.Format(def);
+            }
 
             _dmgBarFill.fillAmount = readout.DamageNormalized;
             _rateBarFill.fillAmount = readout.RofNormalized;
@@ -297,19 +796,27 @@ namespace VanguardBreach.View.Integration
 
         private void Continue()
         {
+            if (!_hasExplicitOperatorSelection || string.IsNullOrEmpty(_selectedOperatorId))
+            {
+                if (_statusText != null)
+                {
+                    _statusText.text = "SELECT AN OPERATOR BEFORE DEPLOYING.";
+                }
+                return;
+            }
+
             string targetScene = _mode == GameMode.Story && Application.CanStreamedLevelBeLoaded(StoryScene)
                 ? StoryScene
                 : MultiplayerScene;
+
             PlayerPrefs.SetInt(StudioBootstrap.SelectedGameModePrefKey, (int)_mode);
             PlayerPrefs.SetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, _storyMissionIndex);
-            PlayerPrefs.SetString(StudioBootstrap.SelectedOperatorPrefKey, "op_vanguard");
-            PlayerPrefs.SetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, PrimaryWeaponIds[_weaponIndex]);
-            PlayerPrefs.SetString(StudioBootstrap.SelectedSidearmPrefKey, "wpn_magnum_sidearm");
-            PlayerPrefs.Save();
+            _profile.EquippedOperatorId = _selectedOperatorId;
+            SaveLoadoutToProfile();
 
             if (!Application.CanStreamedLevelBeLoaded(targetScene))
             {
-                _statusText.text = $"Selection saved. {targetScene} is missing from Build Settings, so the game cannot continue yet.";
+                _statusText.text = $"Selection saved ({_selectedOperatorId}). {targetScene} is missing from Build Settings, so the game cannot continue yet.";
                 return;
             }
 
@@ -334,8 +841,8 @@ namespace VanguardBreach.View.Integration
             MatchmakingQueueOverlay.StartSearch(
                 _mode,
                 targetScene,
-                "op_vanguard",
-                PrimaryWeaponIds[_weaponIndex],
+                _selectedOperatorId,
+                ActivePrimaryWeaponId,
                 scene => SceneManager.LoadScene(scene));
         }
 
@@ -387,55 +894,15 @@ namespace VanguardBreach.View.Integration
             Button button = child.GetComponent<Button>();
             button.targetGraphic = image;
             button.onClick.AddListener(action);
-            MakeText("Label", child.transform, label, 18, Vector2.zero, Vector2.one, Color.white, TextAlignmentOptions.Center);
+            MakeText("Label", child.transform, label, 16, Vector2.zero, Vector2.one, Color.white, TextAlignmentOptions.Center);
             return button;
-        }
-
-        private Image MakeCard(string name, Transform parent, string text, Vector2 min, Vector2 max, bool selected)
-        {
-            var child = new GameObject(name, typeof(RectTransform), typeof(Image));
-            child.transform.SetParent(parent, false);
-            RectTransform rect = child.GetComponent<RectTransform>();
-            rect.anchorMin = min;
-            rect.anchorMax = max;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            Image image = child.GetComponent<Image>();
-            image.color = selected ? new Color(0.05f, 0.30f, 0.42f, 1f) : new Color(0.025f, 0.03f, 0.04f, 1f);
-            MakeText("OperatorName", child.transform, text, selected ? 14 : 18,
-                selected ? new Vector2(0.04f, 0.02f) : new Vector2(0.06f, 0.05f),
-                selected ? new Vector2(0.96f, 0.34f) : new Vector2(0.94f, 0.95f),
-                selected ? Color.white : new Color(0.36f, 0.39f, 0.42f), TextAlignmentOptions.Center);
-            return image;
-        }
-
-        private void AddVanguardPreview(Transform parent)
-        {
-            Texture2D preview = Resources.Load<Texture2D>("Selection/Vanguard_preview_front");
-            if (preview == null)
-            {
-                return;
-            }
-
-            var child = new GameObject("VanguardGeneratedModelPreview", typeof(RectTransform), typeof(RawImage));
-            child.transform.SetParent(parent, false);
-            RectTransform rect = child.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.12f, 0.38f);
-            rect.anchorMax = new Vector2(0.88f, 0.94f);
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            RawImage image = child.GetComponent<RawImage>();
-            image.texture = preview;
-            image.color = Color.white;
-            image.raycastTarget = false;
-            image.uvRect = new Rect(0f, 0f, 1f, 1f);
         }
 
         private static void SetButtonSelected(Button button, bool selected)
         {
-            if (button != null)
+            if (button != null && button.targetGraphic is Image img)
             {
-                button.GetComponent<Image>().color = selected
+                img.color = selected
                     ? new Color(0.05f, 0.48f, 0.66f, 1f)
                     : new Color(0.08f, 0.25f, 0.34f, 1f);
             }

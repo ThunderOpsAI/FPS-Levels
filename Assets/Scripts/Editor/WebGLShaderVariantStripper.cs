@@ -27,10 +27,13 @@ namespace VanguardBreach.Editor
             "_MAIN_LIGHT_SHADOWS_SCREEN", "_MAIN_LIGHT_SHADOWS_CASCADE",
             "_SHADOWS_SOFT", "_SHADOWS_SOFT_LOW", "_SHADOWS_SOFT_MEDIUM", "_SHADOWS_SOFT_HIGH",
             "_DBUFFER_MRT1", "_DBUFFER_MRT2", "_DBUFFER_MRT3",
-            "_REFLECTION_PROBE_BLENDING", "_REFLECTION_PROBE_BOX_PROJECTION",
+            "_REFLECTION_PROBE_BOX_PROJECTION",
             "_REFLECTION_PROBE_ATLAS", "_SCREEN_SPACE_OCCLUSION", "_SCREEN_SPACE_IRRADIANCE",
             "PROBE_VOLUMES_L1", "PROBE_VOLUMES_L2", "PROBE_VOLUMES_OFF",
-            "DEBUG_DISPLAY", "LOD_FADE_CROSSFADE", "EVALUATE_SH_MIXED", "EVALUATE_SH_VERTEX",
+            // Do NOT strip EVALUATE_SH_MIXED / EVALUATE_SH_VERTEX or _REFLECTION_PROBE_BLENDING here:
+            // URP's own ShaderScriptableStripper (order 0) selects the SH mode for WebGL_URP_Asset (m_ShEvalMode=Auto);
+            // stripping them at order 100 wipes URP/Lit ForwardLit to 0 variants, making all walls/floors/roofs invisible.
+            "DEBUG_DISPLAY", "LOD_FADE_CROSSFADE",
 
             // Procedural arena uses RenderSettings.fogMode = Linear (ArenaLevelBuilder) and ExponentialSquared (Level 1 sectors)
             "FOG_EXP",
@@ -123,32 +126,65 @@ namespace VanguardBreach.Editor
             bool isUrpLit = shaderName == "Universal Render Pipeline/Lit" ||
                             shaderName == "Universal Render Pipeline/Simple Lit";
 
-            var stripKeywords = new List<ShaderKeyword>(
-                (StrippedGlobalAndMultiCompileKeywords.Length + StrippedUrpLitUnusedFeatures.Length) * 2);
+            var globalStripKeywords = new List<ShaderKeyword>(StrippedGlobalAndMultiCompileKeywords.Length * 2);
+            AddKeywords(shader, StrippedGlobalAndMultiCompileKeywords, globalStripKeywords);
 
-            AddKeywords(shader, StrippedGlobalAndMultiCompileKeywords, stripKeywords);
+            var localStripKeywords = new List<ShaderKeyword>(StrippedUrpLitUnusedFeatures.Length * 2);
             if (isUrpLit)
             {
-                AddKeywords(shader, StrippedUrpLitUnusedFeatures, stripKeywords);
+                AddKeywords(shader, StrippedUrpLitUnusedFeatures, localStripKeywords);
             }
 
-            for (int i = data.Count - 1; i >= 0; i--)
+            var surviving = new List<ShaderCompilerData>(data.Count);
+            for (int i = 0; i < data.Count; i++)
             {
                 ShaderKeywordSet set = data[i].shaderKeywordSet;
-                for (int j = 0; j < stripKeywords.Count; j++)
+                if (!HasAnyKeyword(set, globalStripKeywords) && !HasAnyKeyword(set, localStripKeywords))
                 {
-                    if (set.IsEnabled(stripKeywords[j]))
+                    surviving.Add(data[i]);
+                }
+            }
+
+            // Safety guard: never allow global keyword stripping to wipe URP/Lit ForwardLit to 0 variants
+            // (which renders every wall, floor, roof, and deck completely invisible in WebGL).
+            if (isUrpLit && surviving.Count == 0 && before > 0 && snippet.passName == "ForwardLit")
+            {
+                for (int i = 0; i < data.Count; i++)
+                {
+                    if (!HasAnyKeyword(data[i].shaderKeywordSet, localStripKeywords))
                     {
-                        data.RemoveAt(i);
-                        break;
+                        surviving.Add(data[i]);
                     }
                 }
+
+                Debug.LogWarning(
+                    $"[WebGLShaderVariantStripper] Global keyword filter would have stripped {shaderName} ({snippet.passName}/{snippet.shaderType}) from {before} to 0 variants! " +
+                    $"Preserved {surviving.Count} variant(s) using local-feature stripping only.");
+            }
+
+            data.Clear();
+            for (int i = 0; i < surviving.Count; i++)
+            {
+                data.Add(surviving[i]);
             }
 
             if (isUrpLit && before > 32)
             {
                 Debug.Log($"[WebGLShaderVariantStripper] {shaderName} ({snippet.passName}/{snippet.shaderType}): {before} -> {data.Count} variants.");
             }
+        }
+
+        private static bool HasAnyKeyword(ShaderKeywordSet set, List<ShaderKeyword> keywords)
+        {
+            for (int j = 0; j < keywords.Count; j++)
+            {
+                if (set.IsEnabled(keywords[j]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void AddKeywords(Shader shader, string[] names, List<ShaderKeyword> target)

@@ -242,7 +242,7 @@ namespace VanguardBreach.Tests.Editor.Art
             dirLight.type = LightType.Directional;
 
             Level1Sector[] sectors = (Level1Sector[])Enum.GetValues(typeof(Level1Sector));
-            Assert.AreEqual(4, sectors.Length);
+            Assert.AreEqual(5, sectors.Length);
 
             var signatures = new HashSet<string>();
             foreach (Level1Sector sector in sectors)

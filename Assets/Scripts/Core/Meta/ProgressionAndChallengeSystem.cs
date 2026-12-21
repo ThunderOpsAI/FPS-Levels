@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using FPS.Core.Catalog;
+using FPS.Core.Models;
 
 namespace FPS.Core.Meta
 {
@@ -383,6 +384,11 @@ namespace FPS.Core.Meta
         public int ScrapBalance { get; set; }
         public string EquippedOperatorId { get; set; } = "op_vanguard";
         public string EquippedBannerId { get; set; } = "banner_starter_vanguard";
+        public string EquippedPrimaryWeaponId { get; set; } = "wpn_ar9_pulse";
+        public string EquippedSidearmWeaponId { get; set; } = "wpn_magnum_sidearm";
+        public string EquippedMeleeId { get; set; } = "mel_arc_tomahawk";
+        public string EquippedGrenadeId { get; set; } = "gren_splitcore_bloom";
+        public string EquippedTacticalId { get; set; } = "tac_viper_lattice";
         public int LastFirstWinDayKey { get; set; }
         public int CurrentMissionStreak { get; set; }
         public int BestMissionStreak { get; set; }
@@ -395,7 +401,93 @@ namespace FPS.Core.Meta
             "banner_starter_vanguard"
         };
         public Dictionary<string, int> OperatorMasteryXp { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+        public Dictionary<string, int> WeaponXp { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+        public Dictionary<string, Dictionary<ModSlotType, string>> EquippedWeaponMods { get; } =
+            new Dictionary<string, Dictionary<ModSlotType, string>>(StringComparer.Ordinal);
         public List<float> HiddenDifficultyHistory { get; } = new List<float>();
+
+        public int GetWeaponXp(string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId)) return 0;
+            return WeaponXp.TryGetValue(weaponId, out int xp) ? Math.Max(0, xp) : 0;
+        }
+
+        public void AddWeaponXp(string weaponId, int deltaXp)
+        {
+            if (string.IsNullOrEmpty(weaponId) || deltaXp <= 0) return;
+            WeaponXp.TryGetValue(weaponId, out int current);
+            WeaponXp[weaponId] = Math.Max(0, current) + deltaXp;
+        }
+
+        public string GetEquippedMod(string weaponId, ModSlotType slot)
+        {
+            if (string.IsNullOrEmpty(weaponId)) return string.Empty;
+            if (!EquippedWeaponMods.TryGetValue(weaponId, out Dictionary<ModSlotType, string> slots))
+            {
+                return string.Empty;
+            }
+
+            return slots.TryGetValue(slot, out string modId) ? modId : string.Empty;
+        }
+
+        public void SetEquippedMod(string weaponId, ModSlotType slot, string modId)
+        {
+            if (string.IsNullOrEmpty(weaponId)) return;
+            if (!EquippedWeaponMods.TryGetValue(weaponId, out Dictionary<ModSlotType, string> slots))
+            {
+                if (string.IsNullOrEmpty(modId)) return;
+                slots = new Dictionary<ModSlotType, string>();
+                EquippedWeaponMods[weaponId] = slots;
+            }
+
+            if (string.IsNullOrEmpty(modId))
+            {
+                slots.Remove(slot);
+            }
+            else
+            {
+                slots[slot] = modId;
+            }
+        }
+
+        public IReadOnlyList<WeaponAttachmentMod> ResolveEquippedMods(
+            string weaponId,
+            DefaultCatalogRegistry catalog,
+            bool requireUnlocked = true)
+        {
+            var resolved = new List<WeaponAttachmentMod>(4);
+            if (string.IsNullOrEmpty(weaponId) || catalog == null)
+            {
+                return resolved;
+            }
+
+            if (!EquippedWeaponMods.TryGetValue(weaponId, out Dictionary<ModSlotType, string> slots))
+            {
+                return resolved;
+            }
+
+            int weaponXp = GetWeaponXp(weaponId);
+            foreach (KeyValuePair<ModSlotType, string> kv in slots)
+            {
+                if (string.IsNullOrEmpty(kv.Value)) continue;
+                if (!catalog.TryGetMod(kv.Value, out WeaponAttachmentMod mod)) continue;
+                if (mod.Slot != kv.Key) continue;
+                if (!string.IsNullOrEmpty(mod.WeaponId) &&
+                    !string.Equals(mod.WeaponId, weaponId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (requireUnlocked && !WeaponProgressionTrack.IsModUnlocked(mod.Id, weaponXp))
+                {
+                    continue;
+                }
+
+                resolved.Add(mod);
+            }
+
+            return resolved;
+        }
 
         public bool IsHardModeUnlocked(string missionId)
         {
@@ -453,6 +545,11 @@ namespace FPS.Core.Meta
             sb.Append("\"scrapBalance\":").Append(profile.ScrapBalance).Append(',');
             sb.Append("\"equippedOperatorId\":").Append(Escape(profile.EquippedOperatorId)).Append(',');
             sb.Append("\"equippedBannerId\":").Append(Escape(profile.EquippedBannerId)).Append(',');
+            sb.Append("\"equippedPrimaryWeaponId\":").Append(Escape(profile.EquippedPrimaryWeaponId)).Append(',');
+            sb.Append("\"equippedSidearmWeaponId\":").Append(Escape(profile.EquippedSidearmWeaponId)).Append(',');
+            sb.Append("\"equippedMeleeId\":").Append(Escape(profile.EquippedMeleeId)).Append(',');
+            sb.Append("\"equippedGrenadeId\":").Append(Escape(profile.EquippedGrenadeId)).Append(',');
+            sb.Append("\"equippedTacticalId\":").Append(Escape(profile.EquippedTacticalId)).Append(',');
             sb.Append("\"lastFirstWinDayKey\":").Append(profile.LastFirstWinDayKey).Append(',');
             sb.Append("\"currentMissionStreak\":").Append(profile.CurrentMissionStreak).Append(',');
             sb.Append("\"bestMissionStreak\":").Append(profile.BestMissionStreak).Append(',');
@@ -469,6 +566,36 @@ namespace FPS.Core.Meta
                 if (!first) sb.Append(',');
                 first = false;
                 sb.Append(Escape(kv.Key)).Append(':').Append(kv.Value);
+            }
+            sb.Append("},");
+
+            sb.Append("\"weaponXp\":{");
+            bool firstWeaponXp = true;
+            foreach (KeyValuePair<string, int> kv in profile.WeaponXp)
+            {
+                if (!firstWeaponXp) sb.Append(',');
+                firstWeaponXp = false;
+                sb.Append(Escape(kv.Key)).Append(':').Append(kv.Value);
+            }
+            sb.Append("},");
+
+            sb.Append("\"equippedWeaponMods\":{");
+            bool firstWeaponMods = true;
+            foreach (KeyValuePair<string, Dictionary<ModSlotType, string>> weaponKv in profile.EquippedWeaponMods)
+            {
+                if (weaponKv.Value == null || weaponKv.Value.Count == 0) continue;
+                if (!firstWeaponMods) sb.Append(',');
+                firstWeaponMods = false;
+                sb.Append(Escape(weaponKv.Key)).Append(":{");
+                bool firstSlot = true;
+                foreach (KeyValuePair<ModSlotType, string> slotKv in weaponKv.Value)
+                {
+                    if (string.IsNullOrEmpty(slotKv.Value)) continue;
+                    if (!firstSlot) sb.Append(',');
+                    firstSlot = false;
+                    sb.Append(Escape(slotKv.Key.ToString())).Append(':').Append(Escape(slotKv.Value));
+                }
+                sb.Append('}');
             }
             sb.Append("},");
 
@@ -494,6 +621,11 @@ namespace FPS.Core.Meta
                 ScrapBalance = ReadInt(obj, "scrapBalance", 0),
                 EquippedOperatorId = ReadString(obj, "equippedOperatorId", "op_vanguard"),
                 EquippedBannerId = ReadString(obj, "equippedBannerId", "banner_starter_vanguard"),
+                EquippedPrimaryWeaponId = ReadString(obj, "equippedPrimaryWeaponId", "wpn_ar9_pulse"),
+                EquippedSidearmWeaponId = ReadString(obj, "equippedSidearmWeaponId", "wpn_magnum_sidearm"),
+                EquippedMeleeId = ReadString(obj, "equippedMeleeId", "mel_arc_tomahawk"),
+                EquippedGrenadeId = ReadString(obj, "equippedGrenadeId", "gren_splitcore_bloom"),
+                EquippedTacticalId = ReadString(obj, "equippedTacticalId", "tac_viper_lattice"),
                 LastFirstWinDayKey = ReadInt(obj, "lastFirstWinDayKey", 0),
                 CurrentMissionStreak = ReadInt(obj, "currentMissionStreak", 0),
                 BestMissionStreak = ReadInt(obj, "bestMissionStreak", 0)
@@ -511,6 +643,36 @@ namespace FPS.Core.Meta
                     if (kv.Value is double d)
                     {
                         record.OperatorMasteryXp[kv.Key] = (int)Math.Round(d);
+                    }
+                }
+            }
+
+            if (obj.TryGetValue("weaponXp", out object rawWeaponXp) && rawWeaponXp is Dictionary<string, object> weaponXpMap)
+            {
+                foreach (KeyValuePair<string, object> kv in weaponXpMap)
+                {
+                    if (kv.Value is double d)
+                    {
+                        record.WeaponXp[kv.Key] = Math.Max(0, (int)Math.Round(d));
+                    }
+                }
+            }
+
+            if (obj.TryGetValue("equippedWeaponMods", out object rawWeaponMods) && rawWeaponMods is Dictionary<string, object> weaponModsMap)
+            {
+                foreach (KeyValuePair<string, object> weaponKv in weaponModsMap)
+                {
+                    if (weaponKv.Value is Dictionary<string, object> slotMap)
+                    {
+                        foreach (KeyValuePair<string, object> slotKv in slotMap)
+                        {
+                            if (Enum.TryParse(slotKv.Key, true, out ModSlotType slotType) &&
+                                slotKv.Value is string modId &&
+                                !string.IsNullOrEmpty(modId))
+                            {
+                                record.SetEquippedMod(weaponKv.Key, slotType, modId);
+                            }
+                        }
                     }
                 }
             }
@@ -545,6 +707,11 @@ namespace FPS.Core.Meta
                 ScrapBalance = Math.Max(local.ScrapBalance, remote.ScrapBalance),
                 EquippedOperatorId = newer.EquippedOperatorId,
                 EquippedBannerId = newer.EquippedBannerId,
+                EquippedPrimaryWeaponId = string.IsNullOrEmpty(newer.EquippedPrimaryWeaponId) ? "wpn_ar9_pulse" : newer.EquippedPrimaryWeaponId,
+                EquippedSidearmWeaponId = string.IsNullOrEmpty(newer.EquippedSidearmWeaponId) ? "wpn_magnum_sidearm" : newer.EquippedSidearmWeaponId,
+                EquippedMeleeId = string.IsNullOrEmpty(newer.EquippedMeleeId) ? "mel_arc_tomahawk" : newer.EquippedMeleeId,
+                EquippedGrenadeId = string.IsNullOrEmpty(newer.EquippedGrenadeId) ? "gren_splitcore_bloom" : newer.EquippedGrenadeId,
+                EquippedTacticalId = string.IsNullOrEmpty(newer.EquippedTacticalId) ? "tac_viper_lattice" : newer.EquippedTacticalId,
                 LastFirstWinDayKey = Math.Max(local.LastFirstWinDayKey, remote.LastFirstWinDayKey),
                 CurrentMissionStreak = newer.CurrentMissionStreak,
                 BestMissionStreak = Math.Max(local.BestMissionStreak, remote.BestMissionStreak)
@@ -566,8 +733,38 @@ namespace FPS.Core.Meta
                 merged.OperatorMasteryXp[kv.Key] = Math.Max(existing, kv.Value);
             }
 
+            foreach (KeyValuePair<string, int> kv in local.WeaponXp)
+            {
+                merged.WeaponXp[kv.Key] = Math.Max(0, kv.Value);
+            }
+
+            foreach (KeyValuePair<string, int> kv in remote.WeaponXp)
+            {
+                merged.WeaponXp.TryGetValue(kv.Key, out int existing);
+                merged.WeaponXp[kv.Key] = Math.Max(existing, Math.Max(0, kv.Value));
+            }
+
+            PlayerProfileRecord older = ReferenceEquals(newer, local) ? remote : local;
+            CopyEquippedModsInto(older, merged);
+            CopyEquippedModsInto(newer, merged);
+
             merged.HiddenDifficultyHistory.AddRange(newer.HiddenDifficultyHistory);
             return merged;
+        }
+
+        private static void CopyEquippedModsInto(PlayerProfileRecord source, PlayerProfileRecord dest)
+        {
+            foreach (KeyValuePair<string, Dictionary<ModSlotType, string>> weaponKv in source.EquippedWeaponMods)
+            {
+                if (weaponKv.Value == null) continue;
+                foreach (KeyValuePair<ModSlotType, string> slotKv in weaponKv.Value)
+                {
+                    if (!string.IsNullOrEmpty(slotKv.Value))
+                    {
+                        dest.SetEquippedMod(weaponKv.Key, slotKv.Key, slotKv.Value);
+                    }
+                }
+            }
         }
 
         private static void UnionInto(HashSet<string> target, HashSet<string> a, HashSet<string> b)

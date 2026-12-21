@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using FPS.Core.Match;
+using FPS.Core.Meta;
 using FPS.Core.Story;
 using FPS.Online.Meta;
 using TMPro;
@@ -42,7 +43,8 @@ namespace VanguardBreach.View.Integration
         private int _lastPresentedSector = -1;
         private MatchTelemetryBuffer _telemetry;
         private PlayerProgressionService _progression;
-        private bool _level1MasteryAwarded;
+        private bool _level1MasteredOrAwarded;
+        private bool _matchWeaponXpAwarded;
 
         public GameMode Mode => _mode;
         public StoryMissionEngine StoryEngine => _story;
@@ -130,6 +132,18 @@ namespace VanguardBreach.View.Integration
             if (_tdm != null)
             {
                 _tdm.Tick(Time.deltaTime);
+                if (_tdm.Phase == MatchPhase.Completed && !_matchWeaponXpAwarded)
+                {
+                    AwardMatchCompletionWeaponXp(_tdm.WinnerTeam == TeamId.Alpha);
+                }
+            }
+
+            if (_ffa != null && (_ffa.IsComplete || _remaining <= 0f) && !_matchWeaponXpAwarded)
+            {
+                bool wonFfa = _ffa.IsComplete
+                    ? _ffa.WinnerSlot == 0
+                    : IsLocalPlayerFfaLeader();
+                AwardMatchCompletionWeaponXp(wonFfa);
             }
 
             if (_domination != null)
@@ -140,6 +154,13 @@ namespace VanguardBreach.View.Integration
                     ApplyDominationPointOwnership(arena);
                 }
                 _domination.Tick(Time.deltaTime);
+                if ((_domination.IsComplete || _remaining <= 0f) && !_matchWeaponXpAwarded)
+                {
+                    bool wonDomination = _domination.IsComplete
+                        ? _domination.WinnerTeam == TeamId.Alpha
+                        : _domination.AlphaScore > _domination.BravoScore;
+                    AwardMatchCompletionWeaponXp(wonDomination);
+                }
             }
 
             if (_story != null)
@@ -154,13 +175,17 @@ namespace VanguardBreach.View.Integration
                 {
                     _story.FailMission();
                 }
+                if (_story.Status == StoryMissionStatus.Completed && !_matchWeaponXpAwarded)
+                {
+                    AwardMatchCompletionWeaponXp(won: true);
+                }
             }
 
             if (_story != null && _story.Status == StoryMissionStatus.Completed && _storyMissionIndex == 0 && !_transitioningToNextLevel)
             {
-                if (!_level1MasteryAwarded && _telemetry != null && _progression != null)
+                if (!_level1MasteredOrAwarded && _telemetry != null && _progression != null)
                 {
-                    _level1MasteryAwarded = true;
+                    _level1MasteredOrAwarded = true;
                     string missionId = _story.ActiveMission.Id;
                     _telemetry.TrackMissionTraversalSummary(missionId, _story.ElapsedSeconds);
                     SinglePlayerTraversalTelemetry snapshot = _telemetry.GetMissionTraversalSnapshot(missionId);
@@ -329,14 +354,16 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        public void RecordElimination(int killerSlot, string victimName)
+        public void RecordElimination(int killerSlot, string victimName, bool isHeadshot = false)
         {
+            string activeWeaponId = GetActiveLocalWeaponId();
+
             if (_tdm != null)
             {
                 int victimSlot = FindVictimSlot(victimName);
                 if (victimSlot >= 0)
                 {
-                    _tdm.RecordElimination(killerSlot >= 0 ? killerSlot : 0, victimSlot, "wpn_ar9_pulse", false, false);
+                    _tdm.RecordElimination(killerSlot >= 0 ? killerSlot : 0, victimSlot, activeWeaponId, isHeadshot, false);
                 }
             }
             else if (_ffa != null)
@@ -355,8 +382,63 @@ namespace VanguardBreach.View.Integration
             }
             else if (_story != null && killerSlot == 0)
             {
-                _story.RecordEnemyEliminated(wasHeadshot: false);
+                _story.RecordEnemyEliminated(wasHeadshot: isHeadshot);
             }
+
+            if (killerSlot == 0)
+            {
+                int xp = WeaponProgressionTrack.XpPerKill + (isHeadshot ? WeaponProgressionTrack.XpPerHeadshotKillBonus : 0);
+                AwardWeaponXp(activeWeaponId, xp);
+            }
+        }
+
+        private string GetActiveLocalWeaponId()
+        {
+            ArenaFirstPersonController fps = UnityEngine.Object.FindFirstObjectByType<ArenaFirstPersonController>();
+            if (fps != null && fps.ActiveWeaponStats != null && !string.IsNullOrEmpty(fps.ActiveWeaponStats.WeaponId))
+            {
+                return fps.ActiveWeaponStats.WeaponId;
+            }
+
+            return !string.IsNullOrEmpty(_localWeaponId) ? _localWeaponId : "wpn_ar9_pulse";
+        }
+
+        private bool IsLocalPlayerFfaLeader()
+        {
+            if (_ffa == null || _ffa.Slots.Count == 0)
+            {
+                return false;
+            }
+
+            int localKills = _ffa.Slots[0].Kills;
+            for (int i = 1; i < _ffa.Slots.Count; i++)
+            {
+                if (_ffa.Slots[i].Kills > localKills)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void AwardMatchCompletionWeaponXp(bool won)
+        {
+            _matchWeaponXpAwarded = true;
+            int xp = WeaponProgressionTrack.XpPerMatchCompletion + (won ? WeaponProgressionTrack.XpPerMatchWinBonus : 0);
+            AwardWeaponXp(GetActiveLocalWeaponId(), xp);
+        }
+
+        private static void AwardWeaponXp(string weaponId, int xp)
+        {
+            if (string.IsNullOrEmpty(weaponId) || xp <= 0)
+            {
+                return;
+            }
+
+            PlayerProfileRecord profile = PlayerProfileStore.Load();
+            profile.AddWeaponXp(weaponId, xp);
+            PlayerProfileStore.Save(profile);
         }
 
         private int FindVictimSlot(string victimName)

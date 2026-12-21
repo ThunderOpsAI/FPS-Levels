@@ -87,17 +87,20 @@ namespace VanguardBreach.View.Integration
         {
             if (_flashObject != null)
             {
-                Destroy(_flashObject);
+                if (Application.isPlaying) Destroy(_flashObject);
+                else DestroyImmediate(_flashObject);
             }
 
             if (_tracerLine != null)
             {
-                Destroy(_tracerLine.gameObject);
+                if (Application.isPlaying) Destroy(_tracerLine.gameObject);
+                else DestroyImmediate(_tracerLine.gameObject);
             }
 
             if (_vfxMaterial != null)
             {
-                Destroy(_vfxMaterial);
+                if (Application.isPlaying) Destroy(_vfxMaterial);
+                else DestroyImmediate(_vfxMaterial);
             }
         }
 
@@ -127,7 +130,8 @@ namespace VanguardBreach.View.Integration
                 Collider col = _flashObject.GetComponent<Collider>();
                 if (col != null)
                 {
-                    Destroy(col);
+                    if (Application.isPlaying) Destroy(col);
+                    else DestroyImmediate(col);
                 }
 
                 Renderer rend = _flashObject.GetComponent<Renderer>();

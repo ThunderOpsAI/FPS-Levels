@@ -22,6 +22,7 @@ namespace VanguardBreach.View.Integration
         private ArenaMatchRuntime _matchRuntime;
         private Transform _muzzleTransform;
         private WeaponMuzzleVfx _muzzleVfx;
+        private readonly RaycastHit[] _losHits = new RaycastHit[32];
 
         public float Health => _health;
         public TeamId Team => _team;
@@ -33,6 +34,10 @@ namespace VanguardBreach.View.Integration
             _spawnPosition = spawnPosition;
             _health = maxHealth;
             _nextFireTime = Time.time + Random.Range(0.25f, fireInterval);
+            if (!s_activeBots.Contains(this))
+            {
+                s_activeBots.Add(this);
+            }
         }
 
         private void OnEnable()
@@ -44,6 +49,11 @@ namespace VanguardBreach.View.Integration
         }
 
         private void OnDisable()
+        {
+            s_activeBots.Remove(this);
+        }
+
+        private void OnDestroy()
         {
             s_activeBots.Remove(this);
         }
@@ -138,40 +148,101 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        private void AttemptFire(float distance)
+        public bool HasUnobstructedLineOfSight(out Vector3 targetHitPoint)
         {
+            targetHitPoint = Vector3.zero;
+            if (_localPlayer == null)
+            {
+                _localPlayer = GameObject.Find("Local_Player");
+            }
+
+            if (_localPlayer == null)
+            {
+                return false;
+            }
+
+            Vector3 eyeOrigin = transform.position + Vector3.up * 1.35f;
+            Vector3 target = _localPlayer.transform.position + Vector3.up * 1.25f;
+            Vector3 toTarget = target - eyeOrigin;
+            float distToTarget = toTarget.magnitude;
+            if (distToTarget <= 0.001f || distToTarget > fireRange)
+            {
+                return false;
+            }
+
+            Vector3 direction = toTarget / distToTarget;
+            int hitCount = Physics.RaycastNonAlloc(
+                eyeOrigin,
+                direction,
+                _losHits,
+                distToTarget + 0.5f,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+            if (hitCount <= 0)
+            {
+                return false;
+            }
+
+            float closestDist = float.MaxValue;
+            Collider closestCol = null;
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = _losHits[i].collider;
+                if (col == null || col.transform.root == transform.root)
+                {
+                    continue;
+                }
+
+                if (_losHits[i].distance < closestDist)
+                {
+                    closestDist = _losHits[i].distance;
+                    closestCol = col;
+                    targetHitPoint = _losHits[i].point;
+                }
+            }
+
+            if (closestCol == null)
+            {
+                return false;
+            }
+
+            return closestCol.transform.root == _localPlayer.transform.root;
+        }
+
+        public bool TryFireAtLocalPlayer()
+        {
+            if (!IsAlive || _localPlayer == null)
+            {
+                return false;
+            }
+
+            float distance = Vector3.Distance(transform.position, _localPlayer.transform.position);
+            if (distance > fireRange)
+            {
+                return false;
+            }
+
+            return AttemptFire(distance);
+        }
+
+        private bool AttemptFire(float distance)
+        {
+            if (!HasUnobstructedLineOfSight(out Vector3 tracerTarget))
+            {
+                return false;
+            }
+
             Vector3 eyeOrigin = transform.position + Vector3.up * 1.35f;
             Vector3 target = _localPlayer.transform.position + Vector3.up * 1.25f;
             Vector3 direction = (target - eyeOrigin).normalized;
             Vector3 vfxOrigin = _muzzleTransform != null
                 ? _muzzleTransform.position
                 : transform.position + Vector3.up * 1.25f + transform.forward * 0.4f;
-            Vector3 tracerTarget = eyeOrigin + direction * fireRange;
 
-            RaycastHit[] hits = Physics.RaycastAll(eyeOrigin, direction, fireRange, ~0, QueryTriggerInteraction.Ignore);
-            if (hits != null && hits.Length > 0)
+            float accuracyFactor = Mathf.Clamp01(1f - (distance - 6f) / 36f);
+            if (Random.value <= accuracyFactor * 0.34f)
             {
-                System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-                for (int i = 0; i < hits.Length; i++)
-                {
-                    Collider col = hits[i].collider;
-                    if (col == null || col.transform.root == transform.root)
-                    {
-                        continue;
-                    }
-
-                    tracerTarget = hits[i].point;
-                    if (col.transform.root == _localPlayer.transform)
-                    {
-                        float accuracyFactor = Mathf.Clamp01(1f - (distance - 6f) / 36f);
-                        if (Random.value <= accuracyFactor * 0.34f)
-                        {
-                            ApplyLocalPlayerDamage(8f);
-                        }
-                    }
-
-                    break;
-                }
+                ApplyLocalPlayerDamage(8f);
             }
 
             if (_muzzleVfx == null)
@@ -183,6 +254,7 @@ namespace VanguardBreach.View.Integration
                 ? new Color(0.18f, 1.0f, 0.35f, 1f)
                 : new Color(1.0f, 0.22f, 0.18f, 1f);
             _muzzleVfx.PlayShot(vfxOrigin, direction, tracerTarget, laserColor);
+            return true;
         }
 
         private static void ApplyLocalPlayerDamage(float damage)
@@ -194,7 +266,7 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        public void ApplyDamage(float damage, bool fromLocalPlayer)
+        public void ApplyDamage(float damage, bool fromLocalPlayer, bool isHeadshot = false)
         {
             if (!IsAlive)
             {
@@ -207,7 +279,7 @@ namespace VanguardBreach.View.Integration
                 ArenaMatchRuntime runtime = Object.FindFirstObjectByType<ArenaMatchRuntime>();
                 if (runtime != null)
                 {
-                    runtime.RecordElimination(fromLocalPlayer ? 0 : -1, gameObject.name);
+                    runtime.RecordElimination(fromLocalPlayer ? 0 : -1, gameObject.name, isHeadshot);
                 }
 
                 SetCombatantVisualsActive(false);

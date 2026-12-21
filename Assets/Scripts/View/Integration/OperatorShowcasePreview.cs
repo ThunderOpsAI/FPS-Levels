@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using VanguardBreach.View.Art;
+using VanguardBreach.View.UI;
 
 namespace VanguardBreach.View.Integration
 {
@@ -11,7 +13,8 @@ namespace VanguardBreach.View.Integration
     /// Renders a live 3D rotating operator turntable onto a RawImage via an isolated
     /// Layer 31 RenderTexture camera so it never overlaps or clears the main UI/hangar.
     /// </summary>
-    public sealed class OperatorShowcasePreview : MonoBehaviour, IDragHandler
+    [ExecuteAlways]
+    public sealed class OperatorShowcasePreview : MonoBehaviour, IDragHandler, IDisposable
     {
         private const int PreviewLayer = 31;
         private static readonly Vector3 StageOrigin = new Vector3(0f, -500f, 0f);
@@ -19,8 +22,30 @@ namespace VanguardBreach.View.Integration
         private RenderTexture _renderTexture;
         private GameObject _stageRoot;
         private Transform _turntable;
+        private Light _rimLight;
         private readonly List<Material> _ownedMaterials = new List<Material>();
         private float _yaw = 165f;
+        private Color _currentAccentColor = new Color(0.18f, 0.76f, 1f, 1f);
+
+        public Color CurrentAccentColor => _currentAccentColor;
+        public RenderTexture PreviewRenderTexture => _renderTexture;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void RegisterLoadingScreenBinder()
+        {
+            LoadingScreenOverlay.OperatorPreviewBinder = AttachWithAccent;
+        }
+
+        private static Component AttachWithAccent(RawImage targetImage, Color accentColor)
+        {
+            OperatorShowcasePreview preview = Attach(targetImage);
+            if (preview != null)
+            {
+                preview.SetOperatorAccent(accentColor);
+            }
+
+            return preview;
+        }
 
         public static OperatorShowcasePreview Attach(RawImage targetImage)
         {
@@ -75,6 +100,7 @@ namespace VanguardBreach.View.Integration
             rim.cullingMask = 1 << PreviewLayer;
             rim.color = new Color(0.20f, 0.72f, 1f, 1f);
             rim.intensity = 0.95f;
+            _rimLight = rim;
 
             Shader trimShader = Shader.Find("VanguardBreach/URP/ArenaTrim") ?? Shader.Find("Universal Render Pipeline/Unlit");
             Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? trimShader;
@@ -94,7 +120,11 @@ namespace VanguardBreach.View.Integration
             pedestal.transform.SetParent(_stageRoot.transform, false);
             pedestal.transform.localPosition = new Vector3(0f, -0.08f, 0f);
             pedestal.transform.localScale = new Vector3(1.5f, 0.08f, 1.5f);
-            if (pedestal.TryGetComponent(out Collider pCol)) Destroy(pCol);
+            if (pedestal.TryGetComponent(out Collider pCol))
+            {
+                if (Application.isPlaying) Destroy(pCol);
+                else DestroyImmediate(pCol);
+            }
             if (pedestal.TryGetComponent(out Renderer pRend))
             {
                 pRend.sharedMaterial = pedestalMat;
@@ -114,7 +144,11 @@ namespace VanguardBreach.View.Integration
             ring.transform.SetParent(_stageRoot.transform, false);
             ring.transform.localPosition = new Vector3(0f, 0.005f, 0f);
             ring.transform.localScale = new Vector3(1.54f, 0.01f, 1.54f);
-            if (ring.TryGetComponent(out Collider rCol)) Destroy(rCol);
+            if (ring.TryGetComponent(out Collider rCol))
+            {
+                if (Application.isPlaying) Destroy(rCol);
+                else DestroyImmediate(rCol);
+            }
             if (ring.TryGetComponent(out Renderer rRend))
             {
                 rRend.sharedMaterial = ringMat;
@@ -241,7 +275,7 @@ namespace VanguardBreach.View.Integration
 
         private void Update()
         {
-            if (_turntable == null)
+            if (!Application.isPlaying || _turntable == null)
             {
                 return;
             }
@@ -257,12 +291,18 @@ namespace VanguardBreach.View.Integration
 
         public void SetOperatorAccent(Color accentColor)
         {
-            if (_turntable == null)
+            _currentAccentColor = accentColor;
+            if (_rimLight != null)
+            {
+                _rimLight.color = accentColor;
+            }
+
+            if (_stageRoot == null)
             {
                 return;
             }
 
-            Renderer[] renderers = _turntable.GetComponentsInChildren<Renderer>(true);
+            Renderer[] renderers = _stageRoot.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
@@ -271,13 +311,21 @@ namespace VanguardBreach.View.Integration
                     continue;
                 }
 
-                if (r.gameObject.name.Contains("Pedestal") || r.gameObject.name.Contains("Ring"))
+                if (r.gameObject.name.Contains("Ring"))
                 {
                     Material mat = r.sharedMaterial;
                     mat.color = accentColor;
-                    if (mat.HasProperty("_BaseColor"))
+                    if (mat.HasProperty(TacticalShaderIds.BaseColor))
                     {
-                        mat.SetColor("_BaseColor", accentColor);
+                        mat.SetColor(TacticalShaderIds.BaseColor, accentColor);
+                    }
+                }
+                else if (r.gameObject.name.Contains("Pedestal"))
+                {
+                    Material mat = r.sharedMaterial;
+                    if (mat.HasProperty(TacticalShaderIds.TeamColor))
+                    {
+                        mat.SetColor(TacticalShaderIds.TeamColor, accentColor);
                     }
                 }
             }
@@ -294,23 +342,51 @@ namespace VanguardBreach.View.Integration
 
         private void OnDestroy()
         {
+            Dispose();
+        }
+
+        public void Dispose()
+        {
             for (int i = 0; i < _ownedMaterials.Count; i++)
             {
                 if (_ownedMaterials[i] != null)
                 {
-                    Destroy(_ownedMaterials[i]);
+                    if (Application.isPlaying)
+                    {
+                        Destroy(_ownedMaterials[i]);
+                    }
+                    else
+                    {
+                        DestroyImmediate(_ownedMaterials[i]);
+                    }
                 }
             }
             _ownedMaterials.Clear();
 
             if (_stageRoot != null)
             {
-                Destroy(_stageRoot);
+                if (Application.isPlaying)
+                {
+                    Destroy(_stageRoot);
+                }
+                else
+                {
+                    DestroyImmediate(_stageRoot);
+                }
+                _stageRoot = null;
             }
             if (_renderTexture != null)
             {
                 _renderTexture.Release();
-                Destroy(_renderTexture);
+                if (Application.isPlaying)
+                {
+                    Destroy(_renderTexture);
+                }
+                else
+                {
+                    DestroyImmediate(_renderTexture);
+                }
+                _renderTexture = null;
             }
         }
     }

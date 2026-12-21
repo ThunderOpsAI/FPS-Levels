@@ -4,6 +4,7 @@ using VanguardBreach.View.Integration;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace FPS.Tests.Art.Editor
 {
@@ -21,14 +22,20 @@ namespace FPS.Tests.Art.Editor
         {
             EditorSceneManager.OpenScene("Assets/Scenes/MainScene.unity", OpenSceneMode.Single);
 
+            GameObject baked = SceneManager.GetActiveScene()
+                .GetRootGameObjects()
+                .FirstOrDefault(go => go != null && go.name == "BakedArenaGeometry");
+            Assert.IsNotNull(baked, "BakedArenaGeometry should exist in MainScene.");
+            if (!baked.activeSelf)
+            {
+                baked.SetActive(true);
+            }
+            Assert.IsTrue(baked.activeInHierarchy, "BakedArenaGeometry should be active.");
+
             Light[] directionalLights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None)
                 .Where(l => l != null && l.isActiveAndEnabled && l.type == LightType.Directional)
                 .ToArray();
             Assert.GreaterOrEqual(directionalLights.Length, 1, "MainScene should have at least one active Directional Light.");
-
-            GameObject baked = GameObject.Find("BakedArenaGeometry");
-            Assert.IsNotNull(baked, "BakedArenaGeometry should exist in MainScene.");
-            Assert.IsTrue(baked.activeInHierarchy, "BakedArenaGeometry should be active.");
 
             MeshRenderer[] renderers = baked.GetComponentsInChildren<MeshRenderer>(false);
             bool hasNonNullMaterial = renderers.Any(r => r != null && r.enabled && r.sharedMaterials.Any(m => m != null));

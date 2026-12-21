@@ -47,6 +47,7 @@ namespace VanguardBreach.View.Integration
         };
 
         private static readonly Vector3 DefaultHipOffset = new Vector3(0.22f, -0.22f, 0.42f);
+        private static readonly Vector3 DefaultAdsOffset = new Vector3(0.0f, -0.145f, 0.34f);
 
         private Transform _socket;
         private GameObject _currentInstance;
@@ -56,12 +57,26 @@ namespace VanguardBreach.View.Integration
         private float _kickOffsetZ;
         private float _kickPitchDegrees;
         private float _swingRollDegrees;
+        private bool _isAimingDownSights;
+        private float _adsBlend;
 
         public string EquippedWeaponId => _equippedWeaponId;
         public Transform Socket => _socket;
         public GameObject CurrentInstance => _currentInstance;
         public Transform MuzzleTransform => _muzzleTransform;
         public Transform HitEdgeTransform => _hitEdgeTransform;
+        public bool IsAimingDownSights => _isAimingDownSights;
+        public float AdsBlend => _adsBlend;
+
+        public void SetAimDownSights(bool isAiming)
+        {
+            _isAimingDownSights = isAiming;
+        }
+
+        public void StepAdsForTest(float deltaTime)
+        {
+            UpdateSocketTransform(deltaTime);
+        }
 
         public void Initialize(Transform cameraTransform)
         {
@@ -183,16 +198,23 @@ namespace VanguardBreach.View.Integration
 
         private void Update()
         {
+            UpdateSocketTransform(Time.deltaTime);
+        }
+
+        private void UpdateSocketTransform(float deltaTime)
+        {
             if (_socket == null)
             {
                 return;
             }
 
-            _kickOffsetZ = Mathf.Lerp(_kickOffsetZ, 0f, 16f * Time.deltaTime);
-            _kickPitchDegrees = Mathf.Lerp(_kickPitchDegrees, 0f, 16f * Time.deltaTime);
-            _swingRollDegrees = Mathf.Lerp(_swingRollDegrees, 0f, 14f * Time.deltaTime);
+            _adsBlend = Mathf.MoveTowards(_adsBlend, _isAimingDownSights ? 1f : 0f, Mathf.Max(0f, deltaTime) / 0.14f);
+            _kickOffsetZ = Mathf.Lerp(_kickOffsetZ, 0f, 16f * deltaTime);
+            _kickPitchDegrees = Mathf.Lerp(_kickPitchDegrees, 0f, 16f * deltaTime);
+            _swingRollDegrees = Mathf.Lerp(_swingRollDegrees, 0f, 14f * deltaTime);
 
-            _socket.localPosition = DefaultHipOffset + new Vector3(0f, 0f, _kickOffsetZ);
+            Vector3 baseOffset = Vector3.Lerp(DefaultHipOffset, DefaultAdsOffset, _adsBlend);
+            _socket.localPosition = baseOffset + new Vector3(0f, 0f, _kickOffsetZ);
             _socket.localRotation = Quaternion.Euler(_kickPitchDegrees, 0f, _swingRollDegrees);
         }
 
