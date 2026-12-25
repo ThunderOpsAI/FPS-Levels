@@ -38,6 +38,31 @@ namespace FPS.Tests.Integration.Editor
         }
 
         [Test]
+        public void Phase2Props_AllEightLoadWithValidMeshesAndMaterials()
+        {
+            string[] paths =
+            {
+                "Props/prop_container",
+                "Props/prop_barrel",
+                "Props/prop_barrier",
+                "Props/prop_generator",
+                "Props/prop_jump_pad",
+                "Props/prop_crate",
+                "Enemies/enm_sentry_turret",
+                "Equipment/pickup_ablative_plate"
+            };
+
+            for (int i = 0; i < paths.Length; i++)
+            {
+                GameObject prefab = Resources.Load<GameObject>(paths[i]);
+                Assert.That(prefab, Is.Not.Null, $"Missing prefab at Resources/{paths[i]}");
+                bool valid = Level1SectorDressingBuilder.IsRenderablePrefab(prefab, out int tris);
+                Assert.That(valid, Is.True, $"Prefab '{paths[i]}' failed mesh/material validation");
+                Debug.Log($"[Phase2PrefabCheck] {paths[i]}: valid={valid}, triangles={tris}");
+            }
+        }
+
+        [Test]
         public void BuildAllSectors_PlacesPropsInsideSectorBounds_WithNoActiveColliders()
         {
             var root = new GameObject("TestDressingRoot").transform;
@@ -76,6 +101,53 @@ namespace FPS.Tests.Integration.Editor
             for (int i = 0; i < colliders.Length; i++)
             {
                 Assert.That(colliders[i].enabled, Is.False, $"Dressing collider '{colliders[i].name}' should be disabled");
+            }
+        }
+
+        [Test]
+        public void Phase3Operators_LoadWithNonPlaceholderRigsAndTrim()
+        {
+            string[] operatorIds = { "op_phantom", "op_aegis", "op_marksman" };
+            var root = new GameObject("Phase3OperatorsRoot").transform;
+            var registry = FPS.Core.Catalog.OperatorRegistry.CreateDefault();
+
+            for (int i = 0; i < operatorIds.Length; i++)
+            {
+                var def = registry.GetRequired(operatorIds[i]);
+                Assert.That(def, Is.Not.Null, $"Missing operator definition for {operatorIds[i]}");
+
+                OperatorCharacterInstance instance = OperatorViewLoader.SpawnOperator(
+                    def,
+                    VanguardBreach.View.Art.TeamAffiliation.Alpha,
+                    root);
+
+                Assert.That(instance, Is.Not.Null, $"Failed to load {operatorIds[i]}");
+                Assert.That(instance.IsPlaceholderRig, Is.False, $"{operatorIds[i]} fell back to placeholder rig");
+                Assert.That(instance.TrimController, Is.Not.Null, $"{operatorIds[i]} missing TeamColorTrimController");
+            }
+        }
+
+        [Test]
+        public void Phase3Weapons_LoadInViewmodelWithValidMuzzle()
+        {
+            string[] weaponIds =
+            {
+                "wpn_proxy_carbine",
+                "wpn_lancer_ai",
+                "wpn_chorus_pulse",
+                "wpn_needle_pulse"
+            };
+
+            var camGo = new GameObject("Phase3TestCam");
+            var vm = camGo.AddComponent<FirstPersonWeaponViewmodel>();
+            vm.Initialize(camGo.transform);
+
+            for (int i = 0; i < weaponIds.Length; i++)
+            {
+                bool equipped = vm.EquipWeapon(weaponIds[i]);
+                Assert.That(equipped, Is.True, $"Failed to equip {weaponIds[i]}");
+                Assert.That(vm.CurrentInstance, Is.Not.Null, $"Missing instance for {weaponIds[i]}");
+                Assert.That(vm.MuzzleTransform, Is.Not.Null, $"Missing Muzzle transform on {weaponIds[i]}");
             }
         }
     }

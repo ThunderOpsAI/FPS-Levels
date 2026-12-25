@@ -17,7 +17,11 @@ namespace VanguardBreach.View.Integration
             "wpn_breacher12_shotgun",
             "wpn_longbow_rail",
             "wpn_thumper_plasma",
-            "wpn_magnum_sidearm"
+            "wpn_magnum_sidearm",
+            "wpn_proxy_carbine",
+            "wpn_lancer_ai",
+            "wpn_chorus_pulse",
+            "wpn_needle_pulse"
         };
 
         public static readonly string[] MeleeIds =
