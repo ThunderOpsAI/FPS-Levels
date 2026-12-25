@@ -1,0 +1,29 @@
+{
+  "source_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_work\\tac_armored_gloves_unity_exchange.fbx",
+  "output_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_armored_gloves_mobile_6k.fbx",
+  "preview_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_armored_gloves_mobile_preview.png",
+  "source_vertices": 213835,
+  "source_faces": 427682,
+  "source_non_manifold_edges": 0,
+  "output_vertices": 2994,
+  "output_faces": 6000,
+  "output_triangles": 6000,
+  "output_non_manifold_edges": 0,
+  "uv_layers": [
+    "UVMap"
+  ],
+  "materials": [
+    "AR9_Pulse_Rifle_Mobile_Mat"
+  ],
+  "source_dimensions_blender_xyz": [
+    0.249967,
+    0.25,
+    0.145049
+  ],
+  "output_dimensions_blender_xyz": [
+    0.249483,
+    0.250324,
+    0.145331
+  ],
+  "status": "UV-unwrapped decimated review FBX; no texture bake, Unity import, or runtime test performed"
+}

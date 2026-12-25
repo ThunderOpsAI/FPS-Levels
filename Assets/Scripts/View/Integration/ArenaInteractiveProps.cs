@@ -314,6 +314,21 @@ namespace VanguardBreach.View.Integration
         private static readonly List<ArenaGrappleAnchor> s_activeAnchors = new List<ArenaGrappleAnchor>();
         public static IReadOnlyList<ArenaGrappleAnchor> ActiveAnchors => s_activeAnchors;
 
+        private Transform _beaconRing;
+
+        public void SetBeaconTransform(Transform beaconRing)
+        {
+            _beaconRing = beaconRing;
+        }
+
+        private void Update()
+        {
+            if (_beaconRing != null)
+            {
+                _beaconRing.Rotate(0f, 0f, 48f * Time.deltaTime, Space.Self);
+            }
+        }
+
         private void OnEnable()
         {
             if (!s_activeAnchors.Contains(this))

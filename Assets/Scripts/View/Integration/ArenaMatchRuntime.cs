@@ -334,9 +334,12 @@ namespace VanguardBreach.View.Integration
             }
         }
 
+        /// <summary>Temporary: local player cannot take damage. Set false to restore.</summary>
+        public static bool LocalPlayerInvincible = true;
+
         public void ApplyLocalDamage(float damage)
         {
-            if (_localHealth <= 0f)
+            if (LocalPlayerInvincible || _localHealth <= 0f)
             {
                 return;
             }

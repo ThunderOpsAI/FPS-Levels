@@ -1,0 +1,29 @@
+{
+  "source_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_work\\tac_thruster_belt_unity_exchange.fbx",
+  "output_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_thruster_belt_mobile_7k.fbx",
+  "preview_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_thruster_belt_mobile_preview.png",
+  "source_vertices": 168752,
+  "source_faces": 337524,
+  "source_non_manifold_edges": 0,
+  "output_vertices": 3490,
+  "output_faces": 7000,
+  "output_triangles": 7000,
+  "output_non_manifold_edges": 0,
+  "uv_layers": [
+    "UVMap"
+  ],
+  "materials": [
+    "AR9_Pulse_Rifle_Mobile_Mat"
+  ],
+  "source_dimensions_blender_xyz": [
+    0.449467,
+    0.174253,
+    0.45
+  ],
+  "output_dimensions_blender_xyz": [
+    0.45019,
+    0.174416,
+    0.449883
+  ],
+  "status": "UV-unwrapped decimated review FBX; no texture bake, Unity import, or runtime test performed"
+}

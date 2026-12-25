@@ -221,6 +221,52 @@ namespace VanguardBreach.View.Integration
             return position;
         }
 
+        public readonly struct BotWeaponGripSpec
+        {
+            public Vector3 MountLocalPos { get; }
+            public Vector3 LocalEuler { get; }
+            public Vector3 RightHandGripLocalPos { get; }
+            public Vector3 LeftHandGripLocalPos { get; }
+
+            public BotWeaponGripSpec(
+                Vector3 mountLocalPos,
+                Vector3 localEuler,
+                Vector3 rightHandGripLocalPos,
+                Vector3 leftHandGripLocalPos)
+            {
+                MountLocalPos = mountLocalPos;
+                LocalEuler = localEuler;
+                RightHandGripLocalPos = rightHandGripLocalPos;
+                LeftHandGripLocalPos = leftHandGripLocalPos;
+            }
+        }
+
+        private static readonly BotWeaponGripSpec DefaultBotWeaponGrip = new BotWeaponGripSpec(
+            mountLocalPos: new Vector3(0.16f, 1.30f, 0.30f),
+            localEuler: Vector3.zero,
+            rightHandGripLocalPos: new Vector3(0f, -0.04f, -0.04f),
+            leftHandGripLocalPos: new Vector3(0f, -0.01f, 0.24f));
+
+        private static readonly Dictionary<string, BotWeaponGripSpec> BotWeaponGrips = new Dictionary<string, BotWeaponGripSpec>
+        {
+            ["wpn_ar9_pulse"] = new BotWeaponGripSpec(new Vector3(0.16f, 1.30f, 0.30f), Vector3.zero, new Vector3(0f, -0.04f, -0.04f), new Vector3(0f, -0.01f, 0.24f)),
+            ["wpn_vectork_smg"] = new BotWeaponGripSpec(new Vector3(0.15f, 1.29f, 0.28f), Vector3.zero, new Vector3(0f, -0.04f, -0.04f), new Vector3(0f, -0.01f, 0.18f)),
+            ["wpn_breacher12_shotgun"] = new BotWeaponGripSpec(new Vector3(0.16f, 1.30f, 0.30f), Vector3.zero, new Vector3(0f, -0.04f, -0.04f), new Vector3(0f, -0.02f, 0.26f)),
+            ["wpn_longbow_rail"] = new BotWeaponGripSpec(new Vector3(0.17f, 1.31f, 0.32f), Vector3.zero, new Vector3(0f, -0.04f, -0.04f), new Vector3(0f, -0.01f, 0.28f)),
+            ["wpn_thumper_plasma"] = new BotWeaponGripSpec(new Vector3(0.16f, 1.29f, 0.29f), Vector3.zero, new Vector3(0f, -0.04f, -0.04f), new Vector3(0f, -0.03f, 0.22f)),
+            ["wpn_magnum_sidearm"] = new BotWeaponGripSpec(new Vector3(0.16f, 1.32f, 0.36f), Vector3.zero, new Vector3(0f, -0.03f, 0.0f), new Vector3(0f, -0.05f, 0.04f))
+        };
+
+        public static BotWeaponGripSpec GetBotWeaponGripSpec(string weaponId)
+        {
+            if (!string.IsNullOrEmpty(weaponId) && BotWeaponGrips.TryGetValue(weaponId, out BotWeaponGripSpec spec))
+            {
+                return spec;
+            }
+
+            return DefaultBotWeaponGrip;
+        }
+
         private static Transform AttachBotWeapon(GameObject bot, string weaponId)
         {
             GameObject weaponPrefab = Resources.Load<GameObject>("Weapons/" + weaponId);
@@ -229,44 +275,47 @@ namespace VanguardBreach.View.Integration
                 return null;
             }
 
-            Animator animator = bot.GetComponentInChildren<Animator>();
-            Transform rightHand = animator != null && animator.isHuman
-                ? animator.GetBoneTransform(HumanBodyBones.RightHand)
-                : null;
+            BotWeaponGripSpec grip = GetBotWeaponGripSpec(weaponId);
 
-            GameObject weaponInstance = Instantiate(weaponPrefab);
+            // Mount the weapon in front of the bot's chest/shoulder rather than parenting to an A-pose RightHand bone.
+            // Animator IK (via BotAnimatorIkRelay on the Animator GameObject) pulls both hands onto the grips.
+            GameObject weaponMount = new GameObject("WeaponMount");
+            weaponMount.transform.SetParent(bot.transform, false);
+            weaponMount.transform.localPosition = grip.MountLocalPos;
+            weaponMount.transform.localRotation = Quaternion.Euler(grip.LocalEuler);
+            weaponMount.transform.localScale = Vector3.one;
+
+            GameObject weaponInstance = Instantiate(weaponPrefab, weaponMount.transform, false);
             weaponInstance.name = "BotWeapon_" + weaponId;
+            weaponInstance.transform.localPosition = Vector3.zero;
+            weaponInstance.transform.localRotation = Quaternion.identity;
+            weaponInstance.transform.localScale = Vector3.one;
 
-            if (rightHand != null)
-            {
-                Vector3 parentScale = rightHand.lossyScale;
-                float invX = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.x));
-                float invY = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.y));
-                float invZ = 1f / Mathf.Max(0.001f, Mathf.Abs(parentScale.z));
+            var rightGrip = new GameObject("RightHandGrip");
+            rightGrip.transform.SetParent(weaponInstance.transform, false);
+            rightGrip.transform.localPosition = grip.RightHandGripLocalPos;
 
-                weaponInstance.transform.SetParent(rightHand, worldPositionStays: false);
-                weaponInstance.transform.localPosition = new Vector3(0.02f * invX, 0.04f * invY, 0.08f * invZ);
-                weaponInstance.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
-                weaponInstance.transform.localScale = new Vector3(invX, invY, invZ);
+            var leftGrip = new GameObject("LeftHandGrip");
+            leftGrip.transform.SetParent(weaponInstance.transform, false);
+            leftGrip.transform.localPosition = grip.LeftHandGripLocalPos;
 
-                var leftGrip = new GameObject("LeftHandGrip");
-                leftGrip.transform.SetParent(weaponInstance.transform, false);
-                leftGrip.transform.localPosition = new Vector3(0f, 0.02f, 0.28f);
-            }
-            else
-            {
-                weaponInstance.transform.SetParent(bot.transform, worldPositionStays: false);
-                weaponInstance.transform.localPosition = new Vector3(0.26f, 1.25f, 0.35f);
-                weaponInstance.transform.localRotation = Quaternion.identity;
-                weaponInstance.transform.localScale = Vector3.one;
-            }
             Collider[] colliders = weaponInstance.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < colliders.Length; i++)
             {
                 colliders[i].enabled = false;
             }
 
-            return FindChildRecursive(weaponInstance.transform, "Muzzle");
+            Transform muzzle = FindChildRecursive(weaponInstance.transform, "Muzzle");
+            if (muzzle != null)
+            {
+                Vector3 toMuzzle = muzzle.position - weaponInstance.transform.position;
+                float forwardDot = toMuzzle.sqrMagnitude > 0.0001f
+                    ? Vector3.Dot(toMuzzle.normalized, bot.transform.forward)
+                    : Vector3.Dot(weaponInstance.transform.forward, bot.transform.forward);
+                Debug.Log($"[ArenaRuntimeBootstrap] Attached '{weaponId}' to '{bot.name}' (mount=chest, muzzleForwardDot={forwardDot:F3})");
+            }
+
+            return muzzle;
         }
 
         private static Transform FindChildRecursive(Transform root, string targetName)
@@ -345,12 +394,10 @@ namespace VanguardBreach.View.Integration
                     nextPos.x = Mathf.Clamp(nextPos.x, -clamped, clamped);
                     nextPos.z = Mathf.Clamp(nextPos.z, -clamped, clamped);
 
-                    if (Physics.Raycast(nextPos + Vector3.up * 1.4f, Vector3.down, out RaycastHit groundHit, 4.0f))
+                    Vector3 grounded = GroundBotPosition(nextPos);
+                    if (Mathf.Abs(grounded.y - bot.Instance.transform.position.y) <= 1.25f)
                     {
-                        if (Mathf.Abs(groundHit.point.y - bot.Instance.transform.position.y) <= 1.25f)
-                        {
-                            nextPos.y = groundHit.point.y;
-                        }
+                        nextPos.y = grounded.y;
                     }
 
                     bot.Instance.transform.position = nextPos;

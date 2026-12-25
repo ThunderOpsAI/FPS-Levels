@@ -60,6 +60,7 @@ namespace VanguardBreach.View.Integration
 
         private Animator _animator;
         private Transform _leftHandGrip;
+        private Transform _rightHandGrip;
 
         public void SetMuzzleTransform(Transform muzzleTransform)
         {
@@ -70,26 +71,62 @@ namespace VanguardBreach.View.Integration
             }
 
             _animator = GetComponentInChildren<Animator>();
-            if (muzzleTransform != null)
+            if (_animator != null && _animator.gameObject != gameObject)
             {
-                Transform grip = muzzleTransform.parent != null ? muzzleTransform.parent.Find("LeftHandGrip") : null;
-                _leftHandGrip = grip;
+                // Unity only calls OnAnimatorIK on components attached to the same GameObject as the Animator.
+                BotAnimatorIkRelay relay = _animator.GetComponent<BotAnimatorIkRelay>()
+                    ?? _animator.gameObject.AddComponent<BotAnimatorIkRelay>();
+                relay.Bind(this);
             }
+
+            _leftHandGrip = FindChildRecursive(transform, "LeftHandGrip");
+            _rightHandGrip = FindChildRecursive(transform, "RightHandGrip");
         }
 
-        private void OnAnimatorIK(int layerIndex)
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+            if (root.name == targetName)
+            {
+                return root;
+            }
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindChildRecursive(root.GetChild(i), targetName);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+            return null;
+        }
+
+        internal void ApplyAnimatorIK(int layerIndex)
         {
             if (_animator == null || !_animator.isHuman || !IsAlive)
             {
                 return;
             }
 
+            if (_rightHandGrip != null)
+            {
+                _animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 1f);
+                _animator.SetIKRotationWeight(AvatarIKGoal.RightHand, 0f);
+                _animator.SetIKPosition(AvatarIKGoal.RightHand, _rightHandGrip.position);
+                _animator.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 0.65f);
+                _animator.SetIKHintPosition(AvatarIKHint.RightElbow, transform.TransformPoint(new Vector3(0.30f, 1.05f, 0.08f)));
+            }
+
             if (_leftHandGrip != null)
             {
                 _animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 1f);
-                _animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 0.8f);
+                _animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 0f);
                 _animator.SetIKPosition(AvatarIKGoal.LeftHand, _leftHandGrip.position);
-                _animator.SetIKRotation(AvatarIKGoal.LeftHand, _leftHandGrip.rotation);
+                _animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0.65f);
+                _animator.SetIKHintPosition(AvatarIKHint.LeftElbow, transform.TransformPoint(new Vector3(-0.26f, 1.05f, 0.16f)));
             }
 
             if (_localPlayer != null)
@@ -97,6 +134,11 @@ namespace VanguardBreach.View.Integration
                 _animator.SetLookAtWeight(0.75f, 0.35f, 0.8f);
                 _animator.SetLookAtPosition(_localPlayer.transform.position + Vector3.up * 1.4f);
             }
+        }
+
+        private void OnAnimatorIK(int layerIndex)
+        {
+            ApplyAnimatorIK(layerIndex);
         }
 
         private void Update()
@@ -312,6 +354,28 @@ namespace VanguardBreach.View.Integration
                 {
                     colliders[i].enabled = active;
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Placed on the child GameObject holding the Animator so Unity invokes OnAnimatorIK
+    /// and forwards it to the parent BotCombatant.
+    /// </summary>
+    public sealed class BotAnimatorIkRelay : MonoBehaviour
+    {
+        private BotCombatant _owner;
+
+        public void Bind(BotCombatant owner)
+        {
+            _owner = owner;
+        }
+
+        private void OnAnimatorIK(int layerIndex)
+        {
+            if (_owner != null)
+            {
+                _owner.ApplyAnimatorIK(layerIndex);
             }
         }
     }

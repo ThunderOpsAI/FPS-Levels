@@ -1,0 +1,29 @@
+{
+  "source_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_work\\tac_cargo_rover_unity_exchange.fbx",
+  "output_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_cargo_rover_mobile_10k.fbx",
+  "preview_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_cargo_rover_mobile_preview.png",
+  "source_vertices": 258950,
+  "source_faces": 518032,
+  "source_non_manifold_edges": 0,
+  "output_vertices": 4934,
+  "output_faces": 10000,
+  "output_triangles": 10000,
+  "output_non_manifold_edges": 0,
+  "uv_layers": [
+    "UVMap"
+  ],
+  "materials": [
+    "AR9_Pulse_Rifle_Mobile_Mat"
+  ],
+  "source_dimensions_blender_xyz": [
+    0.369749,
+    0.552959,
+    0.7
+  ],
+  "output_dimensions_blender_xyz": [
+    0.369509,
+    0.553291,
+    0.699402
+  ],
+  "status": "UV-unwrapped decimated review FBX; no texture bake, Unity import, or runtime test performed"
+}

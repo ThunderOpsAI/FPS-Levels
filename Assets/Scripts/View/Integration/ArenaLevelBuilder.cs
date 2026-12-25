@@ -445,35 +445,188 @@ namespace VanguardBreach.View.Integration
 
         private static void CreateJumpPad(Transform parent, string name, Vector3 position, Vector3 launchVelocity, Material padMat)
         {
-            GameObject padObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            padObj.name = name;
+            GameObject padObj = new GameObject(name);
             padObj.transform.SetParent(parent, false);
             padObj.transform.position = position;
-            padObj.transform.localScale = new Vector3(2.6f, 0.10f, 2.6f);
-            if (padObj.TryGetComponent(out Collider col))
+
+            Material frameMat = GetOrCreatePropFrameMaterial();
+
+            // Outer recessed titanium housing base
+            GameObject housing = CreateVisualPrimitive(PrimitiveType.Cylinder, "PadHousing", padObj.transform,
+                new Vector3(0f, 0f, 0f), Quaternion.identity, new Vector3(2.85f, 0.08f, 2.85f), frameMat);
+            housing.layer = padObj.layer;
+
+            // 4 corner bumper brackets for clear industrial silhouette
+            for (int i = 0; i < 4; i++)
             {
-                col.enabled = false;
+                float angle = i * 90f + 45f;
+                Vector3 offset = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 0.055f, 1.30f);
+                CreateVisualPrimitive(PrimitiveType.Cube, "Bumper_" + i, padObj.transform,
+                    offset, Quaternion.Euler(0f, angle, 0f), new Vector3(0.55f, 0.14f, 0.24f), frameMat);
             }
 
-            padObj.GetComponent<Renderer>().sharedMaterial = padMat;
+            // Inner glowing emerald energy deck (reuses SRP-Batcher VanguardArenaTrim material)
+            CreateVisualPrimitive(PrimitiveType.Cylinder, "PadDeck", padObj.transform,
+                new Vector3(0f, 0.05f, 0f), Quaternion.identity, new Vector3(2.15f, 0.045f, 2.15f), padMat);
+
+            // Inner dark hub cap to form a sharp glowing ring silhouette
+            CreateVisualPrimitive(PrimitiveType.Cylinder, "PadHub", padObj.transform,
+                new Vector3(0f, 0.078f, 0f), Quaternion.identity, new Vector3(1.15f, 0.03f, 1.15f), frameMat);
+
+            // Directional chevron bars pointing along the pad's horizontal launch vector
+            Vector3 horizDir = new Vector3(launchVelocity.x, 0f, launchVelocity.z);
+            Quaternion launchRot = horizDir.sqrMagnitude > 0.01f
+                ? Quaternion.LookRotation(horizDir.normalized, Vector3.up)
+                : Quaternion.identity;
+
+            Transform chevronRoot = new GameObject("PadChevrons").transform;
+            chevronRoot.SetParent(padObj.transform, false);
+            chevronRoot.localPosition = new Vector3(0f, 0.115f, 0f);
+            chevronRoot.localRotation = launchRot;
+
+            CreateVisualPrimitive(PrimitiveType.Cube, "ChevronLeft", chevronRoot,
+                new Vector3(-0.22f, 0f, 0.08f), Quaternion.Euler(0f, 40f, 0f), new Vector3(0.11f, 0.03f, 0.56f), padMat);
+            CreateVisualPrimitive(PrimitiveType.Cube, "ChevronRight", chevronRoot,
+                new Vector3(0.22f, 0f, 0.08f), Quaternion.Euler(0f, -40f, 0f), new Vector3(0.11f, 0.03f, 0.56f), padMat);
+
             ArenaJumpPad jumpPad = padObj.AddComponent<ArenaJumpPad>();
             jumpPad.Initialize(launchVelocity, triggerRadius: 1.65f);
         }
 
         private static void CreateGrappleAnchor(Transform parent, string name, Vector3 position, Material anchorMat)
         {
-            GameObject node = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            node.name = name;
+            GameObject node = new GameObject(name);
             node.transform.SetParent(parent, false);
             node.transform.position = position;
-            node.transform.localScale = Vector3.one * 0.55f;
-            if (node.TryGetComponent(out SphereCollider col))
+
+            Material frameMat = GetOrCreatePropFrameMaterial();
+
+            // Mechanical mounting housing and crossed industrial clamps
+            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorMountH", node.transform,
+                Vector3.zero, Quaternion.identity, new Vector3(0.76f, 0.16f, 0.16f), frameMat);
+            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorMountV", node.transform,
+                Vector3.zero, Quaternion.identity, new Vector3(0.16f, 0.76f, 0.16f), frameMat);
+            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorClampA", node.transform,
+                Vector3.zero, Quaternion.Euler(0f, 45f, 0f), new Vector3(0.68f, 0.12f, 0.12f), frameMat);
+            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorClampB", node.transform,
+                Vector3.zero, Quaternion.Euler(0f, -45f, 0f), new Vector3(0.68f, 0.12f, 0.12f), frameMat);
+
+            // Glowing cyan energy core
+            CreateVisualPrimitive(PrimitiveType.Sphere, "AnchorCore", node.transform,
+                Vector3.zero, Quaternion.identity, Vector3.one * 0.36f, anchorMat);
+
+            // Rotating beacon ring/frame (cheap Transform.Rotate in ArenaGrappleAnchor)
+            Transform beaconRing = new GameObject("BeaconRing").transform;
+            beaconRing.SetParent(node.transform, false);
+            beaconRing.localRotation = Quaternion.Euler(0f, 0f, 45f);
+
+            CreateVisualPrimitive(PrimitiveType.Cube, "BeaconSeg0", beaconRing,
+                new Vector3(0f, 0.42f, 0f), Quaternion.identity, new Vector3(0.84f, 0.06f, 0.06f), anchorMat);
+            CreateVisualPrimitive(PrimitiveType.Cube, "BeaconSeg1", beaconRing,
+                new Vector3(0f, -0.42f, 0f), Quaternion.identity, new Vector3(0.84f, 0.06f, 0.06f), anchorMat);
+            CreateVisualPrimitive(PrimitiveType.Cube, "BeaconSeg2", beaconRing,
+                new Vector3(0.42f, 0f, 0f), Quaternion.identity, new Vector3(0.06f, 0.84f, 0.06f), anchorMat);
+            CreateVisualPrimitive(PrimitiveType.Cube, "BeaconSeg3", beaconRing,
+                new Vector3(-0.42f, 0f, 0f), Quaternion.identity, new Vector3(0.06f, 0.84f, 0.06f), anchorMat);
+
+            ArenaGrappleAnchor anchor = node.AddComponent<ArenaGrappleAnchor>();
+            anchor.SetBeaconTransform(beaconRing);
+        }
+
+        private static Material s_propFrameMat;
+
+        private static Material GetOrCreatePropFrameMaterial()
+        {
+            if (s_propFrameMat != null)
+            {
+                return s_propFrameMat;
+            }
+
+            Shader trimShader = Shader.Find("VanguardBreach/URP/ArenaTrim")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard");
+            s_propFrameMat = new Material(trimShader) { name = "Arena_InteractivePropFrame" };
+            if (s_propFrameMat.HasProperty("_BaseColor"))
+            {
+                s_propFrameMat.SetColor("_BaseColor", new Color(0.11f, 0.13f, 0.16f, 1f));
+            }
+            if (s_propFrameMat.HasProperty("_GridColor"))
+            {
+                s_propFrameMat.SetColor("_GridColor", new Color(0.22f, 0.26f, 0.32f, 1f));
+            }
+            if (s_propFrameMat.HasProperty("_TrimIntensity"))
+            {
+                s_propFrameMat.SetFloat("_TrimIntensity", 0.25f);
+            }
+            if (s_propFrameMat.HasProperty("_Smoothness"))
+            {
+                s_propFrameMat.SetFloat("_Smoothness", 0.55f);
+            }
+            return s_propFrameMat;
+        }
+
+        private static Material CreateInteractivePropEmissiveMaterial(string matName, Color teamColor, float pulseSpeed)
+        {
+            Shader trimShader = Shader.Find("VanguardBreach/URP/ArenaTrim")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Unlit/Color");
+            var mat = new Material(trimShader) { name = matName };
+            if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", teamColor * 0.45f);
+            }
+            if (mat.HasProperty("_GridColor"))
+            {
+                mat.SetColor("_GridColor", teamColor * 0.75f);
+            }
+            if (mat.HasProperty("_TeamColor"))
+            {
+                mat.SetColor("_TeamColor", teamColor);
+            }
+            if (mat.HasProperty("_TrimIntensity"))
+            {
+                mat.SetFloat("_TrimIntensity", 3.2f);
+            }
+            if (mat.HasProperty("_TrimWidth"))
+            {
+                mat.SetFloat("_TrimWidth", 0.35f);
+            }
+            if (mat.HasProperty("_PulseSpeed"))
+            {
+                mat.SetFloat("_PulseSpeed", pulseSpeed);
+            }
+            if (mat.HasProperty("_Smoothness"))
+            {
+                mat.SetFloat("_Smoothness", 0.75f);
+            }
+            if (mat.HasProperty("_Color"))
+            {
+                mat.color = teamColor;
+            }
+            return mat;
+        }
+
+        private static GameObject CreateVisualPrimitive(
+            PrimitiveType type,
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            Quaternion localRot,
+            Vector3 localScale,
+            Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            go.transform.localScale = localScale;
+            if (go.TryGetComponent(out Collider col))
             {
                 col.enabled = false;
             }
-
-            node.GetComponent<Renderer>().sharedMaterial = anchorMat;
-            node.AddComponent<ArenaGrappleAnchor>();
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go;
         }
 
         private static void CreateRamp(Transform parent, string name, Vector3 startBottom, Vector3 endTop, float width, Material mat)
@@ -546,22 +699,39 @@ namespace VanguardBreach.View.Integration
 
         private static Palette CreatePalette()
         {
-            Material floorRes = Resources.Load<Material>("Environment/M_ArenaConcreteFloor");
-            Material modularRes = Resources.Load<Material>("Environment/M_ArenaModular");
-            Material metalRes = Resources.Load<Material>("Environment/M_ArenaMetalTrim");
+            Material floorCleanRes = Resources.Load<Material>("Environment/M_tex_concrete_floor_clean");
+            Material wallRes = Resources.Load<Material>("Environment/M_tex_concrete_wall");
+            Material gratingRes = Resources.Load<Material>("Environment/M_tex_grating");
+            Material steelGraphiteRes = Resources.Load<Material>("Environment/M_tex_steel_graphite");
+            Material steelTitaniumRes = Resources.Load<Material>("Environment/M_tex_steel_titanium");
+            Material hazardRes = Resources.Load<Material>("Environment/M_tex_hazard_stripes");
+            Material rubberRes = Resources.Load<Material>("Environment/M_tex_rubber_floor");
+            Material gripRes = Resources.Load<Material>("Environment/M_tex_grip_panel");
 
-            Material floorMat = floorRes != null
-                ? new Material(floorRes) { mainTextureScale = new Vector2(24f, 24f) }
+            Material floorMat = floorCleanRes != null
+                ? new Material(floorCleanRes) { mainTextureScale = new Vector2(24f, 24f) }
                 : TacticalArenaLightingHelper.CreateArenaTrimMaterial(null, trimIntensity: 0.35f);
-            Material wallMat = modularRes != null
-                ? new Material(modularRes) { mainTextureScale = new Vector2(6f, 2f) }
+            Material wallMat = wallRes != null
+                ? new Material(wallRes) { mainTextureScale = new Vector2(6f, 2f) }
                 : CreateColorMaterial(new Color(0.18f, 0.22f, 0.27f));
-            Material deckMat = metalRes != null
-                ? new Material(metalRes) { mainTextureScale = new Vector2(4f, 4f) }
+            Material deckMat = gratingRes != null
+                ? new Material(gratingRes) { mainTextureScale = new Vector2(4f, 4f) }
                 : CreateColorMaterial(new Color(0.24f, 0.29f, 0.35f));
-            Material coverMat = modularRes != null
-                ? new Material(modularRes) { mainTextureScale = new Vector2(2f, 1f) }
+            Material coverMat = steelGraphiteRes != null
+                ? new Material(steelGraphiteRes) { mainTextureScale = new Vector2(2f, 1f) }
                 : CreateColorMaterial(new Color(0.30f, 0.36f, 0.43f));
+            Material doorLeafMat = steelTitaniumRes != null
+                ? new Material(steelTitaniumRes) { mainTextureScale = new Vector2(1f, 1f) }
+                : CreateColorMaterial(new Color(0.14f, 0.17f, 0.21f));
+            Material hazardMat = hazardRes != null
+                ? new Material(hazardRes) { mainTextureScale = new Vector2(2f, 1f) }
+                : CreateColorMaterial(new Color(0.95f, 0.65f, 0.12f));
+            Material vaultMat = rubberRes != null
+                ? new Material(rubberRes) { mainTextureScale = new Vector2(2f, 1f) }
+                : CreateColorMaterial(new Color(0.15f, 0.16f, 0.18f));
+            Material gripMat = gripRes != null
+                ? new Material(gripRes) { mainTextureScale = new Vector2(2f, 2f) }
+                : CreateColorMaterial(new Color(0.12f, 0.20f, 0.26f));
 
             return new Palette
             {
@@ -571,10 +741,13 @@ namespace VanguardBreach.View.Integration
                 WallMat = wallMat,
                 DeckMat = deckMat,
                 CoverMat = coverMat,
-                DoorLeafMat = CreateColorMaterial(new Color(0.14f, 0.17f, 0.21f)),
-                JumpPadMat = CreateColorMaterial(new Color(0.14f, 0.95f, 0.62f), unlit: true),
+                DoorLeafMat = doorLeafMat,
+                JumpPadMat = CreateInteractivePropEmissiveMaterial("Arena_JumpPadEmissive", new Color(0.14f, 0.95f, 0.62f), pulseSpeed: 3.4f),
                 ZiplineMat = CreateColorMaterial(new Color(0.95f, 0.80f, 0.24f), unlit: true),
-                AnchorMat = CreateColorMaterial(new Color(0.20f, 0.88f, 1.0f), unlit: true)
+                AnchorMat = CreateInteractivePropEmissiveMaterial("Arena_GrappleAnchorEmissive", new Color(0.20f, 0.88f, 1.0f), pulseSpeed: 2.8f),
+                VaultMat = vaultMat,
+                HazardMat = hazardMat,
+                LaserTrimMat = gripMat
             };
         }
 

@@ -334,7 +334,9 @@ namespace VanguardBreach.View.Integration
 
         private void ApplyAdsFovAndViewmodel(float deltaTime)
         {
-            float zoomRatio = _activeWeaponStats != null ? _activeWeaponStats.AimZoomRatio : 0.78f;
+            float zoomRatio = _weaponViewmodel != null
+                ? _weaponViewmodel.AdsZoomRatio
+                : (_activeWeaponStats != null ? _activeWeaponStats.AimZoomRatio : 0.78f);
             float targetFov = _isAimingDownSights ? baseFieldOfView * zoomRatio : baseFieldOfView;
             if (_camera != null)
             {
@@ -344,7 +346,126 @@ namespace VanguardBreach.View.Integration
             if (_weaponViewmodel != null)
             {
                 _weaponViewmodel.SetAimDownSights(_isAimingDownSights);
+                UpdateScopeOverlay(_weaponViewmodel.ScopeOverlayAlpha);
             }
+        }
+
+        private GameObject _scopeOverlayRoot;
+        private CanvasGroup _scopeOverlayCanvasGroup;
+        private Texture2D _scopeVignetteTexture;
+
+        private void UpdateScopeOverlay(float alpha)
+        {
+            if (alpha <= 0.01f)
+            {
+                if (_scopeOverlayRoot != null && _scopeOverlayRoot.activeSelf)
+                {
+                    _scopeOverlayRoot.SetActive(false);
+                }
+                return;
+            }
+
+            if (_scopeOverlayRoot == null)
+            {
+                BuildScopeOverlay();
+            }
+
+            if (!_scopeOverlayRoot.activeSelf)
+            {
+                _scopeOverlayRoot.SetActive(true);
+            }
+
+            if (_scopeOverlayCanvasGroup != null)
+            {
+                _scopeOverlayCanvasGroup.alpha = alpha;
+            }
+        }
+
+        private void BuildScopeOverlay()
+        {
+            _scopeOverlayRoot = new GameObject("AdsScopeOverlay", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            Canvas canvas = _scopeOverlayRoot.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 50;
+            _scopeOverlayCanvasGroup = _scopeOverlayRoot.GetComponent<CanvasGroup>();
+            _scopeOverlayCanvasGroup.interactable = false;
+            _scopeOverlayCanvasGroup.blocksRaycasts = false;
+            _scopeOverlayCanvasGroup.alpha = 0f;
+
+            // Single procedural radial vignette mask (256x256, zero external textures, mobile-cheap).
+            _scopeVignetteTexture = CreateScopeVignetteTexture(256);
+            Sprite vignetteSprite = Sprite.Create(
+                _scopeVignetteTexture,
+                new Rect(0f, 0f, _scopeVignetteTexture.width, _scopeVignetteTexture.height),
+                new Vector2(0.5f, 0.5f));
+
+            var vignetteGo = new GameObject("ScopeVignette", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            vignetteGo.transform.SetParent(_scopeOverlayRoot.transform, false);
+            RectTransform vRt = vignetteGo.GetComponent<RectTransform>();
+            vRt.anchorMin = Vector2.zero;
+            vRt.anchorMax = Vector2.one;
+            vRt.offsetMin = Vector2.zero;
+            vRt.offsetMax = Vector2.zero;
+            UnityEngine.UI.Image vImg = vignetteGo.GetComponent<UnityEngine.UI.Image>();
+            vImg.sprite = vignetteSprite;
+            vImg.raycastTarget = false;
+            vImg.preserveAspect = false;
+
+            // Crisp tactical reticle lines (non-raycast).
+            Color reticleColor = new Color(0.75f, 0.96f, 1f, 0.92f);
+            CreateScopeBar("ReticleH_Left", new Vector2(-150f, 0f), new Vector2(220f, 2f), reticleColor);
+            CreateScopeBar("ReticleH_Right", new Vector2(150f, 0f), new Vector2(220f, 2f), reticleColor);
+            CreateScopeBar("ReticleV_Top", new Vector2(0f, 130f), new Vector2(2f, 180f), reticleColor);
+            CreateScopeBar("ReticleV_Bottom", new Vector2(0f, -130f), new Vector2(2f, 180f), reticleColor);
+            CreateScopeBar("ReticleDot", Vector2.zero, new Vector2(4f, 4f), new Color(0.18f, 0.96f, 1f, 1f));
+        }
+
+        private void CreateScopeBar(string name, Vector2 anchoredPos, Vector2 size, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            go.transform.SetParent(_scopeOverlayRoot.transform, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+            UnityEngine.UI.Image img = go.GetComponent<UnityEngine.UI.Image>();
+            img.color = color;
+            img.raycastTarget = false;
+        }
+
+        private static Texture2D CreateScopeVignetteTexture(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "ScopeVignetteProcedural",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            Color32[] pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            const float innerRadius = 0.70f;
+            const float outerRadius = 0.76f;
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y - half) / half;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x - half) / half;
+                    float dist = Mathf.Sqrt(nx * nx + ny * ny);
+                    float t = Mathf.Clamp01((dist - innerRadius) / (outerRadius - innerRadius));
+                    // Smoothstep into solid black outside the lens.
+                    float alpha = t * t * (3f - 2f * t);
+                    byte a = (byte)Mathf.RoundToInt(alpha * 255f);
+                    pixels[y * size + x] = new Color32(0, 0, 0, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            return tex;
         }
 
         private void UpdateReload()

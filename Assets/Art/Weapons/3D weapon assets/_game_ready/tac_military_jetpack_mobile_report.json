@@ -1,0 +1,29 @@
+{
+  "source_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_work\\tac_military_jetpack_unity_exchange.fbx",
+  "output_fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_military_jetpack_mobile_8k.fbx",
+  "preview_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Weapons\\3D weapon assets\\_game_ready\\tac_military_jetpack_mobile_preview.png",
+  "source_vertices": 345869,
+  "source_faces": 691894,
+  "source_non_manifold_edges": 0,
+  "output_vertices": 3922,
+  "output_faces": 8000,
+  "output_triangles": 8000,
+  "output_non_manifold_edges": 0,
+  "uv_layers": [
+    "UVMap"
+  ],
+  "materials": [
+    "AR9_Pulse_Rifle_Mobile_Mat"
+  ],
+  "source_dimensions_blender_xyz": [
+    0.55,
+    0.519734,
+    0.340057
+  ],
+  "output_dimensions_blender_xyz": [
+    0.549525,
+    0.519853,
+    0.341176
+  ],
+  "status": "UV-unwrapped decimated review FBX; no texture bake, Unity import, or runtime test performed"
+}

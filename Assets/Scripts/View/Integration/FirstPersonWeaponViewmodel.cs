@@ -50,11 +50,49 @@ namespace VanguardBreach.View.Integration
             "tac_firefly_drone"
         };
 
+        public readonly struct AdsConfig
+        {
+            public Vector3 AdsOffset { get; }
+            public float ZoomRatio { get; }
+            public bool UseScopeOverlay { get; }
+
+            public AdsConfig(Vector3 adsOffset, float zoomRatio, bool useScopeOverlay)
+            {
+                AdsOffset = adsOffset;
+                ZoomRatio = zoomRatio;
+                UseScopeOverlay = useScopeOverlay;
+            }
+        }
+
         private static readonly Vector3 DefaultHipOffset = new Vector3(0.22f, -0.22f, 0.42f);
-        private static readonly Vector3 DefaultAdsOffset = new Vector3(0.0f, -0.145f, 0.34f);
+        private static readonly AdsConfig DefaultAdsConfig = new AdsConfig(
+            new Vector3(0.0f, -0.205f, 0.48f),
+            0.80f,
+            useScopeOverlay: false);
+
+        // Per-weapon ADS offsets keep Tier-A static meshes clear of the camera near-clip plane
+        // so the rear receiver/housing does not block the center sight picture.
+        private static readonly Dictionary<string, AdsConfig> WeaponAdsConfigs = new Dictionary<string, AdsConfig>
+        {
+            ["wpn_ar9_pulse"] = new AdsConfig(new Vector3(0.0f, -0.21f, 0.50f), 0.78f, false),
+            ["wpn_vectork_smg"] = new AdsConfig(new Vector3(0.0f, -0.195f, 0.46f), 0.84f, false),
+            ["wpn_breacher12_shotgun"] = new AdsConfig(new Vector3(0.0f, -0.215f, 0.52f), 0.86f, false),
+            ["wpn_longbow_rail"] = new AdsConfig(new Vector3(0.0f, -0.20f, 0.48f), 0.40f, true),
+            ["wpn_thumper_plasma"] = new AdsConfig(new Vector3(0.0f, -0.22f, 0.50f), 0.82f, false),
+            ["wpn_magnum_sidearm"] = new AdsConfig(new Vector3(0.0f, -0.165f, 0.44f), 0.86f, false),
+            ["wpn_proxy_carbine"] = new AdsConfig(new Vector3(0.0f, -0.205f, 0.48f), 0.78f, false),
+            ["wpn_lancer_ai"] = new AdsConfig(new Vector3(0.0f, -0.20f, 0.50f), 0.60f, true),
+            ["wpn_chorus_pulse"] = new AdsConfig(new Vector3(0.0f, -0.20f, 0.46f), 0.84f, false),
+            ["wpn_needle_pulse"] = new AdsConfig(new Vector3(0.0f, -0.165f, 0.44f), 0.86f, false)
+        };
+
+        private const float ScopeHideThreshold = 0.72f;
+        private const float ScopeFadeStart = 0.55f;
 
         private Transform _socket;
         private GameObject _currentInstance;
+        private Renderer[] _currentRenderers;
+        private bool _renderersHiddenForScope;
         private Transform _muzzleTransform;
         private Transform _hitEdgeTransform;
         private string _equippedWeaponId;
@@ -71,6 +109,21 @@ namespace VanguardBreach.View.Integration
         public Transform HitEdgeTransform => _hitEdgeTransform;
         public bool IsAimingDownSights => _isAimingDownSights;
         public float AdsBlend => _adsBlend;
+        public bool UsesScopeOverlay => GetAdsConfig(_equippedWeaponId).UseScopeOverlay;
+        public float AdsZoomRatio => GetAdsConfig(_equippedWeaponId).ZoomRatio;
+        public float ScopeOverlayAlpha => UsesScopeOverlay
+            ? Mathf.InverseLerp(ScopeFadeStart, 1f, _adsBlend)
+            : 0f;
+
+        public static AdsConfig GetAdsConfig(string weaponId)
+        {
+            if (!string.IsNullOrEmpty(weaponId) && WeaponAdsConfigs.TryGetValue(weaponId, out AdsConfig config))
+            {
+                return config;
+            }
+
+            return DefaultAdsConfig;
+        }
 
         public void SetAimDownSights(bool isAiming)
         {
@@ -130,6 +183,8 @@ namespace VanguardBreach.View.Integration
             _currentInstance.transform.localScale = Vector3.one;
 
             DisableColliders(_currentInstance);
+            _currentRenderers = _currentInstance.GetComponentsInChildren<Renderer>(true);
+            _renderersHiddenForScope = false;
             _muzzleTransform = FindChildRecursive(_currentInstance.transform, "Muzzle");
             _hitEdgeTransform = FindChildRecursive(_currentInstance.transform, "HitEdge");
             _equippedWeaponId = itemId;
@@ -152,6 +207,8 @@ namespace VanguardBreach.View.Integration
                 _currentInstance = null;
             }
 
+            _currentRenderers = null;
+            _renderersHiddenForScope = false;
             _muzzleTransform = null;
             _hitEdgeTransform = null;
             _equippedWeaponId = null;
@@ -217,9 +274,33 @@ namespace VanguardBreach.View.Integration
             _kickPitchDegrees = Mathf.Lerp(_kickPitchDegrees, 0f, 16f * deltaTime);
             _swingRollDegrees = Mathf.Lerp(_swingRollDegrees, 0f, 14f * deltaTime);
 
-            Vector3 baseOffset = Vector3.Lerp(DefaultHipOffset, DefaultAdsOffset, _adsBlend);
+            AdsConfig adsConfig = GetAdsConfig(_equippedWeaponId);
+            Vector3 baseOffset = Vector3.Lerp(DefaultHipOffset, adsConfig.AdsOffset, _adsBlend);
             _socket.localPosition = baseOffset + new Vector3(0f, 0f, _kickOffsetZ);
             _socket.localRotation = Quaternion.Euler(_kickPitchDegrees, 0f, _swingRollDegrees);
+
+            bool shouldHideForScope = adsConfig.UseScopeOverlay && _adsBlend >= ScopeHideThreshold;
+            if (shouldHideForScope != _renderersHiddenForScope)
+            {
+                SetCurrentRenderersVisible(!shouldHideForScope);
+                _renderersHiddenForScope = shouldHideForScope;
+            }
+        }
+
+        private void SetCurrentRenderersVisible(bool visible)
+        {
+            if (_currentRenderers == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _currentRenderers.Length; i++)
+            {
+                if (_currentRenderers[i] != null)
+                {
+                    _currentRenderers[i].enabled = visible;
+                }
+            }
         }
 
         private static void DisableColliders(GameObject root)

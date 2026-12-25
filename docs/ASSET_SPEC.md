@@ -51,6 +51,21 @@ Sizes are targets from the concept proportions. Triangle budgets are starting po
 | Needle (PROPOSED) | `needle-pulse-pistol.png` | `wpn_needle_pulse` | 0.22 m | grip | 7k | 1024 | Resources/Weapons |
 | Sentry Turret (PROPOSED) | `enm_sentry_turret.png` | `enm_sentry_turret` | 0.90 m tall | bottom centre | 12k | 2048 | Resources/Enemies |
 | Ablative Plate (PROPOSED) | `pickup_ablative_plate.png` | `pickup_ablative_plate` | 0.30 m | bottom centre | 4k | 1024 | Resources/Equipment |
+| Tactical Military Jetpack (PROPOSED) | `tac_military_jetpack.png` | `tac_military_jetpack` | 0.55 m | centre | 8k | 1024 | Resources/Equipment |
+| Tactical Cargo Rover (PROPOSED) | `tac_cargo_rover.png` | `tac_cargo_rover` | 0.70 m | bottom centre | 10k | 1024 | Resources/Equipment |
+| Tactical Armored Gloves (PROPOSED) | `tac_armored_gloves.png` | `tac_armored_gloves` | 0.25 m | centre | 6k | 1024 | Resources/Equipment |
+| Tactical Tether Drone (PROPOSED) | `tac_tether_drone.png` | `tac_tether_drone` | 0.30 m | centre | 7k | 1024 | Resources/Equipment |
+| Tactical Thruster Belt (PROPOSED) | `tac_thruster_belt.png` | `tac_thruster_belt` | 0.45 m | centre | 7k | 1024 | Resources/Equipment |
+| Tactical Glide Wing (PROPOSED) | `tac_glide_wing.png` | `tac_glide_wing` | 1.10 m | centre | 8k | 1024 | Resources/Equipment |
+| Tactical Leg Exoskeleton (PROPOSED) | `tac_leg_exoskeleton.png` | `tac_leg_exoskeleton` | 0.90 m | bottom centre | 10k | 1024 | Resources/Equipment |
+| Tactical Mag Boots (PROPOSED) | `tac_mag_boots.png` | `tac_mag_boots` | 0.35 m | bottom centre | 6k | 1024 | Resources/Equipment |
+| Tactical Recon Drone (PROPOSED) | `tac_recon_drone.png` | `tac_recon_drone` | 0.30 m | centre | 7k | 1024 | Resources/Equipment |
+| Tactical Capacitor Cell (PROPOSED) | `tac_capacitor_cell.png` | `tac_capacitor_cell` | 0.25 m | bottom centre | 5k | 1024 | Resources/Equipment |
+| Tether Anchor Point (PROPOSED) | `trv_tether_anchor.png` | `trv_tether_anchor` | 0.60 m | wall back-centre | 4k | 1024 | Resources/Environment |
+| Sliding Blast Door & Frame (PROPOSED) | `env_blast_door.png` | `env_blast_door` | 4.00 m | bottom centre | 8k | 1024 | Resources/Environment |
+| Ramp, Stairs & Ladder (PROPOSED) | `env_ramp_stairs_ladder.png` | `env_ramp_stairs_ladder` | 4.00 m | bottom centre | 8k | 1024 | Resources/Environment |
+| Floor, Roof & Deck Panels (PROPOSED) | `env_floor_roof_deck.png` | `env_floor_roof_deck` | 4.00 m | bottom centre | 6k | 1024 | Resources/Environment |
+| Railings & Parapets (PROPOSED) | `env_railing_parapet.png` | `env_railing_parapet` | 4.00 m | bottom centre | 6k | 1024 | Resources/Environment |
 
 Texture sizes: 2048 for firearms, Hound and Node; 1024 for everything else. Import as ASTC for Android (6x6 for base and mask, 5x5 for normal).
 

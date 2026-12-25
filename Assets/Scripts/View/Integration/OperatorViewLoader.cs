@@ -184,10 +184,35 @@ namespace VanguardBreach.View.Integration
             Vector3 worldPosition,
             Quaternion rotation)
         {
-            GameObject instanceRoot = UnityEngine.Object.Instantiate(prefab, worldPosition, rotation, parent);
-            instanceRoot.name = $"Operator_{definition.Id}_{team}";
+            // Non-animated wrapper root holds transform/ground position and collider.
+            // The prefab (with its Animator) lives on a child so Animator root/hips updates
+            // cannot overwrite the grounding offset when the bot moves or respawns.
+            GameObject instanceRoot = new GameObject($"Operator_{definition.Id}_{team}");
+            if (parent != null)
+            {
+                instanceRoot.transform.SetParent(parent, false);
+            }
+            instanceRoot.transform.position = worldPosition;
+            instanceRoot.transform.rotation = rotation;
+            instanceRoot.transform.localScale = Vector3.one;
 
-            NormalizeStandingHeightAndGround(instanceRoot, worldPosition.y, 1.88f);
+            GameObject visualRoot = UnityEngine.Object.Instantiate(prefab, instanceRoot.transform, false);
+            visualRoot.name = "VisualRoot";
+            visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.identity;
+            visualRoot.transform.localScale = Vector3.one;
+
+            Animator animator = visualRoot.GetComponentInChildren<Animator>(true);
+            if (animator != null)
+            {
+                animator.applyRootMotion = false;
+                if (Application.isPlaying && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null)
+                {
+                    animator.Update(0f);
+                }
+            }
+
+            NormalizeStandingHeightAndGround(instanceRoot, visualRoot, worldPosition.y, 1.88f);
 
             TeamColorTrimController trimController = instanceRoot.GetComponent<TeamColorTrimController>();
             if (trimController == null)
@@ -244,72 +269,101 @@ namespace VanguardBreach.View.Integration
             return handle;
         }
 
-        private static void NormalizeStandingHeightAndGround(GameObject instanceRoot, float targetFootY, float targetHeightMeters)
+        private static void NormalizeStandingHeightAndGround(
+            GameObject instanceRoot,
+            GameObject visualRoot,
+            float targetFootY,
+            float targetHeightMeters)
         {
-            if (instanceRoot == null)
+            if (instanceRoot == null || visualRoot == null)
             {
                 return;
             }
 
-            Renderer[] renderers = instanceRoot.GetComponentsInChildren<Renderer>(true);
+            Renderer[] renderers = visualRoot.GetComponentsInChildren<Renderer>(true);
             if (renderers == null || renderers.Length == 0)
             {
                 return;
             }
 
-            Bounds combined = new Bounds(instanceRoot.transform.position, Vector3.zero);
-            bool hasBounds = false;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (renderers[i] == null)
-                {
-                    continue;
-                }
-
-                if (!hasBounds)
-                {
-                    combined = renderers[i].bounds;
-                    hasBounds = true;
-                }
-                else
-                {
-                    combined.Encapsulate(renderers[i].bounds);
-                }
-            }
-
-            if (!hasBounds || combined.size.y <= 0.001f)
+            if (!TryComputeRendererBounds(renderers, out Bounds combined, out float skinnedMinY, out bool hasSkinned))
             {
                 return;
             }
 
-            float scaleFactor = targetHeightMeters / combined.size.y;
-            instanceRoot.transform.localScale *= scaleFactor;
+            float beforeMinY = hasSkinned ? skinnedMinY : combined.min.y;
+            float beforeRootY = instanceRoot.transform.position.y;
 
-            // Recompute bounds after scaling to align feet flush at targetFootY.
-            hasBounds = false;
+            if (combined.size.y <= 0.001f)
+            {
+                return;
+            }
+
+            // Apply scale and grounding offset on visualRoot (at/above the Animator GameObject),
+            // never on animated child bones underneath the Animator.
+            float scaleFactor = targetHeightMeters / combined.size.y;
+            visualRoot.transform.localScale *= scaleFactor;
+
+            if (!TryComputeRendererBounds(renderers, out combined, out skinnedMinY, out hasSkinned))
+            {
+                return;
+            }
+
+            float deltaY = targetFootY - combined.min.y;
+            visualRoot.transform.position += new Vector3(0f, deltaY, 0f);
+
+            Vector3 rootPos = instanceRoot.transform.position;
+            instanceRoot.transform.position = new Vector3(rootPos.x, targetFootY, rootPos.z);
+
+            TryComputeRendererBounds(renderers, out Bounds afterBounds, out float afterSkinnedMinY, out bool afterHasSkinned);
+            float afterMinY = afterHasSkinned ? afterSkinnedMinY : afterBounds.min.y;
+            Debug.Log(
+                $"[OperatorViewLoader] Grounded '{instanceRoot.name}' (skinned={afterHasSkinned}): " +
+                $"before(minY={beforeMinY:F4}, rootY={beforeRootY:F4}, diff={beforeMinY - beforeRootY:F4}) -> " +
+                $"after(minY={afterMinY:F4}, rootY={instanceRoot.transform.position.y:F4}, diff={afterMinY - instanceRoot.transform.position.y:F4}, " +
+                $"height={afterBounds.size.y:F3}m, deltaY={deltaY:F4})");
+        }
+
+        private static bool TryComputeRendererBounds(
+            Renderer[] renderers,
+            out Bounds combined,
+            out float skinnedMinY,
+            out bool hasSkinned)
+        {
+            combined = default;
+            skinnedMinY = float.MaxValue;
+            hasSkinned = false;
+            bool hasBounds = false;
+
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] == null)
+                Renderer r = renderers[i];
+                if (r == null)
                 {
                     continue;
                 }
 
                 if (!hasBounds)
                 {
-                    combined = renderers[i].bounds;
+                    combined = r.bounds;
                     hasBounds = true;
                 }
                 else
                 {
-                    combined.Encapsulate(renderers[i].bounds);
+                    combined.Encapsulate(r.bounds);
+                }
+
+                if (r is SkinnedMeshRenderer)
+                {
+                    if (!hasSkinned || r.bounds.min.y < skinnedMinY)
+                    {
+                        skinnedMinY = r.bounds.min.y;
+                        hasSkinned = true;
+                    }
                 }
             }
 
-            if (hasBounds)
-            {
-                float deltaY = targetFootY - combined.min.y;
-                instanceRoot.transform.position += new Vector3(0f, deltaY, 0f);
-            }
+            return hasBounds;
         }
 
         private static void ConvertUrpLitMaterialsToWeaponSurface(GameObject root, List<Material> ownedMaterials)
