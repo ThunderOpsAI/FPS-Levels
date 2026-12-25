@@ -24,6 +24,7 @@ namespace VanguardBreach.View.Integration
         private RawImage _videoSurface;
         private Image _progressFill;
         private Image _fallbackAccentBar;
+        private Image _liveDotImage;
         private GameObject _fallbackPanel;
         private GameObject _unmuteButtonGo;
         private GameObject _loadingLabelGo;
@@ -128,11 +129,29 @@ namespace VanguardBreach.View.Integration
                 new Vector2(0.04f, 0.18f), new Vector2(0.96f, 0.46f), new Color(0.76f, 0.85f, 0.92f), TextAlignmentOptions.TopLeft);
             _fallbackPanel.SetActive(false);
 
+            // Subtle cinematic letterbox framing bars
+            CreateImage("LetterboxTop", transform, new Color(0f, 0f, 0f, 0.92f),
+                new Vector2(0f, 0.90f), new Vector2(1f, 1f));
+            CreateImage("LetterboxBottom", transform, new Color(0f, 0f, 0f, 0.92f),
+                new Vector2(0f, 0f), new Vector2(1f, 0.10f));
+            CreateImage("LetterboxTopRule", transform, new Color(0.18f, 0.80f, 1f, 0.35f),
+                new Vector2(0f, 0.898f), new Vector2(1f, 0.90f));
+            CreateImage("LetterboxBottomRule", transform, new Color(0.18f, 0.80f, 1f, 0.35f),
+                new Vector2(0f, 0.10f), new Vector2(1f, 0.102f));
+
             // Top-left title banner
             CreateText("HudTitle", transform, title, 26,
-                new Vector2(0.03f, 0.91f), new Vector2(0.65f, 0.97f), new Color(0.28f, 0.88f, 1f), TextAlignmentOptions.Left);
-            CreateText("HudSubtitle", transform, subtitle, 18,
-                new Vector2(0.03f, 0.86f), new Vector2(0.65f, 0.91f), new Color(0.82f, 0.88f, 0.94f), TextAlignmentOptions.Left);
+                new Vector2(0.03f, 0.93f), new Vector2(0.65f, 0.985f), new Color(0.28f, 0.88f, 1f), TextAlignmentOptions.Left);
+            CreateText("HudSubtitle", transform, subtitle, 16,
+                new Vector2(0.03f, 0.904f), new Vector2(0.65f, 0.932f), new Color(0.82f, 0.88f, 0.94f), TextAlignmentOptions.Left);
+
+            // Live encrypted telemetry badge (top-right)
+            CreateImage("SatLinkBadge", transform, new Color(0.04f, 0.08f, 0.14f, 0.90f),
+                new Vector2(0.75f, 0.925f), new Vector2(0.97f, 0.975f));
+            _liveDotImage = CreateImage("SatLinkLiveDot", transform, new Color(1f, 0.28f, 0.28f, 1f),
+                new Vector2(0.762f, 0.942f), new Vector2(0.771f, 0.958f));
+            CreateText("SatLinkLabel", transform, "LIVE SAT-LINK // ENCRYPTED", 14,
+                new Vector2(0.778f, 0.925f), new Vector2(0.962f, 0.975f), new Color(0.82f, 0.92f, 1f), TextAlignmentOptions.Left);
 
             // Loading prompt while WebGL buffers video
             TMP_Text loadingText = CreateText("LoadingLabel", transform, "LOADING TRANSMISSION...", 24,
@@ -140,22 +159,22 @@ namespace VanguardBreach.View.Integration
             _loadingLabelGo = loadingText.gameObject;
 
             // Bottom progress bar
-            CreateImage("ProgressBg", transform, new Color(1f, 1f, 1f, 0.15f),
-                new Vector2(0.03f, 0.035f), new Vector2(0.97f, 0.048f));
+            CreateImage("ProgressBg", transform, new Color(1f, 1f, 1f, 0.16f),
+                new Vector2(0.03f, 0.030f), new Vector2(0.67f, 0.045f));
             _progressFill = CreateImage("ProgressFill", transform, new Color(0.20f, 0.88f, 1f, 0.95f),
-                new Vector2(0.03f, 0.035f), new Vector2(0.03f, 0.048f));
+                new Vector2(0.03f, 0.030f), new Vector2(0.03f, 0.045f));
 
-            // Optional Unmute button for WebGL autoplay
+            // Optional Unmute pill button for WebGL autoplay
             if (showUnmute)
             {
                 Button unmuteBtn = CreateButton("Btn_Unmute", transform, "UNMUTE AUDIO",
-                    new Vector2(0.70f, 0.07f), new Vector2(0.83f, 0.13f), UnmuteAudio);
+                    new Vector2(0.695f, 0.022f), new Vector2(0.825f, 0.078f), UnmuteAudio);
                 _unmuteButtonGo = unmuteBtn.gameObject;
             }
 
-            // Skip button
+            // Skip pill button
             Button skipBtn = CreateButton("Btn_SkipCutscene", transform, "SKIP >>",
-                new Vector2(0.84f, 0.07f), new Vector2(0.97f, 0.13f), FinishCutscene);
+                new Vector2(0.84f, 0.022f), new Vector2(0.97f, 0.078f), FinishCutscene);
             _skipLabel = skipBtn.GetComponentInChildren<TMP_Text>();
         }
 
@@ -276,6 +295,12 @@ namespace VanguardBreach.View.Integration
 
             _elapsed += Time.unscaledDeltaTime;
 
+            if (_liveDotImage != null)
+            {
+                float blink = 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(_elapsed * 2.8f));
+                _liveDotImage.color = new Color(1f, 0.28f, 0.28f, blink);
+            }
+
             Keyboard kb = Keyboard.current;
             if (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
             {
@@ -322,8 +347,8 @@ namespace VanguardBreach.View.Integration
             }
 
             RectTransform rt = _progressFill.rectTransform;
-            rt.anchorMin = new Vector2(0.03f, 0.035f);
-            rt.anchorMax = new Vector2(Mathf.Lerp(0.03f, 0.97f, Mathf.Clamp01(normalized)), 0.048f);
+            rt.anchorMin = new Vector2(0.03f, 0.030f);
+            rt.anchorMax = new Vector2(Mathf.Lerp(0.03f, 0.67f, Mathf.Clamp01(normalized)), 0.045f);
         }
 
         private void FinishCutscene()

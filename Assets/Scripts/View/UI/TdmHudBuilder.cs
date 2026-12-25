@@ -18,6 +18,7 @@ namespace VanguardBreach.View.UI
         public TraversalJuiceFeedback TraversalJuiceFeedback;
         public HudLayoutEditorController EditorController;
         public Level1SectorHudController SectorHudController;
+        public OperatorAbilityHudController AbilityHudController;
         public ScrollRect SettingsScrollRect;
         public GameObject SettingsDrawerRoot;
         public GameObject InspectorBarRoot;
@@ -127,7 +128,7 @@ namespace VanguardBreach.View.UI
 
             // 9 Customizable HUD Controls Layer
             RectTransform controlsLayer = CreateFullStretchPanel("HudControlsLayer", safeAreaRoot);
-            var widgets = BuildAllNineWidgets(controlsLayer, touchBridge);
+            var widgets = BuildAllNineWidgets(controlsLayer, touchBridge, out OperatorAbilityHudController abilityHudController);
 
             // Compact Top Inspector Bar for Hold-and-Drag HUD Editing
             GameObject inspectorRoot = BuildInspectorBar(
@@ -169,6 +170,7 @@ namespace VanguardBreach.View.UI
                 TraversalJuiceFeedback = traversalJuice,
                 EditorController = editorController,
                 SectorHudController = sectorHudController,
+                AbilityHudController = abilityHudController,
                 SettingsScrollRect = settingsScrollRect,
                 SettingsDrawerRoot = settingsRoot,
                 InspectorBarRoot = inspectorRoot,
@@ -187,7 +189,8 @@ namespace VanguardBreach.View.UI
 
         private static Dictionary<HudControlId, DraggableHudWidget> BuildAllNineWidgets(
             RectTransform controlsLayer,
-            TouchInputBridge touchBridge)
+            TouchInputBridge touchBridge,
+            out OperatorAbilityHudController abilityHudController)
         {
             var result = new Dictionary<HudControlId, DraggableHudWidget>(9);
 
@@ -217,10 +220,13 @@ namespace VanguardBreach.View.UI
             WireButtonAction(reloadWidget.gameObject, touchBridge.TriggerVirtualReload);
             result[HudControlId.ReloadButton] = reloadWidget;
 
+            // Dual-slot Ability + Ultimate panel inside HudControlId.AbilityButton
+            // so total customizable HUD controls stays 9 (Edit HUD + Validator compatible).
             DraggableHudWidget abilityWidget = CreateWidget(
-                controlsLayer, HudControlId.AbilityButton, "ABILITY", new Vector2(104f, 104f),
-                new Color(0.18f, 0.62f, 0.85f, 0.90f), isAimPad: false);
+                controlsLayer, HudControlId.AbilityButton, string.Empty, new Vector2(224f, 108f),
+                new Color(0.08f, 0.11f, 0.16f, 0.72f), isAimPad: false);
             WireButtonAction(abilityWidget.gameObject, touchBridge.TriggerVirtualAbility);
+            abilityHudController = BuildAbilityAndUltimateSlots(abilityWidget.transform);
             result[HudControlId.AbilityButton] = abilityWidget;
 
             DraggableHudWidget jumpWidget = CreateWidget(
@@ -242,6 +248,175 @@ namespace VanguardBreach.View.UI
             result[HudControlId.WeaponSwapButton] = swapWidget;
 
             return result;
+        }
+
+        private static OperatorAbilityHudController BuildAbilityAndUltimateSlots(Transform parent)
+        {
+            Sprite ringSprite = OperatorAbilityHudController.GetOrCreateRadialRingSprite();
+
+            BuildSingleAbilitySlot(
+                parent,
+                "TacticalAbilitySlot",
+                new Vector2(-54f, 0f),
+                "\u25C6", // Tactical diamond glyph
+                "Q",
+                ringSprite,
+                out Image tacticalRing,
+                out Image tacticalIcon,
+                out TMP_Text tacticalValue);
+
+            BuildSingleAbilitySlot(
+                parent,
+                "UltimateAbilitySlot",
+                new Vector2(54f, 0f),
+                "\u2605", // Ultimate star glyph
+                "E",
+                ringSprite,
+                out Image ultimateRing,
+                out Image ultimateIcon,
+                out TMP_Text ultimateValue);
+
+            var controller = parent.gameObject.AddComponent<OperatorAbilityHudController>();
+            controller.ConfigureWidgets(
+                tacticalRing,
+                tacticalIcon,
+                tacticalValue,
+                ultimateRing,
+                ultimateIcon,
+                ultimateValue);
+            return controller;
+        }
+
+        private static void BuildSingleAbilitySlot(
+            Transform parent,
+            string slotName,
+            Vector2 anchoredPos,
+            string glyph,
+            string keyLabel,
+            Sprite ringSprite,
+            out Image ringImage,
+            out Image iconImage,
+            out TMP_Text valueText)
+        {
+            var slotGo = new GameObject(slotName, typeof(RectTransform));
+            slotGo.transform.SetParent(parent, false);
+            RectTransform slotRt = slotGo.GetComponent<RectTransform>();
+            slotRt.anchorMin = new Vector2(0.5f, 0.5f);
+            slotRt.anchorMax = new Vector2(0.5f, 0.5f);
+            slotRt.anchoredPosition = anchoredPos;
+            slotRt.sizeDelta = new Vector2(92f, 92f);
+
+            // Background disc
+            var bgGo = new GameObject("SlotBg", typeof(RectTransform), typeof(Image));
+            bgGo.transform.SetParent(slotGo.transform, false);
+            RectTransform bgRt = bgGo.GetComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero;
+            bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+            Image bgImg = bgGo.GetComponent<Image>();
+            bgImg.color = new Color(0.05f, 0.08f, 0.12f, 0.85f);
+            bgImg.raycastTarget = false;
+
+            // Track ring behind radial fill
+            var trackGo = new GameObject("RingTrack", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(slotGo.transform, false);
+            RectTransform trackRt = trackGo.GetComponent<RectTransform>();
+            trackRt.anchorMin = Vector2.zero;
+            trackRt.anchorMax = Vector2.one;
+            trackRt.offsetMin = new Vector2(2f, 2f);
+            trackRt.offsetMax = new Vector2(-2f, -2f);
+            Image trackImg = trackGo.GetComponent<Image>();
+            trackImg.sprite = ringSprite;
+            trackImg.color = new Color(0.22f, 0.28f, 0.36f, 0.45f);
+            trackImg.raycastTarget = false;
+
+            // Active radial fill ring
+            var ringGo = new GameObject("RingFill", typeof(RectTransform), typeof(Image));
+            ringGo.transform.SetParent(slotGo.transform, false);
+            RectTransform ringRt = ringGo.GetComponent<RectTransform>();
+            ringRt.anchorMin = Vector2.zero;
+            ringRt.anchorMax = Vector2.one;
+            ringRt.offsetMin = new Vector2(2f, 2f);
+            ringRt.offsetMax = new Vector2(-2f, -2f);
+            ringImage = ringGo.GetComponent<Image>();
+            ringImage.sprite = ringSprite;
+            ringImage.type = Image.Type.Filled;
+            ringImage.fillMethod = Image.FillMethod.Radial360;
+            ringImage.fillOrigin = (int)Image.Origin360.Top;
+            ringImage.fillClockwise = true;
+            ringImage.fillAmount = 1f;
+            ringImage.raycastTarget = false;
+
+            // Distinct icon backdrop image (tinted by state)
+            var iconGo = new GameObject("GlyphBg", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(slotGo.transform, false);
+            RectTransform iconRt = iconGo.GetComponent<RectTransform>();
+            iconRt.anchorMin = new Vector2(0.5f, 0.5f);
+            iconRt.anchorMax = new Vector2(0.5f, 0.5f);
+            iconRt.anchoredPosition = new Vector2(0f, 4f);
+            iconRt.sizeDelta = new Vector2(44f, 44f);
+            iconImage = iconGo.GetComponent<Image>();
+            iconImage.color = new Color(0.18f, 0.24f, 0.32f, 0.0f);
+            iconImage.raycastTarget = false;
+
+            var glyphGo = new GameObject("Glyph", typeof(RectTransform), typeof(TextMeshProUGUI));
+            glyphGo.transform.SetParent(iconGo.transform, false);
+            RectTransform glyphRt = glyphGo.GetComponent<RectTransform>();
+            glyphRt.anchorMin = Vector2.zero;
+            glyphRt.anchorMax = Vector2.one;
+            glyphRt.offsetMin = Vector2.zero;
+            glyphRt.offsetMax = Vector2.zero;
+            var glyphTmp = glyphGo.GetComponent<TextMeshProUGUI>();
+            glyphTmp.text = glyph;
+            glyphTmp.fontSize = 30f;
+            glyphTmp.alignment = TextAlignmentOptions.Center;
+            glyphTmp.color = Color.white;
+            glyphTmp.raycastTarget = false;
+
+            // Cooldown seconds / charge percentage text (hidden when Ready/Active)
+            var valGo = new GameObject("StateValue", typeof(RectTransform), typeof(TextMeshProUGUI));
+            valGo.transform.SetParent(slotGo.transform, false);
+            RectTransform valRt = valGo.GetComponent<RectTransform>();
+            valRt.anchorMin = new Vector2(0.5f, 0.5f);
+            valRt.anchorMax = new Vector2(0.5f, 0.5f);
+            valRt.anchoredPosition = new Vector2(0f, -18f);
+            valRt.sizeDelta = new Vector2(76f, 22f);
+            valueText = valGo.GetComponent<TextMeshProUGUI>();
+            valueText.text = string.Empty;
+            valueText.fontSize = 16f;
+            valueText.fontStyle = FontStyles.Bold;
+            valueText.alignment = TextAlignmentOptions.Center;
+            valueText.color = Color.white;
+            valueText.raycastTarget = false;
+            valueText.enabled = false;
+
+            // Key/button label chip (no instructional tip text)
+            var keyGo = new GameObject("KeyBadge", typeof(RectTransform), typeof(Image));
+            keyGo.transform.SetParent(slotGo.transform, false);
+            RectTransform keyRt = keyGo.GetComponent<RectTransform>();
+            keyRt.anchorMin = new Vector2(0.5f, 0f);
+            keyRt.anchorMax = new Vector2(0.5f, 0f);
+            keyRt.anchoredPosition = new Vector2(0f, -2f);
+            keyRt.sizeDelta = new Vector2(28f, 18f);
+            Image keyBg = keyGo.GetComponent<Image>();
+            keyBg.color = new Color(0.12f, 0.16f, 0.22f, 0.95f);
+            keyBg.raycastTarget = false;
+
+            var keyTextGo = new GameObject("KeyLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
+            keyTextGo.transform.SetParent(keyGo.transform, false);
+            RectTransform keyTextRt = keyTextGo.GetComponent<RectTransform>();
+            keyTextRt.anchorMin = Vector2.zero;
+            keyTextRt.anchorMax = Vector2.one;
+            keyTextRt.offsetMin = Vector2.zero;
+            keyTextRt.offsetMax = Vector2.zero;
+            var keyTmp = keyTextGo.GetComponent<TextMeshProUGUI>();
+            keyTmp.text = keyLabel;
+            keyTmp.fontSize = 12f;
+            keyTmp.fontStyle = FontStyles.Bold;
+            keyTmp.alignment = TextAlignmentOptions.Center;
+            keyTmp.color = new Color(0.88f, 0.94f, 1f, 1f);
+            keyTmp.raycastTarget = false;
         }
 
         private static DraggableHudWidget CreateWidget(

@@ -204,7 +204,10 @@ namespace VanguardBreach.View.Integration
                         "MISSION 02: SIGNAL BLACKOUT",
                         "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES",
                         startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
-                        onComplete: () => SceneManager.LoadScene("MainScene"));
+                        onComplete: () => SceneTransitionDirector.LoadScene(
+                            "MainScene",
+                            "MISSION 02: SIGNAL BLACKOUT",
+                            "RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES"));
                     return;
                 }
             }
@@ -213,7 +216,7 @@ namespace VanguardBreach.View.Integration
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
-                SceneManager.LoadScene("Boot");
+                SceneTransitionDirector.LoadScene("Boot", "RETURNING TO HANGAR HUB", "VANGUARD COMMAND  //  2046");
                 return;
             }
 

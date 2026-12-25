@@ -73,6 +73,8 @@ namespace VanguardBreach.View.Integration
         private readonly Dictionary<ModSlotType, int> _slotPreviewIndex = new Dictionary<ModSlotType, int>();
         private readonly Dictionary<ModSlotType, TMP_Text> _slotTexts = new Dictionary<ModSlotType, TMP_Text>();
         private readonly Dictionary<string, Button> _operatorButtons = new Dictionary<string, Button>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Image> _operatorCardTopBars = new Dictionary<string, Image>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Image> _operatorCardGlowFrames = new Dictionary<string, Image>(StringComparer.Ordinal);
         private readonly Dictionary<string, TMP_Text> _operatorCardTexts = new Dictionary<string, TMP_Text>(StringComparer.Ordinal);
 
         private GameObject _operatorsPanel;
@@ -201,6 +203,12 @@ namespace VanguardBreach.View.Integration
             showcaseRt.offsetMin = Vector2.zero;
             showcaseRt.offsetMax = Vector2.zero;
             _showcasePreview = OperatorShowcasePreview.Attach(showcaseGo.GetComponent<RawImage>());
+            if (_showcasePreview != null)
+            {
+                string initialPreviewOp = !string.IsNullOrEmpty(_profile.EquippedOperatorId) ? _profile.EquippedOperatorId : "op_vanguard";
+                _showcasePreview.SetOperatorAndWeapon(initialPreviewOp, ActivePrimaryWeaponId);
+                _showcasePreview.SetFocusMode(ShowcaseFocusMode.OperatorFullBody);
+            }
             _turntableHintText = MakeText("TurntableHint", transform, "DRAG TO ORBIT  //  SELECT OPERATOR", 14,
                 new Vector2(0.70f, 0.175f), new Vector2(0.94f, 0.215f), new Color(0.45f, 0.72f, 0.88f), TextAlignmentOptions.Center);
 
@@ -210,7 +218,7 @@ namespace VanguardBreach.View.Integration
             _statusText = MakeText("Status", transform, "SELECT AN OPERATOR TO ENABLE DEPLOY", 18,
                 new Vector2(0.06f, 0.04f), new Vector2(0.58f, 0.10f), new Color(1f, 0.68f, 0.32f), TextAlignmentOptions.Left);
             MakeButton("RewardedAd", transform, "SUPPLY AD", new Vector2(0.60f, 0.04f), new Vector2(0.71f, 0.12f), RequestRewardedSupplyAd);
-            MakeButton("Back", transform, "BACK", new Vector2(0.72f, 0.04f), new Vector2(0.82f, 0.12f), () => Destroy(gameObject));
+            MakeButton("Back", transform, "BACK", new Vector2(0.72f, 0.04f), new Vector2(0.82f, 0.12f), CloseAndRefreshHangar);
             _deployButton = MakeButton("Continue", transform, "PICK OPERATOR", new Vector2(0.83f, 0.04f), new Vector2(0.94f, 0.12f), Continue);
             _deployButtonLabel = _deployButton.GetComponentInChildren<TMP_Text>();
 
@@ -240,6 +248,20 @@ namespace VanguardBreach.View.Integration
                 float xMin = 0.06f + i * (cardWidth + gap);
                 float xMax = xMin + cardWidth;
 
+                Color opAccent = new Color(0.18f, 0.76f, 1f, 1f);
+                if (_catalog.TryGetOperator(opId, out OperatorDefinition opDef)
+                    && ColorUtility.TryParseHtmlString(opDef.AccentColorHex, out Color parsed))
+                {
+                    opAccent = parsed;
+                }
+
+                Image glowFrame = MakeImage($"OperatorGlow_{opId}", _operatorsPanel.transform,
+                    new Color(opAccent.r, opAccent.g, opAccent.b, 0.18f),
+                    new Vector2(xMin - 0.004f, 0.394f),
+                    new Vector2(xMax + 0.004f, 0.596f));
+                glowFrame.raycastTarget = false;
+                _operatorCardGlowFrames[opId] = glowFrame;
+
                 Button cardBtn = MakeButton(
                     $"OperatorCard_{opId}",
                     _operatorsPanel.transform,
@@ -248,8 +270,13 @@ namespace VanguardBreach.View.Integration
                     new Vector2(xMax, 0.59f),
                     () => SelectOperator(opId));
 
+                Image topBar = MakeImage("AccentTopBar", cardBtn.transform, opAccent,
+                    new Vector2(0f, 0.94f), Vector2.one);
+                topBar.raycastTarget = false;
+                _operatorCardTopBars[opId] = topBar;
+
                 TMP_Text label = cardBtn.GetComponentInChildren<TMP_Text>();
-                label.fontSize = 16;
+                label.fontSize = 15;
                 _operatorButtons[opId] = cardBtn;
                 _operatorCardTexts[opId] = label;
             }
@@ -366,7 +393,30 @@ namespace VanguardBreach.View.Integration
             if (_gunsmithPanel != null) _gunsmithPanel.SetActive(gunsmithTab);
             SetButtonSelected(_operatorsTabButton, !gunsmithTab);
             SetButtonSelected(_gunsmithTabButton, gunsmithTab);
+
+            if (_showcasePreview != null)
+            {
+                string previewOp = !string.IsNullOrEmpty(_selectedOperatorId)
+                    ? _selectedOperatorId
+                    : (!string.IsNullOrEmpty(_profile?.EquippedOperatorId) ? _profile.EquippedOperatorId : "op_vanguard");
+                _showcasePreview.SetOperatorAndWeapon(previewOp, ActivePrimaryWeaponId);
+                _showcasePreview.SetFocusMode(gunsmithTab ? ShowcaseFocusMode.WeaponInspect : ShowcaseFocusMode.OperatorFullBody);
+            }
+
+            if (_turntableHintText != null)
+            {
+                _turntableHintText.text = gunsmithTab
+                    ? "DRAG TO ORBIT  //  GUNSMITH 3D INSPECT"
+                    : "DRAG TO ORBIT  //  OPERATOR SHOWCASE";
+            }
+
             UpdateLabels();
+        }
+
+        private void CloseAndRefreshHangar()
+        {
+            StudioBootstrap.RefreshHangarHeroIfPresent();
+            Destroy(gameObject);
         }
 
         public void SetMode(GameMode mode)
@@ -413,10 +463,13 @@ namespace VanguardBreach.View.Integration
                         $"DRAG TO ORBIT  //  {opDef.DisplayName.ToUpperInvariant()} ({opDef.Role.ToString().ToUpperInvariant()})";
                 }
 
-                if (_showcasePreview != null &&
-                    ColorUtility.TryParseHtmlString(opDef.AccentColorHex, out Color accent))
+                if (_showcasePreview != null)
                 {
-                    _showcasePreview.SetOperatorAccent(accent);
+                    _showcasePreview.SetOperatorAndWeapon(operatorId, ActivePrimaryWeaponId);
+                    if (ColorUtility.TryParseHtmlString(opDef.AccentColorHex, out Color accent))
+                    {
+                        _showcasePreview.SetOperatorAccent(accent);
+                    }
                 }
             }
 
@@ -439,6 +492,7 @@ namespace VanguardBreach.View.Integration
             _weaponIndex = idx;
             SaveLoadoutToProfile();
             SyncSlotPreviewIndicesFromProfile();
+            SyncShowcaseWeapon();
             UpdateLabels();
         }
 
@@ -584,7 +638,21 @@ namespace VanguardBreach.View.Integration
             _weaponIndex = (_weaponIndex + direction + PrimaryWeaponIds.Length) % PrimaryWeaponIds.Length;
             SaveLoadoutToProfile();
             SyncSlotPreviewIndicesFromProfile();
+            SyncShowcaseWeapon();
             UpdateLabels();
+        }
+
+        private void SyncShowcaseWeapon()
+        {
+            if (_showcasePreview == null)
+            {
+                return;
+            }
+
+            string previewOp = !string.IsNullOrEmpty(_selectedOperatorId)
+                ? _selectedOperatorId
+                : (!string.IsNullOrEmpty(_profile?.EquippedOperatorId) ? _profile.EquippedOperatorId : "op_vanguard");
+            _showcasePreview.SetOperatorAndWeapon(previewOp, ActivePrimaryWeaponId);
         }
 
         private void UpdateLabels()
@@ -624,6 +692,11 @@ namespace VanguardBreach.View.Integration
                 if (_operatorCardTexts.TryGetValue(opId, out TMP_Text cardText))
                 {
                     cardText.text = FormatOperatorCardText(opId, isSelected);
+                }
+                if (_operatorCardGlowFrames.TryGetValue(opId, out Image glowFrame) && glowFrame != null)
+                {
+                    Color c = glowFrame.color;
+                    glowFrame.color = new Color(c.r, c.g, c.b, isSelected ? 0.92f : 0.14f);
                 }
             }
 
@@ -834,7 +907,13 @@ namespace VanguardBreach.View.Integration
                     title,
                     subtitle,
                     startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
-                    onComplete: () => SceneManager.LoadScene(targetScene));
+                    onComplete: () => SceneTransitionDirector.LoadScene(
+                        targetScene,
+                        title,
+                        subtitle,
+                        _selectedOperatorId,
+                        ActivePrimaryWeaponId,
+                        requireConfirmOnReady: true));
                 return;
             }
 
@@ -843,7 +922,13 @@ namespace VanguardBreach.View.Integration
                 targetScene,
                 _selectedOperatorId,
                 ActivePrimaryWeaponId,
-                scene => SceneManager.LoadScene(scene));
+                scene => SceneTransitionDirector.LoadScene(
+                    scene,
+                    FormatModeLabel(_mode, _storyMissionIndex),
+                    "FOUNDRY ARENA  //  4V4 TACTICAL GRID",
+                    _selectedOperatorId,
+                    ActivePrimaryWeaponId,
+                    requireConfirmOnReady: false));
         }
 
         private TMP_Text MakeText(string name, Transform parent, string value, float fontSize,

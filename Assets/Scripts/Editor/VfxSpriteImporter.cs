@@ -9,6 +9,7 @@ namespace FPS.Editor
     {
         private const string TexturesFolder = "Assets/Art/VFX/Textures";
         private const string MaterialsFolder = "Assets/Art/VFX/Materials";
+        private const string ResourcesVfxFolder = "Assets/Resources/VFX";
 
         private struct VfxSpec
         {
@@ -28,11 +29,8 @@ namespace FPS.Editor
         [MenuItem("Vanguard/Art/Import VFX Sprites")]
         public static void ImportAll()
         {
-            if (!AssetDatabase.IsValidFolder(MaterialsFolder))
-            {
-                Directory.CreateDirectory(MaterialsFolder);
-                AssetDatabase.Refresh();
-            }
+            EnsureFolder(MaterialsFolder);
+            EnsureFolder(ResourcesVfxFolder);
 
             foreach (var spec in Specs)
             {
@@ -45,12 +43,49 @@ namespace FPS.Editor
                     continue;
                 }
 
-                CreateOrUpdateMaterial(spec, tex);
+                CreateOrUpdateMaterial(spec, tex, $"{MaterialsFolder}/M_{spec.Id}.mat");
+                CreateOrUpdateMaterial(spec, tex, $"{ResourcesVfxFolder}/M_{spec.Id}.mat");
             }
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[VfxSpriteImporter] Completed VFX texture import and material creation.");
+            Debug.Log("[VfxSpriteImporter] Completed VFX texture import, Art materials, and Resources/VFX sync.");
+        }
+
+        [MenuItem("Vanguard/Art/Sync VFX Materials to Resources")]
+        public static void EnsureResourcesVfxMaterials()
+        {
+            EnsureFolder(MaterialsFolder);
+            EnsureFolder(ResourcesVfxFolder);
+
+            int synced = 0;
+            foreach (var spec in Specs)
+            {
+                var texPath = $"{TexturesFolder}/{spec.Id}.png";
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+                if (tex == null)
+                {
+                    Debug.LogError($"[VfxSpriteImporter] Missing texture at {texPath}");
+                    continue;
+                }
+
+                CreateOrUpdateMaterial(spec, tex, $"{MaterialsFolder}/M_{spec.Id}.mat");
+                CreateOrUpdateMaterial(spec, tex, $"{ResourcesVfxFolder}/M_{spec.Id}.mat");
+                synced++;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"[VfxSpriteImporter] Synced {synced}/{Specs.Length} VFX materials into {ResourcesVfxFolder}.");
+        }
+
+        private static void EnsureFolder(string assetFolder)
+        {
+            if (!AssetDatabase.IsValidFolder(assetFolder))
+            {
+                Directory.CreateDirectory(assetFolder);
+                AssetDatabase.Refresh();
+            }
         }
 
         private static void ConfigureTexture(string texPath)
@@ -80,7 +115,7 @@ namespace FPS.Editor
             Debug.Log($"[VfxSpriteImporter] Imported {texPath} (512, Clamp, AlphaIsTransparency, Android ASTC_6x6)");
         }
 
-        private static void CreateOrUpdateMaterial(VfxSpec spec, Texture2D tex)
+        private static void CreateOrUpdateMaterial(VfxSpec spec, Texture2D tex, string matPath)
         {
             var shader = Shader.Find(spec.ShaderName);
             if (shader == null)
@@ -89,7 +124,6 @@ namespace FPS.Editor
                 return;
             }
 
-            var matPath = $"{MaterialsFolder}/M_{spec.Id}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if (mat == null)
             {
@@ -123,17 +157,23 @@ namespace FPS.Editor
             {
                 mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
                 mat.SetInt("_DstBlend", (int)BlendMode.One);
+                mat.SetInt("_SrcBlendAlpha", (int)BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlendAlpha", (int)BlendMode.One);
                 mat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
             }
             else
             {
                 mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
                 mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_SrcBlendAlpha", (int)BlendMode.One);
+                mat.SetInt("_DstBlendAlpha", (int)BlendMode.OneMinusSrcAlpha);
                 mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             }
 
             mat.SetInt("_ZWrite", 0);
+            mat.SetOverrideTag("RenderType", "Transparent");
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_FLIPBOOKBLENDING_OFF");
             mat.renderQueue = (int)RenderQueue.Transparent;
             EditorUtility.SetDirty(mat);
 
