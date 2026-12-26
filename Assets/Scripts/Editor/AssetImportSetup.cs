@@ -12,6 +12,10 @@ namespace VanguardBreach.Editor
         private const string GameReadyFolder = "Assets/Art/Weapons/3D weapon assets/_game_ready";
         private const string PropsGameReadyFolder = "Assets/Art/Props/_game_ready";
         private const string RiggedCharactersFolder = "Assets/Art/Characters/Rigged";
+        private const string AttachmentsFolder = "Assets/Art/Attachments";
+        private const string BuildingsFolder = "Assets/Art/Environment/Buildings";
+        private const string FpArmsFolder = "Assets/Art/Characters/FPArms";
+        private const string EnvironmentModelsFolder = "Assets/Art/Environment/Models";
         private const string ShaderName = "VanguardBreach/URP/WeaponSurface";
 
         private static readonly Color PlayerAccentColor = new Color(0.18f, 0.61f, 0.86f, 1.0f);
@@ -29,6 +33,227 @@ namespace VanguardBreach.Editor
         public static void ImportProps()
         {
             ImportStaticFolder(PropsGameReadyFolder, "Assets/Resources/Props");
+        }
+
+        [MenuItem("Tools/Vanguard/Import P1 Round 3 Assets")]
+        public static void ImportAllRound3Assets()
+        {
+            ImportFpArms();
+            ImportZiplineKit();
+            ImportAttachments();
+            ImportBuildings();
+        }
+
+        [MenuItem("Tools/Vanguard/Import FP Arms")]
+        public static void ImportFpArms()
+        {
+            string fbxPath = $"{FpArmsFolder}/fp_arms.fbx";
+            if (!File.Exists(fbxPath))
+            {
+                Debug.LogWarning($"FP arms FBX not found: {fbxPath}");
+                return;
+            }
+
+            Shader weaponShader = Shader.Find(ShaderName);
+            if (weaponShader == null)
+            {
+                throw new InvalidOperationException($"Shader '{ShaderName}' not found.");
+            }
+
+            AssetDatabase.Refresh();
+            ModelImporter importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                importer.globalScale = 1.0f;
+                importer.useFileScale = true;
+                importer.animationType = ModelImporterAnimationType.Generic;
+                importer.importAnimation = false;
+                importer.maxBonesPerVertex = 4;
+                importer.isReadable = false;
+                importer.SaveAndReimport();
+            }
+
+            string baseMapPath = $"{FpArmsFolder}/fp_arms_BaseMap.png";
+            string normalPath = $"{FpArmsFolder}/fp_arms_Normal.png";
+            string maskPath = $"{FpArmsFolder}/fp_arms_Mask.png";
+            ConfigureTextureImporter(baseMapPath, TextureImporterType.Default, true, TextureImporterFormat.ASTC_6x6, 2048);
+            ConfigureTextureImporter(normalPath, TextureImporterType.NormalMap, false, TextureImporterFormat.ASTC_5x5, 2048);
+            ConfigureTextureImporter(maskPath, TextureImporterType.Default, false, TextureImporterFormat.ASTC_6x6, 2048);
+
+            Material mat = BuildOrUpdateMaterialInFolder(FpArmsFolder, "fp_arms", weaponShader, baseMapPath, normalPath, maskPath, PlayerAccentColor);
+            Directory.CreateDirectory("Assets/Resources/Characters");
+            BuildPrefab(fbxPath, "fp_arms", mat, "Assets/Resources/Characters/fp_arms.prefab");
+            Debug.Log("Imported FP Arms -> Assets/Resources/Characters/fp_arms.prefab");
+        }
+
+        [MenuItem("Tools/Vanguard/Import Zipline Kit")]
+        public static void ImportZiplineKit()
+        {
+            string fbxPath = $"{EnvironmentModelsFolder}/trv_zipline_kit.fbx";
+            if (!File.Exists(fbxPath))
+            {
+                Debug.LogWarning($"Zipline kit FBX not found: {fbxPath}");
+                return;
+            }
+
+            Shader weaponShader = Shader.Find(ShaderName);
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Environment/Materials/M_ArenaModular.mat");
+            if (mat == null && weaponShader != null)
+            {
+                mat = new Material(weaponShader) { name = "M_trv_zipline_kit" };
+                mat.SetColor("_BaseColor", new Color(0.22f, 0.25f, 0.29f, 1.0f));
+                mat.SetColor("_AccentColor", PlayerAccentColor);
+                Directory.CreateDirectory("Assets/Art/Environment/Materials");
+                AssetDatabase.CreateAsset(mat, "Assets/Art/Environment/Materials/M_trv_zipline_kit.mat");
+            }
+
+            AssetDatabase.Refresh();
+            ModelImporter importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                importer.globalScale = 1.0f;
+                importer.useFileScale = true;
+                importer.importAnimation = false;
+                importer.isReadable = false;
+                importer.SaveAndReimport();
+            }
+
+            Directory.CreateDirectory("Assets/Resources/Environment");
+            BuildPrefab(fbxPath, "trv_zipline_kit", mat, "Assets/Resources/Environment/trv_zipline_kit.prefab");
+            Debug.Log("Imported Zipline Kit -> Assets/Resources/Environment/trv_zipline_kit.prefab");
+        }
+
+        [MenuItem("Tools/Vanguard/Import Weapon Attachments")]
+        public static void ImportAttachments()
+        {
+            if (!Directory.Exists(AttachmentsFolder))
+            {
+                Debug.LogWarning($"Attachments folder not found: {AttachmentsFolder}");
+                return;
+            }
+
+            Shader weaponShader = Shader.Find(ShaderName);
+            if (weaponShader == null)
+            {
+                throw new InvalidOperationException($"Shader '{ShaderName}' not found.");
+            }
+
+            string matPath = $"{AttachmentsFolder}/M_Attachments_Shared.mat";
+            Material sharedMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (sharedMat == null)
+            {
+                sharedMat = new Material(weaponShader) { name = "M_Attachments_Shared" };
+                sharedMat.SetColor("_BaseColor", new Color(0.18f, 0.20f, 0.24f, 1.0f));
+                sharedMat.SetColor("_AccentColor", PlayerAccentColor);
+                AssetDatabase.CreateAsset(sharedMat, matPath);
+            }
+
+            Directory.CreateDirectory("Assets/Resources/Attachments");
+            AssetDatabase.Refresh();
+
+            string[] fbxFiles = Directory.GetFiles(AttachmentsFolder, "*.fbx", SearchOption.TopDirectoryOnly);
+            int count = 0;
+            foreach (string rawPath in fbxFiles)
+            {
+                string fbxPath = rawPath.Replace('\\', '/');
+                string id = Path.GetFileNameWithoutExtension(fbxPath);
+                ModelImporter importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+                if (importer != null)
+                {
+                    importer.globalScale = 1.0f;
+                    importer.useFileScale = true;
+                    importer.importAnimation = false;
+                    importer.meshCompression = ModelImporterMeshCompression.Medium;
+                    importer.isReadable = false;
+                    importer.SaveAndReimport();
+                }
+
+                BuildPrefab(fbxPath, id, sharedMat, $"Assets/Resources/Attachments/{id}.prefab");
+                count++;
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Imported {count} weapon attachment prefabs -> Assets/Resources/Attachments/");
+        }
+
+        [MenuItem("Tools/Vanguard/Import Modular Buildings")]
+        public static void ImportBuildings()
+        {
+            if (!Directory.Exists(BuildingsFolder))
+            {
+                Debug.LogWarning($"Buildings folder not found: {BuildingsFolder}");
+                return;
+            }
+
+            Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find(ShaderName);
+            string matPath = $"{BuildingsFolder}/M_Buildings_Shared.mat";
+            Material sharedMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (sharedMat == null && litShader != null)
+            {
+                sharedMat = new Material(litShader) { name = "M_Buildings_Shared" };
+                sharedMat.SetColor("_BaseColor", new Color(0.24f, 0.26f, 0.29f, 1.0f));
+                AssetDatabase.CreateAsset(sharedMat, matPath);
+            }
+
+            Directory.CreateDirectory("Assets/Resources/Environment");
+            AssetDatabase.Refresh();
+
+            string[] fbxFiles = Directory.GetFiles(BuildingsFolder, "bld_*.fbx", SearchOption.TopDirectoryOnly);
+            int count = 0;
+            foreach (string rawPath in fbxFiles)
+            {
+                string fbxPath = rawPath.Replace('\\', '/');
+                string id = Path.GetFileNameWithoutExtension(fbxPath);
+                ModelImporter importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+                if (importer != null)
+                {
+                    importer.globalScale = 1.0f;
+                    importer.useFileScale = true;
+                    importer.importAnimation = false;
+                    importer.isReadable = false;
+                    importer.SaveAndReimport();
+                }
+
+                GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+                if (model == null) continue;
+                GameObject instance = PrefabUtility.InstantiatePrefab(model) as GameObject;
+                if (instance == null) continue;
+                try
+                {
+                    instance.name = id;
+                    foreach (Transform child in instance.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (child.name.Contains("_Col_"))
+                        {
+                            Renderer r = child.GetComponent<Renderer>();
+                            if (r != null) r.enabled = false;
+                            if (child.GetComponent<Collider>() == null)
+                            {
+                                child.gameObject.AddComponent<BoxCollider>();
+                            }
+                        }
+                        else
+                        {
+                            Renderer r = child.GetComponent<Renderer>();
+                            if (r != null && sharedMat != null)
+                            {
+                                Material[] mats = r.sharedMaterials;
+                                for (int i = 0; i < mats.Length; i++) mats[i] = sharedMat;
+                                r.sharedMaterials = mats;
+                            }
+                        }
+                    }
+                    PrefabUtility.SaveAsPrefabAsset(instance, $"Assets/Resources/Environment/{id}.prefab");
+                    count++;
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                }
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Imported {count} building prefabs -> Assets/Resources/Environment/");
         }
 
         [MenuItem("Tools/Vanguard/Import Operators")]

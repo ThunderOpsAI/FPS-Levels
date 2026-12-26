@@ -1,0 +1,365 @@
+[
+  {
+    "out": "sfx_reload_lmg.wav",
+    "src": "363168__samsterbirdies__machine-gun-reload.wav",
+    "source": "Freesound 363168 (samsterbirdies)",
+    "loop": false,
+    "duration_s": 2.711,
+    "bytes": 239134,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_reload_smg.wav",
+    "src": "677160__serutonin-deprivd__uzi-submachine-gun-being-reloaded-while-empty-full-sequence.wav",
+    "source": "Freesound 677160 (serutonin-deprivd)",
+    "loop": false,
+    "duration_s": 3.975,
+    "bytes": 350650,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_reload_heavy.wav",
+    "src": "881369__serutonin-deprivd__an-m60-machine-gun-being-fully-reloaded-with-the-chain-being-replaced-and-top-clamped-shut-one-take.wav",
+    "source": "Freesound 881369 (serutonin-deprivd)",
+    "loop": false,
+    "duration_s": 6.725,
+    "bytes": 593224,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_reload_pistol.wav",
+    "src": "486165__ruben_uitenweerde__pistol-reloads.wav",
+    "source": "Freesound 486165 (ruben_uitenweerde)",
+    "loop": false,
+    "duration_s": 2.022,
+    "bytes": 178386,
+    "status": "OK",
+    "before_duration_s": 43.589,
+    "before_bytes": 3844574,
+    "trimmed": true
+  },
+  {
+    "out": "sfx_dryfire_01.wav",
+    "src": "399116__fastson__dryfire_01.wav",
+    "source": "Freesound 399116 (fastson)",
+    "loop": false,
+    "duration_s": 0.795,
+    "bytes": 70128,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_dryfire_pistol.wav",
+    "src": "486226__ruben_uitenweerde__pistols-dry-firing.wav",
+    "source": "Freesound 486226 (ruben_uitenweerde)",
+    "loop": false,
+    "duration_s": 0.2,
+    "bytes": 17684,
+    "status": "OK",
+    "before_duration_s": 37.668,
+    "before_bytes": 3322380,
+    "trimmed": true
+  },
+  {
+    "out": "sfx_dryfire_9mm.wav",
+    "src": "674568__serutonin-deprivd__9mm-handgun-being-dry-fired.wav",
+    "source": "Freesound 674568 (serutonin-deprivd)",
+    "loop": false,
+    "duration_s": 0.28,
+    "bytes": 24726,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_dryfire_trigger.wav",
+    "src": "589848__noonerbear__taurus-g2c-dry-trigger-pull.wav",
+    "source": "Freesound 589848 (noonerbear)",
+    "loop": false,
+    "duration_s": 0.277,
+    "bytes": 24446,
+    "status": "OK",
+    "before_duration_s": 9.643,
+    "before_bytes": 850592,
+    "trimmed": true
+  },
+  {
+    "out": "sfx_hurt_male_01.wav",
+    "src": "547201__mrfossy__voice_adultmale_paingrunts_03.wav",
+    "source": "Freesound 547201 (mrfossy)",
+    "loop": false,
+    "duration_s": 0.274,
+    "bytes": 24250,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_hurt_male_02.wav",
+    "src": "547202__mrfossy__voice_adultmale_paingrunts_02.wav",
+    "source": "Freesound 547202 (mrfossy)",
+    "loop": false,
+    "duration_s": 0.233,
+    "bytes": 20576,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_hurt_female_01.wav",
+    "src": "368843__skyraevoicing__female-grunts-for-games.mp3",
+    "source": "Freesound 368843 (skyraevoicing)",
+    "loop": false,
+    "duration_s": 4.75,
+    "bytes": 419012,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_tether_ratchet.wav",
+    "src": "689528__inmotionaudio__mechrtch_ratchet01_inmotionaudio_freesamplesunday.wav",
+    "source": "Freesound 689528 (inmotionaudio)",
+    "loop": false,
+    "duration_s": 0.158,
+    "bytes": 13974,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_tether_pulley.wav",
+    "src": "366757__anandthethird__pulley.wav",
+    "source": "Freesound 366757 (anandthethird)",
+    "loop": false,
+    "duration_s": 4.791,
+    "bytes": 422572,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_zipline_ride.ogg",
+    "src": "654329__phila014__zipline.wav",
+    "source": "Freesound 654329 (phila014)",
+    "loop": true,
+    "duration_s": 3.24,
+    "bytes": 32166,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_drone_uav_loop.ogg",
+    "src": "552685__andreauomogatto__drone-dji-phantom-4-clone.mp3",
+    "source": "Freesound 552685 (andreauomogatto)",
+    "loop": true,
+    "duration_s": 8.0,
+    "bytes": 75522,
+    "status": "OK",
+    "before_duration_s": 911.749,
+    "before_bytes": 7586911,
+    "trimmed": true
+  },
+  {
+    "out": "sfx_cannon_boom.wav",
+    "src": "186930__readeonly__cannon_boom10.wav",
+    "source": "Freesound 186930 (readeonly)",
+    "loop": false,
+    "duration_s": 2.489,
+    "bytes": 219584,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_amb_metallic_drone_loop.ogg",
+    "src": "854350__kkenny101__seamlessly-looping-metallic-snare-drone.wav",
+    "source": "Freesound 854350 (kkenny101)",
+    "loop": true,
+    "duration_s": 42.672,
+    "bytes": 452373,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_fire_temp_smg.wav",
+    "src": "kenney_sci-fi-sounds.zip:Audio/laserSmall_000.ogg",
+    "source": "Kenney Sci-Fi Sounds (TEMP gunshot)",
+    "loop": false,
+    "duration_s": 0.236,
+    "bytes": 20886,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_fire_temp_rifle.wav",
+    "src": "kenney_sci-fi-sounds.zip:Audio/laserLarge_000.ogg",
+    "source": "Kenney Sci-Fi Sounds (TEMP gunshot)",
+    "loop": false,
+    "duration_s": 0.677,
+    "bytes": 59720,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_fire_temp_energy.wav",
+    "src": "kenney_sci-fi-sounds.zip:Audio/laserRetro_000.ogg",
+    "source": "Kenney Sci-Fi Sounds (TEMP gunshot)",
+    "loop": false,
+    "duration_s": 0.235,
+    "bytes": 20806,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_explosion_crunch.wav",
+    "src": "kenney_sci-fi-sounds.zip:Audio/explosionCrunch_000.ogg",
+    "source": "Kenney Sci-Fi Sounds",
+    "loop": false,
+    "duration_s": 0.777,
+    "bytes": 68610,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_door_open.wav",
+    "src": "kenney_sci-fi-sounds.zip:Audio/doorOpen_000.ogg",
+    "source": "Kenney Sci-Fi Sounds",
+    "loop": false,
+    "duration_s": 0.532,
+    "bytes": 46928,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_door_close.wav",
+    "src": "kenney_sci-fi-sounds.zip:Audio/doorClose_000.ogg",
+    "source": "Kenney Sci-Fi Sounds",
+    "loop": false,
+    "duration_s": 0.514,
+    "bytes": 45344,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_shield_forcefield_loop.ogg",
+    "src": "kenney_sci-fi-sounds.zip:Audio/forceField_000.ogg",
+    "source": "Kenney Sci-Fi Sounds",
+    "loop": true,
+    "duration_s": 0.954,
+    "bytes": 10574,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_jetpack_thruster_loop.ogg",
+    "src": "kenney_sci-fi-sounds.zip:Audio/thrusterFire_000.ogg",
+    "source": "Kenney Sci-Fi Sounds",
+    "loop": true,
+    "duration_s": 5.0,
+    "bytes": 48905,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_footstep_concrete_01.wav",
+    "src": "kenney_impact-sounds.zip:Audio/footstep_concrete_000.ogg",
+    "source": "Kenney Impact Sounds",
+    "loop": false,
+    "duration_s": 0.103,
+    "bytes": 9126,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_footstep_concrete_02.wav",
+    "src": "kenney_impact-sounds.zip:Audio/footstep_concrete_001.ogg",
+    "source": "Kenney Impact Sounds",
+    "loop": false,
+    "duration_s": 0.105,
+    "bytes": 9274,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_footstep_concrete_03.wav",
+    "src": "kenney_impact-sounds.zip:Audio/footstep_concrete_002.ogg",
+    "source": "Kenney Impact Sounds",
+    "loop": false,
+    "duration_s": 0.11,
+    "bytes": 9736,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_footstep_wood_01.wav",
+    "src": "kenney_impact-sounds.zip:Audio/footstep_wood_000.ogg",
+    "source": "Kenney Impact Sounds",
+    "loop": false,
+    "duration_s": 0.271,
+    "bytes": 23972,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_impact_metal.wav",
+    "src": "kenney_impact-sounds.zip:Audio/impactMetal_medium_000.ogg",
+    "source": "Kenney Impact Sounds",
+    "loop": false,
+    "duration_s": 0.269,
+    "bytes": 23756,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_impact_glass.wav",
+    "src": "kenney_impact-sounds.zip:Audio/impactGlass_medium_000.ogg",
+    "source": "Kenney Impact Sounds",
+    "loop": false,
+    "duration_s": 0.54,
+    "bytes": 47710,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_impact_melee.wav",
+    "src": "kenney_impact-sounds.zip:Audio/impactPunch_heavy_000.ogg",
+    "source": "Kenney Impact Sounds",
+    "loop": false,
+    "duration_s": 0.647,
+    "bytes": 57128,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_dash_vector.wav",
+    "src": "kenney_digital-audio.zip:Audio/phaseJump1.ogg",
+    "source": "Kenney Digital Audio",
+    "loop": false,
+    "duration_s": 0.356,
+    "bytes": 31458,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_pickup_powerup.wav",
+    "src": "kenney_digital-audio.zip:Audio/powerUp2.ogg",
+    "source": "Kenney Digital Audio",
+    "loop": false,
+    "duration_s": 0.348,
+    "bytes": 30708,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_emp_zap.wav",
+    "src": "kenney_digital-audio.zip:Audio/zap1.ogg",
+    "source": "Kenney Digital Audio",
+    "loop": false,
+    "duration_s": 0.908,
+    "bytes": 80102,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_ui_click.wav",
+    "src": "kenney_interface-sounds.zip:Audio/click_001.ogg",
+    "source": "Kenney Interface Sounds",
+    "loop": false,
+    "duration_s": 0.097,
+    "bytes": 8610,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_ui_confirm.wav",
+    "src": "kenney_interface-sounds.zip:Audio/confirmation_001.ogg",
+    "source": "Kenney Interface Sounds",
+    "loop": false,
+    "duration_s": 0.29,
+    "bytes": 25604,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_ui_error.wav",
+    "src": "kenney_interface-sounds.zip:Audio/error_001.ogg",
+    "source": "Kenney Interface Sounds",
+    "loop": false,
+    "duration_s": 0.162,
+    "bytes": 14302,
+    "status": "OK"
+  },
+  {
+    "out": "sfx_ui_select.wav",
+    "src": "kenney_interface-sounds.zip:Audio/select_001.ogg",
+    "source": "Kenney Interface Sounds",
+    "loop": false,
+    "duration_s": 0.04,
+    "bytes": 3606,
+    "status": "OK"
+  }
+]

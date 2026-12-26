@@ -1,3 +1,4 @@
+using System.Text;
 using FPS.Core.Combat;
 using FPS.Core.Models;
 using UnityEngine;
@@ -157,6 +158,101 @@ namespace VanguardBreach.View.UI
                 accuracyText, accuracyNorm,
                 recoilText, recoilNorm,
                 magText, magNorm);
+        }
+
+        /// <summary>
+        /// Builds a rich-text multi-line weapon stat sheet with live green (+) / red (-) delta indicators
+        /// comparing a base WeaponDefinition against its effective ResolvedWeaponStats.
+        /// </summary>
+        public static string FormatFullComparisonRichText(WeaponDefinition baseDef, ResolvedWeaponStats effective)
+        {
+            if (baseDef == null || effective == null)
+            {
+                return "STATS: N/A";
+            }
+
+            float baseDmg = baseDef.BaseDamageBody * Mathf.Max(1, baseDef.BulletsPerShot);
+            float effDmg = effective.DamageBody * Mathf.Max(1, effective.BulletsPerShot);
+
+            float baseRpm = baseDef.DelayBetweenShots > 0f ? 60f / baseDef.DelayBetweenShots : 0f;
+            float effRpm = effective.DelayBetweenShots > 0f ? 60f / effective.DelayBetweenShots : 0f;
+
+            float baseAcc = Mathf.Clamp01(1f - (baseDef.BulletSpreadAngle / 15f)) * 100f;
+            float effAcc = Mathf.Clamp01(1f - (effective.BulletSpreadAngle / 15f)) * 100f;
+
+            float baseRange = baseDef.AutoFireMaxRangeMeters;
+            float effRange = effective.AutoFireMaxRangeMeters;
+
+            int baseClip = baseDef.ClipSize;
+            int effClip = effective.ClipSize;
+
+            float baseReload = baseDef.ReloadDurationSec;
+            float effReload = effective.ReloadDurationSec;
+
+            float baseMob = baseDef.MoveSpeedMultiplier * 100f;
+            float effMob = effective.MoveSpeedMultiplier * 100f;
+
+            float baseRecoil = baseDef.RecoilForce;
+            float effRecoil = effective.RecoilForce;
+
+            var sb = new StringBuilder(256);
+            AppendStatLine(sb, "DMG", $"{effDmg:0}", effDmg - baseDmg, "0.#", higherIsBetter: true);
+            AppendStatLine(sb, "RPM", $"{effRpm:0}", effRpm - baseRpm, "0", higherIsBetter: true);
+            AppendStatLine(sb, "ACC", $"{effAcc:0}%", effAcc - baseAcc, "0.#", higherIsBetter: true, suffix: "%");
+            AppendStatLine(sb, "RNG", baseRange > 0f || effRange > 0f ? $"{effRange:0}m" : NotAvailable, effRange - baseRange, "0.#", higherIsBetter: true, suffix: "m");
+            AppendStatLine(sb, "CLIP", $"{effClip}", effClip - baseClip, "0", higherIsBetter: true);
+            AppendStatLine(sb, "RLD", $"{effReload:0.00}s", effReload - baseReload, "0.00", higherIsBetter: false, suffix: "s");
+            AppendStatLine(sb, "RCL", $"{effRecoil:0.0}", effRecoil - baseRecoil, "0.0", higherIsBetter: false);
+            AppendStatLine(sb, "MOB", $"{effMob:0}%", effMob - baseMob, "0.#", higherIsBetter: true, suffix: "%");
+            return sb.ToString().TrimEnd();
+        }
+
+        /// <summary>
+        /// Formats real catalog stats for Melee, Grenade, and Tactical equipment items.
+        /// </summary>
+        public static string FormatEquipmentStats(EquipmentDefinition def)
+        {
+            if (def == null)
+            {
+                return NotAvailable;
+            }
+
+            switch (def.Category)
+            {
+                case EquipmentCategory.Melee:
+                    return $"DMG {def.Damage:0} | RNG {def.RangeOrRadiusMeters:0.0}m | CD {def.CooldownSec:0.0}s";
+                case EquipmentCategory.Grenade:
+                    return $"DMG {def.Damage:0} | RAD {def.RangeOrRadiusMeters:0.0}m | FUSE {def.FuseOrDurationSec:0.0}s | CD {def.CooldownSec:0.0}s | x{Mathf.Max(1, def.MaxCharges)}";
+                case EquipmentCategory.Tactical:
+                    string dmgPart = def.Damage > 0f ? $"DMG {def.Damage:0} | " : string.Empty;
+                    return $"{dmgPart}RAD {def.RangeOrRadiusMeters:0.0}m | DUR {def.FuseOrDurationSec:0.0}s | CD {def.CooldownSec:0.0}s | x{Mathf.Max(1, def.MaxCharges)}";
+                default:
+                    return $"DMG {def.Damage:0} | RNG {def.RangeOrRadiusMeters:0.0}m | CD {def.CooldownSec:0.0}s";
+            }
+        }
+
+        private static void AppendStatLine(
+            StringBuilder sb,
+            string label,
+            string valueText,
+            float delta,
+            string deltaFormat,
+            bool higherIsBetter,
+            string suffix = "")
+        {
+            sb.Append(label).Append(": ").Append(valueText);
+            if (Mathf.Abs(delta) >= 0.01f)
+            {
+                bool isImprovement = higherIsBetter ? delta > 0f : delta < 0f;
+                string colorHex = isImprovement ? "#3EF58A" : "#FF6B6B";
+                string sign = delta > 0f ? "+" : "-";
+                sb.Append("  <color=").Append(colorHex).Append(">(")
+                  .Append(sign)
+                  .Append(Mathf.Abs(delta).ToString(deltaFormat))
+                  .Append(suffix)
+                  .Append(")</color>");
+            }
+            sb.AppendLine();
         }
     }
 }

@@ -233,5 +233,83 @@ namespace FPS.Tests.Core
             Assert.AreEqual(1, engine.ClimbsCompleted);
             Assert.AreEqual(0, engine.HazardHitsTaken);
         }
+
+        [Test]
+        public void LevelTwoSignalBlackout_FullAct1Act2AndTransportShipFlow_IsDeterministic()
+        {
+            var state = new Level2SignalBlackoutState();
+            Assert.AreEqual(Level2MissionPhase.OpenOrderObjectives, state.Phase);
+            Assert.AreEqual(2, Level2SignalBlackoutState.RequiredLaunchClamps);
+            Assert.IsFalse(state.IsAct2BulkheadUnlocked);
+            Assert.AreEqual(0, state.OverriddenLaunchClampCount);
+            Assert.IsFalse(state.ExtractionLiftInteractable);
+
+            // Guard: Launch Clamps cannot be overridden during Act 1
+            Assert.IsFalse(state.RecordLaunchClampOverridden());
+
+            // Act 1: complete all 4 open-order objectives
+            Assert.IsTrue(state.CompleteRelayJammer());
+            Assert.IsTrue(state.RecordPowerCoreDestroyed());
+            Assert.IsTrue(state.RecordPowerCoreDestroyed());
+            Assert.IsTrue(state.RecordPowerCoreDestroyed());
+            Assert.IsTrue(state.StartIntelUpload());
+            Assert.IsTrue(state.TickIntelUpload(Level2SignalBlackoutState.RequiredIntelUploadSeconds));
+            Assert.IsTrue(state.SecureCargoConvoyBeacon());
+
+            // Transition to Act 2: bulkhead unlocked, extraction still locked until both clamps overridden
+            Assert.IsTrue(state.AllMajorObjectivesComplete);
+            Assert.IsTrue(state.IsAct2BulkheadUnlocked);
+            Assert.AreEqual(Level2MissionPhase.Act2ClampOverride, state.Phase);
+            Assert.IsFalse(state.ExtractionLiftInteractable);
+            Assert.IsFalse(state.HasExtractionCheckpoint);
+            Assert.IsFalse(state.ActivateExtractionLift());
+            StringAssert.Contains("[0/2]", state.GetObjectiveLabel());
+
+            // Checkpoint restore during Act 2 preserves bulkhead unlock and clamp progress
+            Assert.IsTrue(state.RecordLaunchClampOverridden());
+            Assert.AreEqual(1, state.OverriddenLaunchClampCount);
+            Assert.AreEqual(Level2MissionPhase.Act2ClampOverride, state.Phase);
+            StringAssert.Contains("[1/2] Override Orbital Launch Clamps", state.BuildAct2ChecklistText());
+            state.Fail();
+            Assert.AreEqual(Level2MissionPhase.Failed, state.Phase);
+            state.RestoreFromCheckpoint();
+            Assert.AreEqual(Level2MissionPhase.Act2ClampOverride, state.Phase);
+            Assert.IsTrue(state.IsAct2BulkheadUnlocked);
+            Assert.AreEqual(1, state.OverriddenLaunchClampCount);
+
+            // Override second clamp -> Exterior Transport Ship boarding ramp unlocks
+            Assert.IsTrue(state.RecordLaunchClampOverridden());
+            Assert.AreEqual(2, state.OverriddenLaunchClampCount);
+            Assert.IsTrue(state.AreLaunchClampsOverridden);
+            Assert.IsTrue(state.HasExtractionCheckpoint);
+            Assert.AreEqual(Level2MissionPhase.ExtractionReady, state.Phase);
+            Assert.IsTrue(state.ExtractionLiftInteractable);
+            string act2Checklist = state.BuildAct2ChecklistText();
+            StringAssert.Contains("[x] Breach Act 2 Security Bulkhead", act2Checklist);
+            StringAssert.Contains("[x] Override Orbital Launch Clamps", act2Checklist);
+            StringAssert.Contains("[!] Board Resistance Transport", act2Checklist);
+            StringAssert.Contains("TRANSPORT", state.GetObjectiveLabel());
+
+            // Checkpoint restore during ExtractionHold returns to ExtractionReady with full 45s hold
+            Assert.IsTrue(state.ActivateExtractionLift());
+            Assert.AreEqual(Level2MissionPhase.ExtractionHold, state.Phase);
+            Assert.IsFalse(state.TickExtractionHold(15f));
+            Assert.AreEqual(30f, state.ExtractionRemainingSeconds, 0.001f);
+            state.Fail();
+            state.RestoreFromCheckpoint();
+            Assert.AreEqual(Level2MissionPhase.ExtractionReady, state.Phase);
+            Assert.AreEqual(Level2SignalBlackoutState.DefaultExtractionHoldSeconds, state.ExtractionRemainingSeconds, 0.001f);
+
+            // Full ExtractionHold (45s) -> OutroCutscene -> MissionDebrief -> Level3IntroCutscene -> Completed
+            Assert.IsTrue(state.ActivateExtractionLift());
+            Assert.IsTrue(state.TickExtractionHold(45f));
+            Assert.AreEqual(Level2MissionPhase.OutroCutscene, state.Phase);
+            Assert.IsTrue(state.FinishOutroCutscene());
+            Assert.AreEqual(Level2MissionPhase.MissionDebrief, state.Phase);
+            Assert.IsTrue(state.ContinueFromDebrief());
+            Assert.AreEqual(Level2MissionPhase.Level3IntroCutscene, state.Phase);
+            Assert.IsTrue(state.FinishLevel3IntroCutscene());
+            Assert.AreEqual(Level2MissionPhase.Completed, state.Phase);
+        }
     }
 }

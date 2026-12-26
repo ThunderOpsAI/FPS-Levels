@@ -17,6 +17,7 @@ def parse_args():
     p.add_argument("--output", required=True, type=Path, help="Output _unity_exchange.fbx path")
     p.add_argument("--size", required=True, type=float, help="Target longest side in metres")
     p.add_argument("--category", default="Firearm", help="Asset category")
+    p.add_argument("--flip-forward", action="store_true", help="Rotate 180 deg around Z (for left-facing weapon inputs)")
     return p.parse_args(raw)
 
 
@@ -169,6 +170,16 @@ def main():
         print(f"{cat.upper()}_BOUNDS: {obj.name} | bbox_min={[round(min(v[i] for v in bbox), 4) for i in range(3)]} | bbox_max={[round(max(v[i] for v in bbox), 4) for i in range(3)]}")
     else:
         muzzle_pos = orient_and_scale(obj, args.size)
+        if args.flip_forward:
+            obj.rotation_euler = (0.0, 0.0, math.radians(180.0))
+            bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+            bbox = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+            muzzle_pos = Vector((
+                (min(v.x for v in bbox) + max(v.x for v in bbox)) * 0.5,
+                max(v.y for v in bbox),
+                min(v.z for v in bbox) + (max(v.z for v in bbox) - min(v.z for v in bbox)) * 0.62,
+            ))
+            print(f"FLIPPED_FORWARD: {obj.name}")
         if args.category.lower() == "melee":
             # Rotate -90 deg around Z so Blender +X (longest/striking axis) becomes Blender -Y (= Unity +Z forward)
             obj.rotation_euler = (0.0, 0.0, math.radians(-90.0))

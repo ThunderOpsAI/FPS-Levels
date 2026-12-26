@@ -83,7 +83,7 @@ namespace FPS.Tests.Integration
                     equippedModIds: new[] { "sig_ar9_ricochet" });
 
                 Assert.AreEqual(10, director.Catalog.GetAllOperators().Count);
-                Assert.AreEqual(6, director.Catalog.GetAllWeapons().Count);
+                Assert.AreEqual(14, director.Catalog.GetAllWeapons().Count); // 6 MVP + 8 P1 Round 3 weapons
                 Assert.AreEqual(SignatureBehavior.RicochetOnce, director.ResolvedWeaponStats.ActiveSignatureBehavior);
 
                 Assert.IsTrue(director.BackfillCoordinator.IsFull4v4());

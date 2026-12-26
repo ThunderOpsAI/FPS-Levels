@@ -21,6 +21,7 @@ ASSET_FILENAMES = (
     "env_ramp_stairs_ladder.fbx",
     "env_floor_roof_deck.fbx",
     "env_railing_parapet.fbx",
+    "trv_zipline_kit.fbx",
 )
 
 
@@ -290,8 +291,117 @@ def build_railing_parapet(bm):
     add_box(bm, (2.6, 0.0, 0.06), (0.28, 0.28, 0.12))
 
 
+# ---------------------------------------------------------------------------
+# 6. trv_zipline_kit (post and trolley as separate meshes, max 3,000 tris)
+# ---------------------------------------------------------------------------
+def build_zipline_kit_post_and_trolley():
+    clear_scene()
+    # Mesh 1: Post (anchored base plate, H-beam column, angled brace, top pulley housing & cable lug)
+    bm_post = bmesh.new()
+    # Base plate + anchor bolts
+    add_box(bm_post, (0.0, 0.0, 0.05), (0.64, 0.64, 0.10))
+    for bx in (-0.23, 0.23):
+        for by in (-0.23, 0.23):
+            add_cylinder(bm_post, (bx, by, 0.12), 0.032, 0.06, segments=8)
+    # Main vertical post (2.4 m tall)
+    add_box(bm_post, (0.0, 0.0, 1.25), (0.20, 0.22, 2.30))
+    # Front/back reinforcing ribs
+    add_box(bm_post, (0.0, 0.13, 1.15), (0.10, 0.06, 2.10))
+    add_box(bm_post, (0.0, -0.13, 1.15), (0.10, 0.06, 2.10))
+    # Angled gusset strut
+    add_box(bm_post, (0.0, -0.26, 0.42), (0.10, 0.42, 0.10), rot_x=math.radians(48.0))
+    # Top cantilever bracket & cable anchor shroud
+    add_box(bm_post, (0.0, -0.16, 2.34), (0.26, 0.56, 0.16))
+    add_box(bm_post, (0.0, -0.34, 2.22), (0.20, 0.24, 0.16))
+    # Pulley drum (axis along X)
+    add_cylinder(bm_post, (0.0, -0.36, 2.22), 0.11, 0.08, segments=16, rot_y=math.radians(90.0))
+    # Cable clamp ring
+    add_cylinder(bm_post, (0.0, -0.50, 2.22), 0.05, 0.12, segments=12, rot_x=math.radians(90.0))
+    bmesh.ops.recalc_face_normals(bm_post, faces=bm_post.faces[:])
+    mesh_post = bpy.data.meshes.new("ZiplinePost")
+    bm_post.to_mesh(mesh_post)
+    bm_post.free()
+    obj_post = bpy.data.objects.new("ZiplinePost", mesh_post)
+    bpy.context.collection.objects.link(obj_post)
+
+    # Mesh 2: Trolley (separate mesh offset cleanly beside post at x = +0.9m)
+    bm_trolley = bmesh.new()
+    tx = 0.90
+    tz = 1.65
+    # Side cheeks
+    add_box(bm_trolley, (tx - 0.06, 0.0, tz), (0.03, 0.34, 0.22))
+    add_box(bm_trolley, (tx + 0.06, 0.0, tz), (0.03, 0.34, 0.22))
+    # Twin cable wheels
+    add_cylinder(bm_trolley, (tx, -0.09, tz + 0.05), 0.065, 0.06, segments=16, rot_y=math.radians(90.0))
+    add_cylinder(bm_trolley, (tx, 0.09, tz + 0.05), 0.065, 0.06, segments=16, rot_y=math.radians(90.0))
+    # Cross bridge & lower carabiner shackle
+    add_box(bm_trolley, (tx, 0.0, tz - 0.09), (0.14, 0.22, 0.05))
+    add_cylinder(bm_trolley, (tx, 0.0, tz - 0.19), 0.03, 0.16, segments=12)
+    # Handlebar grip T-bar
+    add_cylinder(bm_trolley, (tx, 0.0, tz - 0.30), 0.025, 0.44, segments=12, rot_y=math.radians(90.0))
+    add_cylinder(bm_trolley, (tx - 0.17, 0.0, tz - 0.30), 0.033, 0.13, segments=12, rot_y=math.radians(90.0))
+    add_cylinder(bm_trolley, (tx + 0.17, 0.0, tz - 0.30), 0.033, 0.13, segments=12, rot_y=math.radians(90.0))
+    bmesh.ops.recalc_face_normals(bm_trolley, faces=bm_trolley.faces[:])
+    mesh_trolley = bpy.data.meshes.new("ZiplineTrolley")
+    bm_trolley.to_mesh(mesh_trolley)
+    bm_trolley.free()
+    obj_trolley = bpy.data.objects.new("ZiplineTrolley", mesh_trolley)
+    bpy.context.collection.objects.link(obj_trolley)
+
+    return [obj_post, obj_trolley]
+
+
+def export_zipline_kit(output_dir):
+    objs = build_zipline_kit_post_and_trolley()
+    total_tris = 0
+    total_nm = 0
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objs:
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        setup_material(obj)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.02)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        t, nm = check_manifold_and_tris(obj)
+        total_tris += t
+        total_nm += nm
+        print(f"  part {obj.name}: {t} tris, {nm} non-manifold")
+    if total_nm != 0:
+        raise RuntimeError(f"trv_zipline_kit has {total_nm} non-manifold edges!")
+    if total_tris > 3000:
+        raise RuntimeError(f"trv_zipline_kit exceeds 3,000 tris budget: {total_tris}")
+
+    os.makedirs(output_dir, exist_ok=True)
+    out_path = os.path.join(output_dir, "trv_zipline_kit.fbx")
+    bpy.ops.export_scene.fbx(
+        filepath=out_path,
+        use_selection=True,
+        axis_forward="-Z",
+        axis_up="Y",
+        bake_space_transform=True,
+        apply_scale_options="FBX_SCALE_ALL",
+        use_mesh_modifiers=True,
+        mesh_smooth_type="FACE",
+    )
+    # Render combined preview from post
+    review_png = render_review_sheet(objs[0], "trv_zipline_kit")
+    print(f"[Batch3] trv_zipline_kit.fbx: {total_tris} total tris, {total_nm} non-manifold -> {out_path} | review: {review_png}")
+
+
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only", default="", help="Optional single asset id to build (e.g. trv_zipline_kit)")
+    args = parser.parse_args(argv)
+
+    if args.only == "trv_zipline_kit":
+        export_zipline_kit(OUTPUT_DIR)
+        return
+
     builders = [
         ("trv_tether_anchor.fbx", build_tether_anchor),
         ("env_blast_door.fbx", build_blast_door),
@@ -300,8 +410,12 @@ def main():
         ("env_railing_parapet.fbx", build_railing_parapet),
     ]
     for filename, fn in builders:
+        if args.only and os.path.splitext(filename)[0] != args.only:
+            continue
         obj = build_object(os.path.splitext(filename)[0], fn)
         finalize_and_export(obj, filename, OUTPUT_DIR)
+    if not args.only:
+        export_zipline_kit(OUTPUT_DIR)
 
 
 if __name__ == "__main__":

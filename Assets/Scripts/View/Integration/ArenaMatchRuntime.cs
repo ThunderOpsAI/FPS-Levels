@@ -45,9 +45,43 @@ namespace VanguardBreach.View.Integration
         private PlayerProgressionService _progression;
         private bool _level1MasteredOrAwarded;
         private bool _matchWeaponXpAwarded;
+        private Level1ArmourySiegeState _armourySiege;
+        private Level2SignalBlackoutState _level2State;
+        private bool _level2ActorsBound;
+        private float _level2WaveTimer;
+        private int _level2WaveIndex;
+        private float _level2ToastTimer;
+        private string _level2ToastMessage = string.Empty;
+        private ArmouryLoadoutOverlay _armouryLoadoutOverlay;
+        private MissionDebriefOverlay _missionDebriefOverlay;
+        private CombatHudView _combatHudView;
+        private ObjectiveWaypointOverlay _waypointOverlay;
+        private bool _level1WaypointsBound;
+        private bool _level2WaypointsBound;
+        private Level3IronSpireState _level3State;
+        private bool _level3ActorsBound;
+        private float _level3WaveElapsedSec;
+        private float _level3GenPressureTimer;
+        private float _level3ToastTimer;
+        private string _level3ToastMessage = string.Empty;
+        private bool _level3WaypointsBound;
+        private GameObject _level1ArmouryBeaconGo;
+        private ArenaRuntimeBootstrap _cachedArena;
+        private Transform _cachedPlayerTransform;
+        private ArenaFirstPersonController _cachedFps;
+        private ArenaEquipmentRuntime _cachedEquip;
+        private ArenaTraversalController _cachedTraversal;
+        private readonly MatchCombatStatsTracker _combatStats = new MatchCombatStatsTracker();
+        private bool _armouryPistolLockApplied;
+        private float _onslaughtWaveTimer;
+        private int _onslaughtWaveIndex;
 
         public GameMode Mode => _mode;
         public StoryMissionEngine StoryEngine => _story;
+        public Level1ArmourySiegeState ArmourySiege => _armourySiege;
+        public Level2SignalBlackoutState Level2State => _level2State;
+        public Level3IronSpireState Level3State => _level3State;
+        public MatchCombatStatsTracker CombatStats => _combatStats;
 
         private void Start()
         {
@@ -76,6 +110,21 @@ namespace VanguardBreach.View.Integration
                     {
                         _telemetry = new MatchTelemetryBuffer();
                         _progression = new PlayerProgressionService();
+                        _armourySiege = new Level1ArmourySiegeState();
+                    }
+                    else if (_storyMissionIndex == 1)
+                    {
+                        _level2State = new Level2SignalBlackoutState();
+                        _level2ActorsBound = false;
+                        _level2WaveIndex = 0;
+                        _level2WaveTimer = 8f;
+                    }
+                    else if (_storyMissionIndex == 2)
+                    {
+                        _level3State = new Level3IronSpireState();
+                        _level3ActorsBound = false;
+                        _level3WaveElapsedSec = 0f;
+                        _level3GenPressureTimer = 1.5f;
                     }
                     break;
                 case GameMode.FreeForAll:
@@ -170,6 +219,18 @@ namespace VanguardBreach.View.Integration
                 if (arena != null)
                 {
                     UpdateStoryCheckpoints(arena);
+                    if (_armourySiege != null)
+                    {
+                        UpdateArmourySiege(arena);
+                    }
+                    if (_level2State != null)
+                    {
+                        UpdateLevel2Mission(arena);
+                    }
+                    if (_level3State != null)
+                    {
+                        UpdateLevel3Mission(arena);
+                    }
                 }
                 if (_remaining <= 0f && _story.Status == StoryMissionStatus.InProgress)
                 {
@@ -230,6 +291,899 @@ namespace VanguardBreach.View.Integration
             }
 
             UpdateHud();
+        }
+
+        private void UpdateArmourySiege(ArenaRuntimeBootstrap arena)
+        {
+            if (!_armouryPistolLockApplied && ArenaFirstPersonController.ActivePlayerTransform != null)
+            {
+                var ctrl = ArenaFirstPersonController.ActivePlayerTransform.GetComponent<ArenaFirstPersonController>();
+                if (ctrl != null)
+                {
+                    ctrl.SetPistolOnlyMode(true);
+                    _armouryPistolLockApplied = true;
+                }
+            }
+
+            if (_armourySiege.Phase == Level1ArmourySiegePhase.RouteToArmoury
+                && ArenaFirstPersonController.ActivePlayerTransform != null)
+            {
+                float dist = Vector3.Distance(ArenaFirstPersonController.ActivePlayerTransform.position, arena.ArmouryCenter);
+                if (dist <= 8f && _armourySiege.EnterArmoury())
+                {
+                    CutsceneOverlayPlayer.Play(
+                        "story01_armoury_reunion.mp4",
+                        "ARMOURY REUNION",
+                        "Squad regrouped. Gear up before the enemy offensive hits.",
+                        startMutedForAutoplay: true,
+                        onComplete: OnArmouryCutsceneFinished);
+                }
+            }
+            else if (_armourySiege.Phase == Level1ArmourySiegePhase.OnslaughtHold)
+            {
+                bool transitionedToSeal = _armourySiege.TickOnslaught(Time.deltaTime);
+                _onslaughtWaveTimer -= Time.deltaTime;
+                if (!transitionedToSeal && _onslaughtWaveTimer <= 0f)
+                {
+                    _onslaughtWaveTimer = 10f;
+                    _onslaughtWaveIndex++;
+                    arena.SpawnOnslaughtWave(_onslaughtWaveIndex);
+                }
+
+                if (transitionedToSeal)
+                {
+                    arena.UnlockArmouryDoorsForSealing(OnArmouryDoorSealed);
+                }
+            }
+        }
+
+        private void OnArmouryCutsceneFinished()
+        {
+            if (_armourySiege == null || !_armourySiege.FinishCutscene())
+            {
+                return;
+            }
+
+            if (_armouryLoadoutOverlay == null)
+            {
+                _armouryLoadoutOverlay = gameObject.AddComponent<ArmouryLoadoutOverlay>();
+            }
+
+            _armouryLoadoutOverlay.Show(
+                new FPS.Core.Catalog.DefaultCatalogRegistry(),
+                PlayerProfileStore.Load(),
+                OnArmouryLoadoutDeployed);
+        }
+
+        private void OnArmouryLoadoutDeployed(ArmouryLoadoutOverlay.LoadoutSelection selection)
+        {
+            if (_armourySiege == null || !_armourySiege.ConfirmLoadoutAndStartOnslaught())
+            {
+                return;
+            }
+
+            if (ArenaFirstPersonController.ActivePlayerTransform != null)
+            {
+                var ctrl = ArenaFirstPersonController.ActivePlayerTransform.GetComponent<ArenaFirstPersonController>();
+                ctrl?.ApplyRuntimeLoadout(
+                    selection.PrimaryWeaponId,
+                    selection.SidearmWeaponId,
+                    selection.MeleeId,
+                    selection.GrenadeId,
+                    selection.TacticalId,
+                    selection.SelectedAttachmentIds);
+            }
+
+            var arena = UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+            if (arena != null)
+            {
+                arena.SpawnArmouryAllies();
+                _onslaughtWaveIndex = 0;
+                _onslaughtWaveTimer = 10f;
+                arena.SpawnOnslaughtWave(0);
+            }
+        }
+
+        private void OnArmouryDoorSealed(ArenaDoor door)
+        {
+            if (_armourySiege == null || !_armourySiege.RecordDoorSealed())
+            {
+                return;
+            }
+
+            if (_armourySiege.Phase == Level1ArmourySiegePhase.OutroCutscene)
+            {
+                if (!_matchWeaponXpAwarded)
+                {
+                    AwardMatchCompletionWeaponXp(won: true);
+                }
+
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                CutsceneOverlayPlayer.Play(
+                    "level_1_outro.mp4",
+                    "ARMOURY SEALED // EXTRACTION SIGNAL",
+                    "Both blast doors locked. Enemy offensive halted. Stand by for mission debrief.",
+                    startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
+                    onComplete: OnLevel1OutroFinished);
+            }
+        }
+
+        private void OnLevel1OutroFinished()
+        {
+            if (_armourySiege == null || !_armourySiege.FinishOutroCutscene())
+            {
+                return;
+            }
+
+            if (_missionDebriefOverlay == null)
+            {
+                _missionDebriefOverlay = gameObject.AddComponent<MissionDebriefOverlay>();
+            }
+
+            float missionTime = _story != null ? _story.ElapsedSeconds : Time.timeSinceLevelLoad;
+            MissionDebriefStats stats = _combatStats.BuildSnapshot(missionTime);
+            _missionDebriefOverlay.Show(stats, OnMissionDebriefContinue);
+        }
+
+        private void OnMissionDebriefContinue()
+        {
+            if (_armourySiege == null || !_armourySiege.ContinueFromDebrief())
+            {
+                return;
+            }
+
+            _transitioningToNextLevel = true;
+            PlayerPrefs.SetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 1);
+            PlayerPrefs.Save();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            CutsceneOverlayPlayer.Play(
+                "level_2_intro.mp4",
+                "MISSION 02: SIGNAL BLACKOUT",
+                "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES",
+                startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
+                onComplete: OnLevel2IntroFinished);
+        }
+
+        private void OnLevel2IntroFinished()
+        {
+            _armourySiege?.FinishLevel2IntroCutscene();
+            SceneTransitionDirector.LoadScene(
+                "MainScene",
+                "MISSION 02: SIGNAL BLACKOUT",
+                "RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES");
+        }
+
+        private void UpdateLevel2Mission(ArenaRuntimeBootstrap arena)
+        {
+            if (!_level2ActorsBound)
+            {
+                BindLevel2Actors(arena);
+            }
+
+            if (_level2ToastTimer > 0f)
+            {
+                _level2ToastTimer = Mathf.Max(0f, _level2ToastTimer - Time.deltaTime);
+            }
+
+            if (_level2State.Phase == Level2MissionPhase.OpenOrderObjectives && _level2State.IntelUploadStarted)
+            {
+                bool completedIntel = _level2State.TickIntelUpload(Time.deltaTime);
+                _level2WaveTimer -= Time.deltaTime;
+                if (!completedIntel && _level2WaveTimer <= 0f)
+                {
+                    _level2WaveTimer = 7.5f;
+                    _level2WaveIndex++;
+                    arena.SpawnLevel2Wave(new Vector3(4f, 4.8f, 44f), 3, _level2WaveIndex);
+                }
+
+                if (completedIntel)
+                {
+                    OnLevel2ObjectiveCompleted(arena, Level2ObjectiveId.DownloadServerIntel, "INTEL UPLOAD COMPLETE");
+                    for (int i = 0; i < arena.Level2Interactables.Count; i++)
+                    {
+                        if (arena.Level2Interactables[i] != null && arena.Level2Interactables[i].Kind == Level2InteractableKind.IntelServer)
+                        {
+                            arena.Level2Interactables[i].MarkCompleted();
+                        }
+                    }
+                }
+            }
+            else if (_level2State.Phase == Level2MissionPhase.Act2ClampOverride)
+            {
+                _level2WaveTimer -= Time.deltaTime;
+                if (_level2WaveTimer <= 0f)
+                {
+                    _level2WaveTimer = 11f;
+                    _level2WaveIndex++;
+                    arena.SpawnLevel2Act2Wave(new Vector3(0f, 0f, 128f), _level2WaveIndex);
+                }
+            }
+            else if (_level2State.Phase == Level2MissionPhase.ExtractionHold)
+            {
+                bool finishedHold = _level2State.TickExtractionHold(Time.deltaTime);
+                _level2WaveTimer -= Time.deltaTime;
+                if (!finishedHold && _level2WaveTimer <= 0f)
+                {
+                    _level2WaveTimer = 9f;
+                    _level2WaveIndex++;
+                    Vector3 holdPos = arena.Level2ExtractionLift != null
+                        ? arena.Level2ExtractionLift.transform.position
+                        : new Vector3(0f, 0.16f, 192.5f);
+                    arena.SpawnLevel2ExtractionWave(holdPos, _level2WaveIndex);
+                }
+
+                if (finishedHold)
+                {
+                    TriggerLevel2OutroCutscene();
+                }
+            }
+        }
+
+        private void BindLevel2Actors(ArenaRuntimeBootstrap arena)
+        {
+            _level2ActorsBound = true;
+
+            for (int i = 0; i < arena.Level2PowerCores.Count; i++)
+            {
+                Level2DestructibleCoreActor core = arena.Level2PowerCores[i];
+                if (core == null) continue;
+                core.SetDestroyedCallback(c =>
+                {
+                    if (_level2State == null) return;
+                    _level2State.RecordPowerCoreDestroyed();
+                    if (_level2State.IsObjectiveComplete(Level2ObjectiveId.SabotagePowerCores))
+                    {
+                        OnLevel2ObjectiveCompleted(arena, Level2ObjectiveId.SabotagePowerCores, "POWER CORES SABOTAGED");
+                    }
+                    else
+                    {
+                        ShowLevel2Toast($"POWER CORE DESTROYED ({_level2State.DestroyedPowerCoreCount}/{Level2SignalBlackoutState.RequiredPowerCores})");
+                    }
+                });
+            }
+
+            for (int i = 0; i < arena.Level2Interactables.Count; i++)
+            {
+                Level2InteractableObjectiveActor actor = arena.Level2Interactables[i];
+                if (actor == null) continue;
+                actor.SetInteractCallback(a => HandleLevel2Interactable(arena, a));
+            }
+
+            if (arena.Level2ExtractionLift != null)
+            {
+                arena.Level2ExtractionLift.SetInteractCallback(a => HandleLevel2Interactable(arena, a));
+            }
+
+            for (int i = 0; i < arena.Level2ResupplyTerminals.Count; i++)
+            {
+                Level2ResupplyTerminalActor term = arena.Level2ResupplyTerminals[i];
+                if (term == null) continue;
+                term.SetUseCallback(OnLevel2ResupplyTerminalUsed);
+            }
+
+            for (int i = 0; i < arena.Level2LaunchClamps.Count; i++)
+            {
+                Level2InteractableObjectiveActor clamp = arena.Level2LaunchClamps[i];
+                if (clamp == null) continue;
+                clamp.SetInteractCallback(a => HandleLevel2Interactable(arena, a));
+            }
+
+            if (arena.Level2Act2ResupplyTerminal != null)
+            {
+                arena.Level2Act2ResupplyTerminal.SetUseCallback(OnLevel2ResupplyTerminalUsed);
+            }
+
+            for (int i = 0; i < arena.Level2DestructibleProps.Count; i++)
+            {
+                Level2DestructiblePropActor prop = arena.Level2DestructibleProps[i];
+                if (prop == null) continue;
+                prop.SetDestroyedCallback(p => DetonateLevel2HazardBarrel(arena, p));
+            }
+        }
+
+        private void DetonateLevel2HazardBarrel(ArenaRuntimeBootstrap arena, Level2DestructiblePropActor sourceProp)
+        {
+            if (sourceProp == null || !sourceProp.IsExplosive)
+            {
+                return;
+            }
+
+            Vector3 origin = sourceProp.transform.position;
+            float radius = Mathf.Max(1f, sourceProp.BlastRadius);
+            float maxDamage = Mathf.Max(0f, sourceProp.BlastDamage);
+
+            // Damage nearby live bots with radial falloff
+            System.Collections.Generic.IReadOnlyList<BotCombatant> bots = BotCombatant.ActiveBots;
+            for (int i = 0; i < bots.Count; i++)
+            {
+                BotCombatant bot = bots[i];
+                if (bot == null || !bot.IsAlive) continue;
+                float dist = Vector3.Distance(origin, bot.transform.position);
+                if (dist <= radius)
+                {
+                    float falloff = Mathf.Clamp01(1f - dist / radius);
+                    bot.ApplyDamage(maxDamage * Mathf.Max(0.25f, falloff), true, false);
+                }
+            }
+
+            // Damage nearby sentry turrets
+            Level1SentryTurretActor[] turrets = FindObjectsByType<Level1SentryTurretActor>(FindObjectsSortMode.None);
+            for (int i = 0; i < turrets.Length; i++)
+            {
+                Level1SentryTurretActor turret = turrets[i];
+                if (turret == null || turret.IsDestroyed) continue;
+                float dist = Vector3.Distance(origin, turret.transform.position);
+                if (dist <= radius)
+                {
+                    float falloff = Mathf.Clamp01(1f - dist / radius);
+                    turret.ApplyDamage(maxDamage * Mathf.Max(0.25f, falloff));
+                }
+            }
+
+            // Damage nearby Power Cores
+            for (int i = 0; i < arena.Level2PowerCores.Count; i++)
+            {
+                Level2DestructibleCoreActor core = arena.Level2PowerCores[i];
+                if (core == null || core.IsDestroyed) continue;
+                float dist = Vector3.Distance(origin, core.transform.position);
+                if (dist <= radius)
+                {
+                    float falloff = Mathf.Clamp01(1f - dist / radius);
+                    core.ApplyDamage(maxDamage * Mathf.Max(0.25f, falloff));
+                }
+            }
+
+            // Chain-detonate / shatter nearby destructible props (guarded by !IsDestroyed)
+            for (int i = 0; i < arena.Level2DestructibleProps.Count; i++)
+            {
+                Level2DestructiblePropActor other = arena.Level2DestructibleProps[i];
+                if (other == null || other == sourceProp || other.IsDestroyed) continue;
+                float dist = Vector3.Distance(origin, other.transform.position);
+                if (dist <= radius)
+                {
+                    float falloff = Mathf.Clamp01(1f - dist / radius);
+                    other.ApplyDamage(maxDamage * Mathf.Max(0.35f, falloff));
+                }
+            }
+
+            // Apply reduced splash damage to local player if standing close
+            if (ArenaFirstPersonController.ActivePlayerTransform != null)
+            {
+                float playerDist = Vector3.Distance(origin, ArenaFirstPersonController.ActivePlayerTransform.position);
+                if (playerDist <= radius)
+                {
+                    float falloff = Mathf.Clamp01(1f - playerDist / radius);
+                    ApplyLocalDamage(maxDamage * 0.4f * falloff);
+                }
+            }
+
+            ShowLevel2Toast("HAZARD BARREL DETONATED");
+        }
+
+        private void HandleLevel2Interactable(ArenaRuntimeBootstrap arena, Level2InteractableObjectiveActor actor)
+        {
+            if (_level2State == null || actor == null)
+            {
+                return;
+            }
+
+            switch (actor.Kind)
+            {
+                case Level2InteractableKind.RelayJammer:
+                    if (_level2State.CompleteRelayJammer())
+                    {
+                        actor.MarkCompleted();
+                        OnLevel2ObjectiveCompleted(arena, Level2ObjectiveId.DisableRelayJammer, "RELAY JAMMER DISABLED");
+                    }
+                    break;
+                case Level2InteractableKind.IntelServer:
+                    if (_level2State.StartIntelUpload())
+                    {
+                        _level2WaveTimer = 5f;
+                        arena.SpawnLevel2Wave(actor.transform.position, 3, ++_level2WaveIndex);
+                        ShowLevel2Toast("INTEL UPLOAD STARTED — DEFEND 15s");
+                    }
+                    break;
+                case Level2InteractableKind.ConvoyBeacon:
+                    if (_level2State.SecureCargoConvoyBeacon())
+                    {
+                        actor.MarkCompleted();
+                        OnLevel2ObjectiveCompleted(arena, Level2ObjectiveId.SecureCargoConvoy, "CONVOY BEACON SECURED");
+                    }
+                    break;
+                case Level2InteractableKind.LaunchClamp:
+                    if (_level2State.RecordLaunchClampOverridden())
+                    {
+                        actor.MarkCompleted();
+                        arena.SpawnLevel2Act2Wave(new Vector3(0f, 0f, 128f), ++_level2WaveIndex);
+
+                        if (_level2State.Phase == Level2MissionPhase.ExtractionReady)
+                        {
+                            if (arena.Level2OuterGateDoor != null)
+                            {
+                                arena.Level2OuterGateDoor.ResetSealState();
+                                arena.Level2OuterGateDoor.AutoOpen = true;
+                                arena.Level2OuterGateDoor.ToggleManual();
+                            }
+
+                            if (arena.Level2ExtractionLift != null)
+                            {
+                                arena.Level2ExtractionLift.SetInteractable(true);
+                            }
+
+                            ShowLevel2Toast("LAUNCH CLAMPS OVERRIDDEN — BOARD RESISTANCE TRANSPORT");
+                        }
+                        else
+                        {
+                            ShowLevel2Toast($"LAUNCH CLAMP OVERRIDDEN ({_level2State.OverriddenLaunchClampCount}/{Level2SignalBlackoutState.RequiredLaunchClamps})");
+                        }
+                    }
+                    break;
+                case Level2InteractableKind.ExtractionLift:
+                    if (_level2State.ActivateExtractionLift())
+                    {
+                        actor.MarkCompleted();
+                        _level2WaveIndex = 0;
+                        _level2WaveTimer = 8f;
+                        arena.SpawnLevel2ExtractionWave(actor.transform.position, 0);
+                        ShowLevel2Toast("TRANSPORT BOARDING ACTIVE — HOLD RAMP 45s");
+                    }
+                    break;
+            }
+        }
+
+        private void OnLevel2ObjectiveCompleted(ArenaRuntimeBootstrap arena, Level2ObjectiveId objectiveId, string title)
+        {
+            for (int i = 0; i < arena.Level2ResupplyTerminals.Count; i++)
+            {
+                Level2ResupplyTerminalActor term = arena.Level2ResupplyTerminals[i];
+                if (term != null && term.LinkedObjectiveId == objectiveId)
+                {
+                    term.Unlock();
+                }
+            }
+
+            ShowLevel2Toast($"{title} // RESUPPLY TERMINAL UNLOCKED");
+            arena.SpawnLevel2Wave(arena.ArmouryCenter, 2, ++_level2WaveIndex);
+
+            if (_level2State.Phase == Level2MissionPhase.Act2ClampOverride)
+            {
+                if (arena.Level2Act2BulkheadDoor != null)
+                {
+                    arena.Level2Act2BulkheadDoor.ResetSealState();
+                    arena.Level2Act2BulkheadDoor.AutoOpen = true;
+                    arena.Level2Act2BulkheadDoor.ToggleManual();
+                }
+
+                for (int i = 0; i < arena.Level2LaunchClamps.Count; i++)
+                {
+                    if (arena.Level2LaunchClamps[i] != null)
+                    {
+                        arena.Level2LaunchClamps[i].SetInteractable(true);
+                    }
+                }
+
+                arena.Level2Act2ResupplyTerminal?.Unlock();
+                _level2WaveTimer = 9f;
+                arena.SpawnLevel2Act2Wave(new Vector3(0f, 0f, 128f), ++_level2WaveIndex);
+                ShowLevel2Toast("ACT 1 COMPLETE — BULKHEAD OPEN // OVERRIDE LAUNCH CLAMPS");
+            }
+            else if (_level2State.Phase == Level2MissionPhase.ExtractionReady && arena.Level2ExtractionLift != null)
+            {
+                arena.Level2ExtractionLift.SetInteractable(true);
+                ShowLevel2Toast("LAUNCH CLAMPS OVERRIDDEN — BOARD RESISTANCE TRANSPORT");
+            }
+        }
+
+        private void OnLevel2ResupplyTerminalUsed(Level2ResupplyTerminalActor terminal)
+        {
+            RestoreLocalHealth(MaxAblativeHealth);
+            if (_armouryLoadoutOverlay == null)
+            {
+                _armouryLoadoutOverlay = gameObject.AddComponent<ArmouryLoadoutOverlay>();
+            }
+
+            _armouryLoadoutOverlay.Show(
+                new FPS.Core.Catalog.DefaultCatalogRegistry(),
+                PlayerProfileStore.Load(),
+                selection =>
+                {
+                    if (ArenaFirstPersonController.ActivePlayerTransform != null)
+                    {
+                        var ctrl = ArenaFirstPersonController.ActivePlayerTransform.GetComponent<ArenaFirstPersonController>();
+                        ctrl?.ApplyRuntimeLoadout(
+                            selection.PrimaryWeaponId,
+                            selection.SidearmWeaponId,
+                            selection.MeleeId,
+                            selection.GrenadeId,
+                            selection.TacticalId,
+                            selection.SelectedAttachmentIds);
+                    }
+                    RestoreLocalHealth(MaxAblativeHealth);
+                    ShowLevel2Toast("LOADOUT UPDATED // HEALTH & AMMO RESUPPLIED");
+                });
+        }
+
+        private void ShowLevel2Toast(string message)
+        {
+            _level2ToastMessage = message;
+            _level2ToastTimer = 4.5f;
+        }
+
+        private void TriggerLevel2OutroCutscene()
+        {
+            if (!_matchWeaponXpAwarded)
+            {
+                AwardMatchCompletionWeaponXp(won: true);
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            CutsceneOverlayPlayer.Play(
+                "level_2_outro.mp4",
+                "SIGNAL BLACKOUT CLEARED // TRANSPORT DEPARTING",
+                "Signal Blackout complete. Resistance transport departing exterior landing pad. Stand by for mission debrief.",
+                startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
+                onComplete: OnLevel2OutroFinished);
+        }
+
+        private void OnLevel2OutroFinished()
+        {
+            if (_level2State == null || !_level2State.FinishOutroCutscene())
+            {
+                return;
+            }
+
+            if (_missionDebriefOverlay == null)
+            {
+                _missionDebriefOverlay = gameObject.AddComponent<MissionDebriefOverlay>();
+            }
+
+            float missionTime = _story != null ? _story.ElapsedSeconds : Time.timeSinceLevelLoad;
+            MissionDebriefStats stats = _combatStats.BuildSnapshot(missionTime);
+            _missionDebriefOverlay.Show(stats, "MISSION 02: DEBRIEF", "CONTINUE TO MISSION 03", OnLevel2DebriefContinue);
+        }
+
+        private void OnLevel2DebriefContinue()
+        {
+            if (_level2State == null || !_level2State.ContinueFromDebrief())
+            {
+                return;
+            }
+
+            _transitioningToNextLevel = true;
+            PlayerPrefs.SetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 2);
+            PlayerPrefs.Save();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            CutsceneOverlayPlayer.Play(
+                "level_3_intro.mp4",
+                "MISSION 03: IRON SPIRE",
+                "STREET BREACH  //  INFILTRATE THE IRON SPIRE APPROACH",
+                startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
+                onComplete: OnLevel3IntroFinished);
+        }
+
+        private void OnLevel3IntroFinished()
+        {
+            _level2State?.FinishLevel3IntroCutscene();
+            SceneTransitionDirector.LoadScene(
+                "MainScene",
+                "MISSION 03: IRON SPIRE",
+                "STREET BREACH  //  INFILTRATE THE IRON SPIRE APPROACH");
+        }
+
+        private void UpdateLevel3Mission(ArenaRuntimeBootstrap arena)
+        {
+            if (!_level3ActorsBound)
+            {
+                BindLevel3Actors(arena);
+            }
+
+            if (_level3ToastTimer > 0f)
+            {
+                _level3ToastTimer = Mathf.Max(0f, _level3ToastTimer - Time.deltaTime);
+            }
+
+            if (_level3State.Phase == Level3MissionPhase.Failed)
+            {
+                if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+                {
+                    _level3State.RestoreFromCheckpoint();
+                    _story?.RestoreLastCheckpoint();
+                    SyncLevel3GeneratorActorsFromState(arena);
+                    _level3WaveElapsedSec = 0f;
+                    if (_level3State.Phase == Level3MissionPhase.WaveDefense)
+                    {
+                        SpawnCurrentLevel3Wave(arena);
+                    }
+                    ShowLevel3Toast($"CHECKPOINT RESTORED — WAVE {_level3State.CurrentWave}");
+                }
+                return;
+            }
+
+            Transform player = ArenaFirstPersonController.ActivePlayerTransform;
+            if (_level3State.Phase == Level3MissionPhase.ReachBastion && !_level3State.HasReachedBastion && player != null)
+            {
+                if (player.position.x >= 38f)
+                {
+                    _level3State.ReachBastion();
+                    _story?.SaveCheckpoint("cp_wave_1_prep");
+                    ShowLevel3Toast("SUBSTATION BASTION REACHED — ACTIVATE BEACON [F]");
+                }
+            }
+            else if (_level3State.Phase == Level3MissionPhase.WaveDefense)
+            {
+                _level3WaveElapsedSec += Time.deltaTime;
+                _level3GenPressureTimer -= Time.deltaTime;
+                if (_level3GenPressureTimer <= 0f)
+                {
+                    _level3GenPressureTimer = 1.5f;
+                    ApplyEnemyPressureToLevel3Generators(arena);
+                }
+
+                if (_level3WaveElapsedSec >= 3.0f && arena.CountLiveBotsByTeam(TeamId.Bravo) == 0)
+                {
+                    int clearedWave = _level3State.CurrentWave;
+                    if (_level3State.CompleteCurrentWave())
+                    {
+                        if (_level3State.Phase == Level3MissionPhase.InterRoundModWindow)
+                        {
+                            string cpId = clearedWave == 1 ? "cp_wave_2_mod_window" : "cp_wave_3_mod_window";
+                            _story?.AdvancePrimaryObjective(cpId);
+                            arena.Level3BeaconTerminal?.SetMode(modWindowMode: true, interactable: true);
+                            ShowLevel3Toast($"WAVE {clearedWave} CLEARED — MOD STATION OPEN [F]");
+                        }
+                        else if (_level3State.Phase == Level3MissionPhase.ConvoyGateOpen)
+                        {
+                            arena.Level3BeaconTerminal?.SetMode(modWindowMode: false, interactable: false, "BEACON SIGNAL LOCKED");
+                            arena.Level3ConvoyGate?.UnlockAndOpen();
+                            ShowLevel3Toast("WAVE 3 CLEARED — CONVOY TUNNEL GATE OPEN");
+                        }
+                    }
+                }
+            }
+            else if (_level3State.Phase == Level3MissionPhase.InterRoundModWindow)
+            {
+                bool startedNext = _level3State.TickInterRoundWindow(Time.deltaTime);
+                if (startedNext)
+                {
+                    _story?.ConfirmInterRoundReady();
+                    arena.Level3BeaconTerminal?.SetMode(modWindowMode: false, interactable: false);
+                    _level3WaveElapsedSec = 0f;
+                    SpawnCurrentLevel3Wave(arena);
+                    ShowLevel3Toast($"ASSAULT WAVE {_level3State.CurrentWave}/3 INBOUND");
+                }
+            }
+        }
+
+        private void BindLevel3Actors(ArenaRuntimeBootstrap arena)
+        {
+            _level3ActorsBound = true;
+
+            for (int i = 0; i < arena.Level3Generators.Count; i++)
+            {
+                Level3GeneratorActor gen = arena.Level3Generators[i];
+                if (gen == null) continue;
+                gen.SetCallbacks(
+                    onDamaged: (g, dmg) =>
+                    {
+                        if (_level3State == null) return;
+                        _level3State.ApplyGeneratorDamage(g.GeneratorId, dmg);
+                        if (!_level3State.SideObjectiveStillEligible)
+                        {
+                            _story?.FailSideObjective();
+                        }
+                    },
+                    onDestroyed: g =>
+                    {
+                        if (_level3State == null) return;
+                        _level3State.SetGeneratorHealthForSync(g.GeneratorId, 0f);
+                        ShowLevel3Toast($"GENERATOR {g.GeneratorId.ToString().ToUpperInvariant()} OFFLINE");
+                        if (_level3State.AreAllGeneratorsDestroyed)
+                        {
+                            _level3State.Fail();
+                            _story?.FailMission();
+                            ShowLevel3Toast("ALL GENERATORS LOST — PRESS [R] FOR CHECKPOINT");
+                        }
+                    });
+            }
+
+            if (arena.Level3BeaconTerminal != null)
+            {
+                arena.Level3BeaconTerminal.SetInteractCallback(_ => HandleLevel3BeaconInteract(arena));
+            }
+
+            if (arena.Level3ArmouryTerminal != null)
+            {
+                arena.Level3ArmouryTerminal.SetUseCallback(_ => OpenLevel3ModOverlay(resumeNextWaveAfter: false, arena));
+            }
+
+            if (arena.Level3ConvoyGate != null)
+            {
+                arena.Level3ConvoyGate.SetExitCallback(_ =>
+                {
+                    if (_level3State != null && _level3State.TriggerConvoyGateExit())
+                    {
+                        _story?.AdvancePrimaryObjective("cp_convoy_gate");
+                        TriggerLevel3OutroCutscene();
+                    }
+                });
+            }
+        }
+
+        private void HandleLevel3BeaconInteract(ArenaRuntimeBootstrap arena)
+        {
+            if (_level3State == null)
+            {
+                return;
+            }
+
+            if (_level3State.Phase == Level3MissionPhase.ReachBastion)
+            {
+                if (_level3State.StartDefenseWave1())
+                {
+                    arena.Level3BeaconTerminal?.SetMode(modWindowMode: false, interactable: false);
+                    _level3WaveElapsedSec = 0f;
+                    SpawnCurrentLevel3Wave(arena);
+                    ShowLevel3Toast("BEACON ACTIVE — DEFEND GENERATORS (WAVE 1/3)");
+                }
+            }
+            else if (_level3State.Phase == Level3MissionPhase.InterRoundModWindow)
+            {
+                OpenLevel3ModOverlay(resumeNextWaveAfter: true, arena);
+            }
+        }
+
+        private void OpenLevel3ModOverlay(bool resumeNextWaveAfter, ArenaRuntimeBootstrap arena)
+        {
+            RestoreLocalHealth(MaxAblativeHealth);
+            if (_armouryLoadoutOverlay == null)
+            {
+                _armouryLoadoutOverlay = gameObject.AddComponent<ArmouryLoadoutOverlay>();
+            }
+
+            _armouryLoadoutOverlay.Show(
+                new FPS.Core.Catalog.DefaultCatalogRegistry(),
+                PlayerProfileStore.Load(),
+                selection =>
+                {
+                    if (ArenaFirstPersonController.ActivePlayerTransform != null)
+                    {
+                        var ctrl = ArenaFirstPersonController.ActivePlayerTransform.GetComponent<ArenaFirstPersonController>();
+                        ctrl?.ApplyRuntimeLoadout(
+                            selection.PrimaryWeaponId,
+                            selection.SidearmWeaponId,
+                            selection.MeleeId,
+                            selection.GrenadeId,
+                            selection.TacticalId,
+                            selection.SelectedAttachmentIds);
+                    }
+                    RestoreLocalHealth(MaxAblativeHealth);
+                    if (resumeNextWaveAfter && _level3State != null && _level3State.SkipInterRoundWindow())
+                    {
+                        _story?.ConfirmInterRoundReady();
+                        arena.Level3BeaconTerminal?.SetMode(modWindowMode: false, interactable: false);
+                        _level3WaveElapsedSec = 0f;
+                        SpawnCurrentLevel3Wave(arena);
+                        ShowLevel3Toast($"LOADOUT READY — WAVE {_level3State.CurrentWave}/3 INBOUND");
+                    }
+                    else
+                    {
+                        ShowLevel3Toast("LOADOUT UPDATED // HEALTH & AMMO RESUPPLIED");
+                    }
+                });
+        }
+
+        private void ApplyEnemyPressureToLevel3Generators(ArenaRuntimeBootstrap arena)
+        {
+            System.Collections.Generic.IReadOnlyList<BotCombatant> bots = BotCombatant.ActiveBots;
+            for (int i = 0; i < bots.Count; i++)
+            {
+                BotCombatant bot = bots[i];
+                if (bot == null || !bot.IsAlive || bot.Team != TeamId.Bravo) continue;
+                for (int g = 0; g < arena.Level3Generators.Count; g++)
+                {
+                    Level3GeneratorActor gen = arena.Level3Generators[g];
+                    if (gen == null || gen.IsDestroyed) continue;
+                    if (Vector3.Distance(bot.transform.position, gen.transform.position) <= 10.5f)
+                    {
+                        gen.ApplyDamage(4.0f);
+                    }
+                }
+            }
+        }
+
+        private void SpawnCurrentLevel3Wave(ArenaRuntimeBootstrap arena)
+        {
+            Vector3 alphaPos = arena.Level3Generators.Count > 0 && arena.Level3Generators[0] != null
+                ? arena.Level3Generators[0].transform.position
+                : new Vector3(73f, 0f, 36f);
+            Vector3 betaPos = arena.Level3Generators.Count > 1 && arena.Level3Generators[1] != null
+                ? arena.Level3Generators[1].transform.position
+                : new Vector3(73f, 0f, -36f);
+            arena.SpawnLevel3Wave(_level3State.CurrentWave, alphaPos, betaPos);
+        }
+
+        private void SyncLevel3GeneratorActorsFromState(ArenaRuntimeBootstrap arena)
+        {
+            for (int i = 0; i < arena.Level3Generators.Count; i++)
+            {
+                Level3GeneratorActor gen = arena.Level3Generators[i];
+                if (gen == null) continue;
+                gen.RestoreHealth(_level3State.GetGeneratorHealth(gen.GeneratorId));
+            }
+        }
+
+        private void ShowLevel3Toast(string message)
+        {
+            _level3ToastMessage = message;
+            _level3ToastTimer = 4.5f;
+        }
+
+        private void TriggerLevel3OutroCutscene()
+        {
+            if (!_matchWeaponXpAwarded)
+            {
+                AwardMatchCompletionWeaponXp(won: true);
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            CutsceneOverlayPlayer.Play(
+                "level_3_outro.mp4",
+                "SUBSTATION HELD // CONVOY TUNNEL BREACHED",
+                "Reinforcement signal acknowledged. Extracting through Convoy Tunnel toward allied bases.",
+                startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
+                onComplete: OnLevel3OutroFinished);
+        }
+
+        private void OnLevel3OutroFinished()
+        {
+            if (_level3State == null || !_level3State.FinishOutroCutscene())
+            {
+                return;
+            }
+
+            if (_missionDebriefOverlay == null)
+            {
+                _missionDebriefOverlay = gameObject.AddComponent<MissionDebriefOverlay>();
+            }
+
+            float missionTime = _story != null ? _story.ElapsedSeconds : Time.timeSinceLevelLoad;
+            MissionDebriefStats stats = _combatStats.BuildSnapshot(missionTime);
+            _missionDebriefOverlay.Show(stats, "MISSION 03: DEBRIEF", "CONTINUE TO MISSION 04", OnLevel3DebriefContinue);
+        }
+
+        private void OnLevel3DebriefContinue()
+        {
+            if (_level3State == null || !_level3State.ContinueFromDebrief())
+            {
+                return;
+            }
+
+            _transitioningToNextLevel = true;
+            PlayerPrefs.SetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 3);
+            PlayerPrefs.Save();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            CutsceneOverlayPlayer.Play(
+                "level_4_intro.mp4",
+                "MISSION 04: PULSE HUNT",
+                "TRACKING ALLIED SIGNALS  //  SPLIT-WING SWEEP",
+                startMutedForAutoplay: Application.platform == RuntimePlatform.WebGLPlayer,
+                onComplete: OnLevel4IntroFinished);
+        }
+
+        private void OnLevel4IntroFinished()
+        {
+            _level3State?.FinishLevel4IntroCutscene();
+            SceneTransitionDirector.LoadScene(
+                "MainScene",
+                "MISSION 04: PULSE HUNT",
+                "TRACKING ALLIED SIGNALS  //  SPLIT-WING SWEEP");
         }
 
         private void UpdateStoryCheckpoints(ArenaRuntimeBootstrap arena)
@@ -406,9 +1360,15 @@ namespace VanguardBreach.View.Integration
 
             if (killerSlot == 0)
             {
+                _combatStats.RecordKill();
                 int xp = WeaponProgressionTrack.XpPerKill + (isHeadshot ? WeaponProgressionTrack.XpPerHeadshotKillBonus : 0);
                 AwardWeaponXp(activeWeaponId, xp);
             }
+        }
+
+        public void RecordShotFired(int count = 1)
+        {
+            _combatStats.RecordShotFired(count);
         }
 
         private string GetActiveLocalWeaponId()
@@ -507,6 +1467,15 @@ namespace VanguardBreach.View.Integration
             _hitMarkerText.fontSize = 36f;
             _hitMarkerText.color = new Color(1f, 1f, 1f, 0f);
             CreateHealthBarAndDamageFlash(canvasGo.transform);
+            _combatHudView = gameObject.AddComponent<CombatHudView>();
+            _combatHudView.Build(canvasGo.transform);
+            _waypointOverlay = gameObject.AddComponent<ObjectiveWaypointOverlay>();
+            _waypointOverlay.Initialize(canvasGo.transform);
+            if (_healthText != null) _healthText.gameObject.SetActive(false);
+            if (_healthBarFill != null && _healthBarFill.transform.parent != null)
+            {
+                _healthBarFill.transform.parent.gameObject.SetActive(false);
+            }
             if (_hasTdmDirector && _hudText != null)
             {
                 _hudText.gameObject.SetActive(false);
@@ -515,6 +1484,7 @@ namespace VanguardBreach.View.Integration
 
         public void NotifyHitMarker(bool isHeadshot)
         {
+            _combatStats.RecordShotHit(isHeadshot);
             _hitMarkerTimer = 0.16f;
             if (_hitMarkerText != null)
             {
@@ -597,6 +1567,29 @@ namespace VanguardBreach.View.Integration
             {
                 _hudText.text = _mode + "  |  ALPHA " + _domination.AlphaScore + "  " + seconds / 60 + ":" + (seconds % 60).ToString("00") + "  " + _domination.BravoScore + " BRAVO";
             }
+            else if (_level2State != null)
+            {
+                string toast = _level2ToastTimer > 0f && !string.IsNullOrEmpty(_level2ToastMessage)
+                    ? "\n" + _level2ToastMessage
+                    : string.Empty;
+                string checklist = _level2State.Phase == Level2MissionPhase.OpenOrderObjectives
+                    ? _level2State.BuildOpenOrderChecklistText()
+                    : _level2State.BuildAct2ChecklistText();
+                _hudText.text = _level2State.GetObjectiveLabel()
+                    + "  |  " + seconds / 60 + ":" + (seconds % 60).ToString("00")
+                    + "\n" + checklist
+                    + toast;
+            }
+            else if (_level3State != null)
+            {
+                string toast = _level3ToastTimer > 0f && !string.IsNullOrEmpty(_level3ToastMessage)
+                    ? "\n" + _level3ToastMessage
+                    : string.Empty;
+                _hudText.text = _level3State.GetObjectiveLabel()
+                    + "  |  " + seconds / 60 + ":" + (seconds % 60).ToString("00")
+                    + "\n" + _level3State.BuildChecklistText()
+                    + toast;
+            }
             else if (_story != null)
             {
                 if (_story.Status == StoryMissionStatus.Completed)
@@ -626,6 +1619,8 @@ namespace VanguardBreach.View.Integration
                     ? new Color(0.18f, 0.88f, 0.96f, 0.95f)
                     : new Color(0.96f, 0.22f, 0.22f, 0.95f);
             }
+
+            UpdateCombatHudAndWaypoints();
 
             if (_damageFlashOverlay != null)
             {
@@ -659,6 +1654,363 @@ namespace VanguardBreach.View.Integration
                         _sectorHud.GetOrAddObjectivePresenter().UpdateForSector(currentSector);
                     }
                 }
+            }
+        }
+
+        private void UpdateCombatHudAndWaypoints()
+        {
+            Transform playerTr = ArenaFirstPersonController.ActivePlayerTransform;
+            if (playerTr != _cachedPlayerTransform)
+            {
+                _cachedPlayerTransform = playerTr;
+                _cachedFps = playerTr != null ? playerTr.GetComponent<ArenaFirstPersonController>() : null;
+                _cachedEquip = playerTr != null ? playerTr.GetComponent<ArenaEquipmentRuntime>() : null;
+                _cachedTraversal = playerTr != null ? playerTr.GetComponent<ArenaTraversalController>() : null;
+            }
+
+            ArenaFirstPersonController fps = _cachedFps;
+            ArenaEquipmentRuntime equip = _cachedEquip;
+            ArenaTraversalController traversal = _cachedTraversal;
+
+            if (_combatHudView != null)
+            {
+                float maxHp = 100f;
+                float maxArmour = Mathf.Max(0f, MaxAblativeHealth - maxHp);
+                float currentHp = Mathf.Clamp(_localHealth, 0f, maxHp);
+                float currentArmour = Mathf.Clamp(_localHealth - maxHp, 0f, maxArmour);
+
+                string meleeId = fps != null ? fps.EquippedMeleeId : string.Empty;
+                string grenadeId = fps != null ? fps.EquippedGrenadeId : string.Empty;
+                string tacticalId = fps != null ? fps.EquippedTacticalId : string.Empty;
+
+                var snap = new CombatHudSnapshot(
+                    health: currentHp,
+                    maxHealth: maxHp,
+                    armour: currentArmour,
+                    maxArmour: maxArmour,
+                    weaponName: fps != null ? fps.ActiveWeaponDisplayName : _localWeaponId,
+                    currentAmmo: fps != null ? fps.CurrentAmmo : 0,
+                    clipSize: fps != null ? fps.ActiveClipSize : 1,
+                    isReloading: fps != null && fps.IsReloading,
+                    reloadProgress: fps != null ? fps.ReloadProgress : 0f,
+                    reloadRemainingSec: fps != null ? fps.ReloadRemainingSec : 0f,
+                    meleeName: equip != null ? equip.GetEquipmentDisplayName(meleeId) : meleeId,
+                    meleeCooldownRemaining: equip != null ? equip.MeleeCooldownRemaining : 0f,
+                    meleeMaxCooldown: equip != null ? equip.MeleeMaxCooldown : 0.6f,
+                    grenadeName: equip != null ? equip.GetEquipmentDisplayName(grenadeId) : grenadeId,
+                    grenadeCharges: equip != null ? equip.GetRemainingCharges(grenadeId) : 0,
+                    grenadeMaxCharges: equip != null ? equip.GetMaxCharges(grenadeId) : 0,
+                    grenadeCooldownRemaining: equip != null ? equip.GrenadeCooldownRemaining : 0f,
+                    grenadeMaxCooldown: equip != null ? equip.GrenadeMaxCooldown : 4f,
+                    tacticalName: equip != null ? equip.GetEquipmentDisplayName(tacticalId) : tacticalId,
+                    tacticalCharges: equip != null ? equip.GetRemainingCharges(tacticalId) : 0,
+                    tacticalMaxCharges: equip != null ? equip.GetMaxCharges(tacticalId) : 0,
+                    tacticalCooldownRemaining: equip != null ? equip.TacticalCooldownRemaining : 0f,
+                    tacticalMaxCooldown: equip != null ? equip.TacticalMaxCooldown : 4f,
+                    grappleCooldownRemaining: traversal != null ? traversal.GrappleCooldownRemaining : 0f,
+                    grappleMaxCooldown: traversal != null ? traversal.GrappleMaxCooldown : 3f,
+                    blinkCharges: traversal != null ? traversal.BlinkCharges : 0,
+                    blinkMaxCharges: traversal != null ? traversal.BlinkMaxCharges : 0,
+                    blinkRechargeRemaining: traversal != null ? traversal.BlinkRechargeRemaining : 0f,
+                    blinkRechargeDuration: traversal != null ? traversal.BlinkRechargeDuration : 4.5f,
+                    jetFuel: traversal != null ? traversal.JetFuel : 0f,
+                    maxJetFuel: traversal != null ? traversal.MaxJetFuel : 100f);
+
+                _combatHudView.Apply(snap);
+            }
+
+            if (_waypointOverlay == null)
+            {
+                return;
+            }
+
+            _waypointOverlay.SetCameraAndPlayer(fps != null ? fps.ViewCamera : Camera.main, playerTr);
+            if (_cachedArena == null)
+            {
+                _cachedArena = UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+            }
+            ArenaRuntimeBootstrap arena = _cachedArena;
+            if (arena == null)
+            {
+                return;
+            }
+
+            if (_armourySiege != null)
+            {
+                if (!_level1WaypointsBound)
+                {
+                    BindLevel1Waypoints(arena);
+                }
+                SyncLevel1BeaconStates(arena);
+            }
+            else if (_level2State != null)
+            {
+                if (!_level2WaypointsBound)
+                {
+                    BindLevel2Waypoints(arena);
+                }
+                SyncLevel2BeaconStates(arena);
+            }
+            else if (_level3State != null)
+            {
+                if (!_level3WaypointsBound)
+                {
+                    BindLevel3Waypoints(arena);
+                }
+                SyncLevel3BeaconStates(arena);
+            }
+        }
+
+        private void BindLevel3Waypoints(ArenaRuntimeBootstrap arena)
+        {
+            _level3WaypointsBound = true;
+
+            for (int i = 0; i < arena.Level3Generators.Count; i++)
+            {
+                Level3GeneratorActor gen = arena.Level3Generators[i];
+                if (gen == null) continue;
+                string label = gen.GeneratorId == Level3GeneratorId.Alpha ? "GEN ALPHA" : "GEN BETA";
+                ObjectiveHighlightBeacon.AttachOrUpdate(gen.gameObject, new Color(0.16f, 0.94f, 0.96f, 0.36f), 16f);
+                _waypointOverlay.RegisterObjective(
+                    $"l3_gen_{gen.GeneratorId}",
+                    label,
+                    gen.transform,
+                    new Color(0.16f, 0.94f, 0.96f, 1f),
+                    () => gen != null && !gen.IsDestroyed && _level3State != null && _level3State.Phase == Level3MissionPhase.WaveDefense);
+            }
+
+            if (arena.Level3BeaconTerminal != null)
+            {
+                Level3BeaconTerminalActor beacon = arena.Level3BeaconTerminal;
+                ObjectiveHighlightBeacon.AttachOrUpdate(beacon.gameObject, new Color(0.16f, 0.92f, 1.0f, 0.42f), 20f);
+                _waypointOverlay.RegisterObjective(
+                    "l3_beacon",
+                    "REINFORCEMENT BEACON",
+                    beacon.transform,
+                    new Color(0.16f, 0.92f, 1.0f, 1f),
+                    () => _level3State != null && (_level3State.Phase == Level3MissionPhase.ReachBastion || _level3State.Phase == Level3MissionPhase.InterRoundModWindow));
+            }
+
+            if (arena.Level3ConvoyGate != null)
+            {
+                Level3ConvoyGateActor gate = arena.Level3ConvoyGate;
+                ObjectiveHighlightBeacon.AttachOrUpdate(gate.gameObject, new Color(0.18f, 0.96f, 0.54f, 0.42f), 22f);
+                _waypointOverlay.RegisterObjective(
+                    "l3_convoy_gate",
+                    "CONVOY GATE",
+                    gate.transform,
+                    new Color(0.18f, 0.96f, 0.54f, 1f),
+                    () => _level3State != null && _level3State.Phase == Level3MissionPhase.ConvoyGateOpen);
+            }
+        }
+
+        private void SyncLevel3BeaconStates(ArenaRuntimeBootstrap arena)
+        {
+            bool waveActive = _level3State != null && _level3State.Phase == Level3MissionPhase.WaveDefense;
+            for (int i = 0; i < arena.Level3Generators.Count; i++)
+            {
+                Level3GeneratorActor gen = arena.Level3Generators[i];
+                if (gen == null) continue;
+                gen.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(waveActive && !gen.IsDestroyed);
+            }
+
+            if (arena.Level3BeaconTerminal != null)
+            {
+                bool showBeacon = _level3State != null &&
+                    (_level3State.Phase == Level3MissionPhase.ReachBastion || _level3State.Phase == Level3MissionPhase.InterRoundModWindow);
+                arena.Level3BeaconTerminal.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(showBeacon);
+            }
+
+            if (arena.Level3ConvoyGate != null)
+            {
+                bool showGate = _level3State != null && _level3State.Phase == Level3MissionPhase.ConvoyGateOpen;
+                arena.Level3ConvoyGate.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(showGate);
+            }
+        }
+
+        private void BindLevel1Waypoints(ArenaRuntimeBootstrap arena)
+        {
+            _level1WaypointsBound = true;
+            if (_level1ArmouryBeaconGo == null)
+            {
+                _level1ArmouryBeaconGo = new GameObject("L1_ArmouryObjectiveBeacon");
+                _level1ArmouryBeaconGo.transform.position = arena.ArmouryCenter;
+            }
+
+            ObjectiveHighlightBeacon.AttachOrUpdate(_level1ArmouryBeaconGo, new Color(0.20f, 0.88f, 1.0f, 0.35f), 16f);
+            _waypointOverlay.RegisterObjective(
+                "l1_armoury",
+                "ARMOURY BUNKER",
+                _level1ArmouryBeaconGo.transform,
+                new Color(0.20f, 0.88f, 1.0f, 1f),
+                () => _armourySiege != null && _armourySiege.Phase == Level1ArmourySiegePhase.RouteToArmoury,
+                arena.ArmouryCenter);
+
+            for (int i = 0; i < arena.ArmouryDoors.Count; i++)
+            {
+                ArenaDoor door = arena.ArmouryDoors[i];
+                if (door == null) continue;
+                int doorIdx = i + 1;
+                ObjectiveHighlightBeacon.AttachOrUpdate(door.gameObject, new Color(1.0f, 0.62f, 0.16f, 0.35f), 10f);
+                _waypointOverlay.RegisterObjective(
+                    $"l1_door_{doorIdx}",
+                    $"SEAL BLAST DOOR {doorIdx}",
+                    door.transform,
+                    new Color(1.0f, 0.62f, 0.16f, 1f),
+                    () => _armourySiege != null && _armourySiege.Phase == Level1ArmourySiegePhase.SealDoors && !door.IsSealed);
+            }
+        }
+
+        private void SyncLevel1BeaconStates(ArenaRuntimeBootstrap arena)
+        {
+            if (_level1ArmouryBeaconGo != null)
+            {
+                var beacon = _level1ArmouryBeaconGo.GetComponent<ObjectiveHighlightBeacon>();
+                beacon?.SetObjectiveActive(_armourySiege != null && _armourySiege.Phase == Level1ArmourySiegePhase.RouteToArmoury);
+            }
+
+            for (int i = 0; i < arena.ArmouryDoors.Count; i++)
+            {
+                ArenaDoor door = arena.ArmouryDoors[i];
+                if (door == null) continue;
+                var beacon = door.GetComponent<ObjectiveHighlightBeacon>();
+                beacon?.SetObjectiveActive(_armourySiege != null && _armourySiege.Phase == Level1ArmourySiegePhase.SealDoors && !door.IsSealed);
+            }
+        }
+
+        private void BindLevel2Waypoints(ArenaRuntimeBootstrap arena)
+        {
+            _level2WaypointsBound = true;
+
+            for (int i = 0; i < arena.Level2PowerCores.Count; i++)
+            {
+                Level2DestructibleCoreActor core = arena.Level2PowerCores[i];
+                if (core == null) continue;
+                int idx = i + 1;
+                ObjectiveHighlightBeacon.AttachOrUpdate(core.gameObject, new Color(1.0f, 0.45f, 0.12f, 0.35f), 14f);
+                _waypointOverlay.RegisterObjective(
+                    $"l2_core_{idx}",
+                    $"POWER CORE {idx}",
+                    core.transform,
+                    new Color(1.0f, 0.45f, 0.12f, 1f),
+                    () => core != null && !core.IsDestroyed);
+            }
+
+            for (int i = 0; i < arena.Level2Interactables.Count; i++)
+            {
+                Level2InteractableObjectiveActor actor = arena.Level2Interactables[i];
+                if (actor == null) continue;
+                string label = actor.Kind switch
+                {
+                    Level2InteractableKind.RelayJammer => "RELAY JAMMER",
+                    Level2InteractableKind.IntelServer => "INTEL SERVER",
+                    Level2InteractableKind.ConvoyBeacon => "CONVOY BEACON",
+                    _ => "OBJECTIVE"
+                };
+                ObjectiveHighlightBeacon.AttachOrUpdate(actor.gameObject, new Color(0.20f, 0.88f, 1.0f, 0.35f), 16f);
+                _waypointOverlay.RegisterObjective(
+                    $"l2_obj_{actor.Kind}",
+                    label,
+                    actor.transform,
+                    new Color(0.20f, 0.88f, 1.0f, 1f),
+                    () => actor != null && !actor.IsCompleted);
+            }
+
+            if (arena.Level2ExtractionLift != null)
+            {
+                Level2InteractableObjectiveActor lift = arena.Level2ExtractionLift;
+                ObjectiveHighlightBeacon.AttachOrUpdate(lift.gameObject, new Color(0.18f, 0.96f, 0.54f, 0.38f), 22f);
+                _waypointOverlay.RegisterObjective(
+                    "l2_extraction_lift",
+                    "TRANSPORT RAMP",
+                    lift.transform,
+                    new Color(0.18f, 0.96f, 0.54f, 1f),
+                    () => _level2State != null && (_level2State.Phase == Level2MissionPhase.ExtractionReady || _level2State.Phase == Level2MissionPhase.ExtractionHold));
+            }
+
+            for (int i = 0; i < arena.Level2LaunchClamps.Count; i++)
+            {
+                Level2InteractableObjectiveActor clamp = arena.Level2LaunchClamps[i];
+                if (clamp == null) continue;
+                int idx = i + 1;
+                string sideLabel = i == 0 ? "LAUNCH CLAMP W" : "LAUNCH CLAMP E";
+                ObjectiveHighlightBeacon.AttachOrUpdate(clamp.gameObject, new Color(1.0f, 0.62f, 0.14f, 0.38f), 22f);
+                _waypointOverlay.RegisterObjective(
+                    $"l2_clamp_{idx}",
+                    sideLabel,
+                    clamp.transform,
+                    new Color(1.0f, 0.62f, 0.14f, 1f),
+                    () => _level2State != null && _level2State.Phase == Level2MissionPhase.Act2ClampOverride && clamp != null && !clamp.IsCompleted);
+            }
+
+            for (int i = 0; i < arena.Level2ResupplyTerminals.Count; i++)
+            {
+                Level2ResupplyTerminalActor term = arena.Level2ResupplyTerminals[i];
+                if (term == null) continue;
+                int idx = i + 1;
+                ObjectiveHighlightBeacon.AttachOrUpdate(term.gameObject, new Color(0.32f, 0.98f, 0.88f, 0.32f), 10f);
+                _waypointOverlay.RegisterObjective(
+                    $"l2_resupply_{idx}",
+                    "RESUPPLY TERMINAL",
+                    term.transform,
+                    new Color(0.32f, 0.98f, 0.88f, 1f),
+                    () => term != null && term.IsUnlocked);
+            }
+
+            if (arena.Level2Act2ResupplyTerminal != null)
+            {
+                Level2ResupplyTerminalActor act2Term = arena.Level2Act2ResupplyTerminal;
+                ObjectiveHighlightBeacon.AttachOrUpdate(act2Term.gameObject, new Color(0.32f, 0.98f, 0.88f, 0.35f), 12f);
+                _waypointOverlay.RegisterObjective(
+                    "l2_resupply_act2",
+                    "ACT 2 RESUPPLY",
+                    act2Term.transform,
+                    new Color(0.32f, 0.98f, 0.88f, 1f),
+                    () => act2Term != null && act2Term.IsUnlocked);
+            }
+        }
+
+        private void SyncLevel2BeaconStates(ArenaRuntimeBootstrap arena)
+        {
+            for (int i = 0; i < arena.Level2PowerCores.Count; i++)
+            {
+                Level2DestructibleCoreActor core = arena.Level2PowerCores[i];
+                if (core == null) continue;
+                core.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(!core.IsDestroyed);
+            }
+
+            for (int i = 0; i < arena.Level2Interactables.Count; i++)
+            {
+                Level2InteractableObjectiveActor actor = arena.Level2Interactables[i];
+                if (actor == null) continue;
+                actor.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(!actor.IsCompleted);
+            }
+
+            bool clampsActivePhase = _level2State != null && _level2State.Phase == Level2MissionPhase.Act2ClampOverride;
+            for (int i = 0; i < arena.Level2LaunchClamps.Count; i++)
+            {
+                Level2InteractableObjectiveActor clamp = arena.Level2LaunchClamps[i];
+                if (clamp == null) continue;
+                clamp.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(clampsActivePhase && !clamp.IsCompleted);
+            }
+
+            if (arena.Level2ExtractionLift != null)
+            {
+                bool liftActive = _level2State != null
+                    && (_level2State.Phase == Level2MissionPhase.ExtractionReady || _level2State.Phase == Level2MissionPhase.ExtractionHold);
+                arena.Level2ExtractionLift.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(liftActive);
+            }
+
+            for (int i = 0; i < arena.Level2ResupplyTerminals.Count; i++)
+            {
+                Level2ResupplyTerminalActor term = arena.Level2ResupplyTerminals[i];
+                if (term == null) continue;
+                term.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(term.IsUnlocked);
+            }
+
+            if (arena.Level2Act2ResupplyTerminal != null)
+            {
+                arena.Level2Act2ResupplyTerminal.GetComponent<ObjectiveHighlightBeacon>()?.SetObjectiveActive(arena.Level2Act2ResupplyTerminal.IsUnlocked);
             }
         }
     }

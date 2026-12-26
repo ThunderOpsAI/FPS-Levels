@@ -30,7 +30,9 @@ namespace FPS.Core.Models
         Optic = 0,
         Barrel = 1,
         Magazine = 2,
-        Signature = 3
+        Signature = 3,
+        Underbarrel = 4,
+        Stock = 5
     }
 
     /// <summary>

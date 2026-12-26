@@ -1,0 +1,54 @@
+[
+  {
+    "id": "bld_guardhouse_checkpoint",
+    "tris": 204,
+    "non_manifold": 0,
+    "colliders": 5,
+    "dims": [
+      6.0,
+      5.6,
+      4.22
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\bld_guardhouse_checkpoint.fbx",
+    "review_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\_review\\bld_guardhouse_checkpoint_review.png"
+  },
+  {
+    "id": "bld_maintenance_shed",
+    "tris": 232,
+    "non_manifold": 0,
+    "colliders": 6,
+    "dims": [
+      8.53,
+      4.85,
+      3.66
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\bld_maintenance_shed.fbx",
+    "review_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\_review\\bld_maintenance_shed_review.png"
+  },
+  {
+    "id": "bld_comms_relay_shack",
+    "tris": 308,
+    "non_manifold": 0,
+    "colliders": 4,
+    "dims": [
+      7.75,
+      5.6,
+      11.0
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\bld_comms_relay_shack.fbx",
+    "review_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\_review\\bld_comms_relay_shack_review.png"
+  },
+  {
+    "id": "bld_med_bay_bunker",
+    "tris": 288,
+    "non_manifold": 0,
+    "colliders": 5,
+    "dims": [
+      9.56,
+      7.15,
+      4.72
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\bld_med_bay_bunker.fbx",
+    "review_png": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Environment\\Buildings\\_review\\bld_med_bay_bunker_review.png"
+  }
+]

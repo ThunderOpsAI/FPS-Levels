@@ -59,3 +59,10 @@ __pycache__/
 **/_work/
 # Raw generator output is kept on disk but not required in git. Remove the next line to commit it.
 # **/*_hunyuan3d-2mini_raw.glb
+
+# --- Oversized (>100MB) raw FBX sources (exceed GitHub non-LFS limit) ---
+Assets/Art/Characters/FPArms/RawModels/fp_arms_source.fbx
+Assets/Art/Characters/Animations/anim_death_headshot.fbx
+Assets/Art/Characters/Animations/Bonus/anim_bonus_react_large_gut.fbx
+Assets/Art/Characters/Animations/Bonus/anim_bonus_stabbing.fbx
+Assets/Art/Characters/Animations/Bonus/anim_bonus_stabbing_1.fbx

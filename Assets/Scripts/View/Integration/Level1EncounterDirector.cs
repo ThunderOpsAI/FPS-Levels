@@ -26,6 +26,81 @@ namespace VanguardBreach.View.Integration
     public sealed class Level1EncounterDirector
     {
         public const int MaxActiveLiveBots = 8;
+        public const int ArmouryAllySquadCount = 2;
+        public const int MaxLiveEnemiesDuringOnslaught = MaxActiveLiveBots - ArmouryAllySquadCount;
+
+        public static int ComputeOnslaughtSpawnBudget(int liveAllies, int liveEnemies)
+        {
+            int safeAllies = Mathf.Max(0, liveAllies);
+            int safeEnemies = Mathf.Max(0, liveEnemies);
+            int totalRemaining = Mathf.Max(0, MaxActiveLiveBots - (safeAllies + safeEnemies));
+            int enemyCapRemaining = Mathf.Max(0, MaxLiveEnemiesDuringOnslaught - safeEnemies);
+            return Mathf.Min(totalRemaining, enemyCapRemaining);
+        }
+
+        public int SpawnArmouryAllies(
+            Vector3 armouryCenter,
+            Action<Vector3, BotArchetypeSpec> spawnAllyCallback,
+            Func<int> getLiveBotCount)
+        {
+            int spawned = 0;
+            Vector3[] offsets =
+            {
+                new Vector3(-2.4f, 0.5f, 1.5f),
+                new Vector3(2.4f, 0.5f, 1.5f)
+            };
+
+            for (int i = 0; i < ArmouryAllySquadCount; i++)
+            {
+                if (getLiveBotCount != null && getLiveBotCount() >= MaxActiveLiveBots)
+                {
+                    break;
+                }
+
+                BotArchetypeSpec spec = i == 0
+                    ? new BotArchetypeSpec("ArmouryVanguard", "op_vanguard", "wpn_ar9_pulse")
+                    : new BotArchetypeSpec("ArmouryAegis", "op_aegis", "wpn_breacher12_shotgun");
+                spawnAllyCallback?.Invoke(armouryCenter + offsets[i % offsets.Length], spec);
+                _totalSpawned++;
+                spawned++;
+            }
+
+            return spawned;
+        }
+
+        public int SpawnOnslaughtWave(
+            Vector3 armouryCenter,
+            int waveIndex,
+            int liveAllies,
+            int liveEnemies,
+            Action<Vector3, BotArchetypeSpec> spawnEnemyCallback)
+        {
+            int budget = ComputeOnslaughtSpawnBudget(liveAllies, liveEnemies);
+            if (budget <= 0)
+            {
+                return 0;
+            }
+
+            // Assault spawn points outside the West and South Armoury blast doors
+            Vector3[] assaultAnchors =
+            {
+                armouryCenter + new Vector3(-13.5f, 0.5f, 0f),
+                armouryCenter + new Vector3(0f, 0.5f, -13.5f),
+                armouryCenter + new Vector3(-11f, 0.5f, -11f)
+            };
+
+            for (int i = 0; i < budget; i++)
+            {
+                Vector3 anchor = assaultAnchors[(waveIndex + i) % assaultAnchors.Length];
+                float jitterX = ((i % 3) - 1) * 1.8f;
+                Vector3 pos = anchor + new Vector3(jitterX, 0f, 0f);
+                BotArchetypeSpec archetype = GetArchetype(waveIndex + i);
+                spawnEnemyCallback?.Invoke(pos, archetype);
+                _totalSpawned++;
+            }
+
+            return budget;
+        }
 
         private static readonly BotArchetypeSpec[] Archetypes =
         {

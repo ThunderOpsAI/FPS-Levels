@@ -21,7 +21,15 @@ namespace VanguardBreach.View.Integration
             "wpn_proxy_carbine",
             "wpn_lancer_ai",
             "wpn_chorus_pulse",
-            "wpn_needle_pulse"
+            "wpn_needle_pulse",
+            "wpn_valkyrie_lmg",
+            "wpn_spectre_pdw",
+            "wpn_anvil_battle_rifle",
+            "wpn_viper_machine_pistol",
+            "wpn_talon_tac_9mm",
+            "wpn_helix_burst_ar",
+            "wpn_vortex_auto_shotgun",
+            "wpn_obsidian_amr"
         };
 
         public static readonly string[] MeleeIds =
@@ -83,8 +91,22 @@ namespace VanguardBreach.View.Integration
             ["wpn_proxy_carbine"] = new AdsConfig(new Vector3(0.0f, -0.205f, 0.48f), 0.78f, false),
             ["wpn_lancer_ai"] = new AdsConfig(new Vector3(0.0f, -0.20f, 0.50f), 0.60f, true),
             ["wpn_chorus_pulse"] = new AdsConfig(new Vector3(0.0f, -0.20f, 0.46f), 0.84f, false),
-            ["wpn_needle_pulse"] = new AdsConfig(new Vector3(0.0f, -0.165f, 0.44f), 0.86f, false)
+            ["wpn_needle_pulse"] = new AdsConfig(new Vector3(0.0f, -0.165f, 0.44f), 0.86f, false),
+            ["wpn_valkyrie_lmg"] = new AdsConfig(new Vector3(0.0f, -0.22f, 0.50f), 0.82f, false),
+            ["wpn_spectre_pdw"] = new AdsConfig(new Vector3(0.0f, -0.195f, 0.46f), 0.86f, false),
+            ["wpn_anvil_battle_rifle"] = new AdsConfig(new Vector3(0.0f, -0.21f, 0.50f), 0.68f, false),
+            ["wpn_viper_machine_pistol"] = new AdsConfig(new Vector3(0.0f, -0.17f, 0.44f), 0.88f, false),
+            ["wpn_talon_tac_9mm"] = new AdsConfig(new Vector3(0.0f, -0.165f, 0.44f), 0.86f, false),
+            ["wpn_helix_burst_ar"] = new AdsConfig(new Vector3(0.0f, -0.205f, 0.48f), 0.76f, false),
+            ["wpn_vortex_auto_shotgun"] = new AdsConfig(new Vector3(0.0f, -0.215f, 0.52f), 0.88f, false),
+            ["wpn_obsidian_amr"] = new AdsConfig(new Vector3(0.0f, -0.20f, 0.48f), 0.32f, true)
         };
+
+        public static GameObject LoadAttachmentPrefab(string attachmentId)
+        {
+            if (string.IsNullOrEmpty(attachmentId)) return null;
+            return Resources.Load<GameObject>($"Attachments/{attachmentId}");
+        }
 
         private const float ScopeHideThreshold = 0.72f;
         private const float ScopeFadeStart = 0.55f;
@@ -101,6 +123,23 @@ namespace VanguardBreach.View.Integration
         private float _swingRollDegrees;
         private bool _isAimingDownSights;
         private float _adsBlend;
+        private GameObject _fpArmsInstance;
+        private ViewmodelPoseState _poseState = ViewmodelPoseState.Idle;
+        private float _poseTimer;
+
+        public enum ViewmodelPoseState
+        {
+            Idle,
+            Fire,
+            Reload,
+            Sprint,
+            Ads,
+            Melee,
+            Throw
+        }
+
+        public GameObject FpArmsInstance => _fpArmsInstance;
+        public ViewmodelPoseState CurrentPoseState => _poseState;
 
         public string EquippedWeaponId => _equippedWeaponId;
         public Transform Socket => _socket;
@@ -248,6 +287,8 @@ namespace VanguardBreach.View.Integration
         {
             _kickOffsetZ = -0.045f;
             _kickPitchDegrees = -3.5f;
+            _poseState = ViewmodelPoseState.Fire;
+            _poseTimer = 0.14f;
         }
 
         public void NotifyMeleeSwing()
@@ -255,6 +296,46 @@ namespace VanguardBreach.View.Integration
             _kickOffsetZ = 0.16f;
             _kickPitchDegrees = 22f;
             _swingRollDegrees = -35f;
+            _poseState = ViewmodelPoseState.Melee;
+            _poseTimer = 0.28f;
+        }
+
+        public void NotifyReload(float durationSec = 1.6f)
+        {
+            _kickOffsetZ = -0.06f;
+            _kickPitchDegrees = -18f;
+            _swingRollDegrees = 16f;
+            _poseState = ViewmodelPoseState.Reload;
+            _poseTimer = Mathf.Max(0.2f, durationSec);
+        }
+
+        public void NotifyThrow()
+        {
+            _kickOffsetZ = 0.12f;
+            _kickPitchDegrees = 14f;
+            _poseState = ViewmodelPoseState.Throw;
+            _poseTimer = 0.35f;
+        }
+
+        public void SetSprinting(bool sprinting)
+        {
+            if (_poseTimer > 0f) return;
+            _poseState = sprinting ? ViewmodelPoseState.Sprint : (_isAimingDownSights ? ViewmodelPoseState.Ads : ViewmodelPoseState.Idle);
+        }
+
+        public bool EnsureFpArmsLoaded()
+        {
+            if (_fpArmsInstance != null) return true;
+            if (_socket == null) return false;
+            GameObject armsPrefab = Resources.Load<GameObject>("Characters/fp_arms");
+            if (armsPrefab == null) return false;
+            _fpArmsInstance = Instantiate(armsPrefab, _socket, false);
+            _fpArmsInstance.name = "fp_arms";
+            _fpArmsInstance.transform.localPosition = new Vector3(-0.22f, -1.36f, -0.18f);
+            _fpArmsInstance.transform.localRotation = Quaternion.identity;
+            _fpArmsInstance.transform.localScale = Vector3.one;
+            DisableColliders(_fpArmsInstance);
+            return true;
         }
 
         private void Update()
@@ -269,6 +350,22 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
+            if (_poseTimer > 0f)
+            {
+                _poseTimer -= Mathf.Max(0f, deltaTime);
+                if (_poseTimer <= 0f)
+                {
+                    _poseState = _isAimingDownSights ? ViewmodelPoseState.Ads : ViewmodelPoseState.Idle;
+                }
+            }
+            else
+            {
+                _poseState = _isAimingDownSights ? ViewmodelPoseState.Ads : _poseState;
+            }
+
+            float sprintBob = _poseState == ViewmodelPoseState.Sprint ? Mathf.Sin(Time.time * 10f) * 0.018f : 0f;
+            float idleSway = _poseState == ViewmodelPoseState.Idle ? Mathf.Sin(Time.time * 1.6f) * 0.004f : 0f;
+
             _adsBlend = Mathf.MoveTowards(_adsBlend, _isAimingDownSights ? 1f : 0f, Mathf.Max(0f, deltaTime) / 0.14f);
             _kickOffsetZ = Mathf.Lerp(_kickOffsetZ, 0f, 16f * deltaTime);
             _kickPitchDegrees = Mathf.Lerp(_kickPitchDegrees, 0f, 16f * deltaTime);
@@ -276,7 +373,7 @@ namespace VanguardBreach.View.Integration
 
             AdsConfig adsConfig = GetAdsConfig(_equippedWeaponId);
             Vector3 baseOffset = Vector3.Lerp(DefaultHipOffset, adsConfig.AdsOffset, _adsBlend);
-            _socket.localPosition = baseOffset + new Vector3(0f, 0f, _kickOffsetZ);
+            _socket.localPosition = baseOffset + new Vector3(0f, sprintBob + idleSway, _kickOffsetZ);
             _socket.localRotation = Quaternion.Euler(_kickPitchDegrees, 0f, _swingRollDegrees);
 
             bool shouldHideForScope = adsConfig.UseScopeOverlay && _adsBlend >= ScopeHideThreshold;

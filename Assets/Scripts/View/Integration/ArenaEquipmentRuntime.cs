@@ -16,8 +16,12 @@ namespace VanguardBreach.View.Integration
         private readonly List<ActiveTactical> _activeTacticals = new List<ActiveTactical>();
 
         private float _nextMeleeTime;
+        private float _meleeMaxCooldown = 0.6f;
         private float _nextGrenadeTime;
+        private float _grenadeMaxCooldown = 4.0f;
         private float _nextTacticalTime;
+        private float _tacticalMaxCooldown = 4.0f;
+        private readonly Dictionary<string, int> _remainingCharges = new Dictionary<string, int>();
 
         private sealed class ActiveGrenade
         {
@@ -36,6 +40,52 @@ namespace VanguardBreach.View.Integration
         }
 
         public DefaultCatalogRegistry Catalog => _catalog;
+        public float MeleeCooldownRemaining => Mathf.Max(0f, _nextMeleeTime - Time.time);
+        public float MeleeMaxCooldown => Mathf.Max(0.01f, _meleeMaxCooldown);
+        public float GrenadeCooldownRemaining => Mathf.Max(0f, _nextGrenadeTime - Time.time);
+        public float GrenadeMaxCooldown => Mathf.Max(0.01f, _grenadeMaxCooldown);
+        public float TacticalCooldownRemaining => Mathf.Max(0f, _nextTacticalTime - Time.time);
+        public float TacticalMaxCooldown => Mathf.Max(0.01f, _tacticalMaxCooldown);
+
+        public int GetRemainingCharges(string equipmentId)
+        {
+            if (string.IsNullOrEmpty(equipmentId) || !_catalog.TryGetEquipment(equipmentId, out EquipmentDefinition def))
+            {
+                return 0;
+            }
+
+            if (def.Category == EquipmentCategory.Melee)
+            {
+                return 1;
+            }
+
+            int max = Mathf.Max(1, def.MaxCharges);
+            return _remainingCharges.TryGetValue(equipmentId, out int rem) ? rem : max;
+        }
+
+        public int GetMaxCharges(string equipmentId)
+        {
+            if (string.IsNullOrEmpty(equipmentId) || !_catalog.TryGetEquipment(equipmentId, out EquipmentDefinition def))
+            {
+                return 0;
+            }
+
+            return def.Category == EquipmentCategory.Melee ? 1 : Mathf.Max(1, def.MaxCharges);
+        }
+
+        public string GetEquipmentDisplayName(string equipmentId)
+        {
+            if (!string.IsNullOrEmpty(equipmentId) && _catalog.TryGetEquipment(equipmentId, out EquipmentDefinition def))
+            {
+                return def.DisplayName;
+            }
+            return equipmentId ?? string.Empty;
+        }
+
+        public void RefillCharges()
+        {
+            _remainingCharges.Clear();
+        }
 
         public bool TryMelee(string meleeId, Transform cameraTransform, FirstPersonWeaponViewmodel viewmodel)
         {
@@ -49,7 +99,8 @@ namespace VanguardBreach.View.Integration
                 return false;
             }
 
-            _nextMeleeTime = Time.time + Mathf.Max(0.2f, def.CooldownSec);
+            _meleeMaxCooldown = Mathf.Max(0.2f, def.CooldownSec);
+            _nextMeleeTime = Time.time + _meleeMaxCooldown;
 
             if (viewmodel != null)
             {
@@ -91,7 +142,15 @@ namespace VanguardBreach.View.Integration
                 return false;
             }
 
-            _nextGrenadeTime = Time.time + Mathf.Max(0.5f, def.CooldownSec * 0.25f);
+            int gRem = GetRemainingCharges(grenadeId);
+            if (gRem <= 0)
+            {
+                return false;
+            }
+
+            _grenadeMaxCooldown = Mathf.Max(0.5f, def.CooldownSec * 0.25f);
+            _nextGrenadeTime = Time.time + _grenadeMaxCooldown;
+            _remainingCharges[grenadeId] = gRem - 1;
 
             Vector3 spawnPos = cameraTransform.position + cameraTransform.forward * 0.65f + Vector3.up * -0.1f;
             GameObject instance = Instantiate(prefab, spawnPos, Quaternion.LookRotation(cameraTransform.forward));
@@ -127,7 +186,15 @@ namespace VanguardBreach.View.Integration
                 return false;
             }
 
-            _nextTacticalTime = Time.time + Mathf.Max(0.5f, def.CooldownSec * 0.25f);
+            int tRem = GetRemainingCharges(tacticalId);
+            if (tRem <= 0)
+            {
+                return false;
+            }
+
+            _tacticalMaxCooldown = Mathf.Max(0.5f, def.CooldownSec * 0.25f);
+            _nextTacticalTime = Time.time + _tacticalMaxCooldown;
+            _remainingCharges[tacticalId] = tRem - 1;
 
             Vector3 deployPos = cameraTransform.position + cameraTransform.forward * 2.2f;
             if (Physics.Raycast(deployPos + Vector3.up * 1.5f, Vector3.down, out RaycastHit groundHit, 6f))

@@ -105,6 +105,14 @@ namespace VanguardBreach.View.Integration
 
         public bool IsOverridingMovement => _isGrappling || _activeZipline != null || _activeLadder != null;
         public bool IsJetting => _isJetting;
+        public float GrappleCooldownRemaining => _grappleCooldownRemaining;
+        public float GrappleMaxCooldown => Mathf.Max(0.01f, grappleCooldown);
+        public int BlinkCharges => _blinkCharges;
+        public int BlinkMaxCharges => blinkMaxCharges;
+        public float BlinkRechargeRemaining => _blinkCharges < blinkMaxCharges ? Mathf.Max(0f, blinkRechargeSec - _blinkRechargeTimer) : 0f;
+        public float BlinkRechargeDuration => Mathf.Max(0.01f, blinkRechargeSec);
+        public float JetFuel => _jetFuel;
+        public float MaxJetFuel => Mathf.Max(0.01f, maxJetFuel);
 
         private void Awake()
         {

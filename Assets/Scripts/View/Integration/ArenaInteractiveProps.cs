@@ -24,12 +24,18 @@ namespace VanguardBreach.View.Integration
         private bool _autoOpen;
         private float _openFactor;
         private bool _manualOpen;
+        private bool _canBeSealed;
+        private bool _isSealed;
 
         private static readonly Color ClosedColor = new Color(0.95f, 0.52f, 0.12f, 1f);
         private static readonly Color OpenColor = new Color(0.16f, 0.92f, 0.55f, 1f);
+        private static readonly Color SealedColor = new Color(0.95f, 0.18f, 0.12f, 1f);
 
         public bool IsOpen => _openFactor > 0.5f;
         public bool AutoOpen { get => _autoOpen; set => _autoOpen = value; }
+        public bool CanBeSealed { get => _canBeSealed; set => _canBeSealed = value; }
+        public bool IsSealed => _isSealed;
+        public event System.Action<ArenaDoor> OnSealed;
 
         public void Initialize(
             Transform leftLeaf,
@@ -89,7 +95,65 @@ namespace VanguardBreach.View.Integration
 
         public void ToggleManual()
         {
+            if (_isSealed)
+            {
+                return;
+            }
+
+            if (_canBeSealed)
+            {
+                CloseAndSeal();
+                return;
+            }
+
             _manualOpen = true;
+        }
+
+        public void CloseAndSeal()
+        {
+            if (_isSealed)
+            {
+                return;
+            }
+
+            _isSealed = true;
+            _manualOpen = false;
+            _autoOpen = false;
+            ApplyStatusColor(SealedColor);
+            OnSealed?.Invoke(this);
+        }
+
+        public void ResetSealState()
+        {
+            _isSealed = false;
+            _canBeSealed = false;
+            _manualOpen = false;
+            _autoOpen = false;
+            ApplyStatusColor(ClosedColor);
+        }
+
+        private void ApplyStatusColor(Color stripColor)
+        {
+            if (_statusMaterial == null)
+            {
+                return;
+            }
+
+            _statusMaterial.color = stripColor;
+            if (_statusMaterial.HasProperty("_BaseColor"))
+            {
+                _statusMaterial.SetColor("_BaseColor", stripColor);
+            }
+        }
+
+        public string GetPromptText()
+        {
+            if (_isSealed)
+            {
+                return "BLAST DOOR SEALED";
+            }
+
+            return _canBeSealed ? "[F] SEAL BLAST DOOR" : "[F] OPEN DOOR";
         }
 
         public static ArenaDoor FindNearest(Vector3 worldPos, float maxDistance)
@@ -117,7 +181,7 @@ namespace VanguardBreach.View.Integration
 
         private void Update()
         {
-            bool shouldOpen = _manualOpen || (_autoOpen && IsAnyCombatantNearby());
+            bool shouldOpen = !_isSealed && (_manualOpen || (_autoOpen && IsAnyCombatantNearby()));
             float target = shouldOpen ? 1f : 0f;
             _openFactor = Mathf.MoveTowards(_openFactor, target, _openSpeed * Time.deltaTime);
 
@@ -129,15 +193,7 @@ namespace VanguardBreach.View.Integration
             {
                 _rightLeaf.localPosition = _rightClosedLocal + Vector3.right * (_slideDistance * _openFactor);
             }
-            if (_statusMaterial != null)
-            {
-                Color stripColor = shouldOpen ? OpenColor : ClosedColor;
-                _statusMaterial.color = stripColor;
-                if (_statusMaterial.HasProperty("_BaseColor"))
-                {
-                    _statusMaterial.SetColor("_BaseColor", stripColor);
-                }
-            }
+            ApplyStatusColor(_isSealed ? SealedColor : (shouldOpen ? OpenColor : ClosedColor));
         }
 
         private bool IsAnyCombatantNearby()

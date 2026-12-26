@@ -29,6 +29,24 @@ namespace VanguardBreach.View.Integration
         private readonly List<Material> _checkpointArchMaterials = new List<Material>();
         private readonly List<Vector3> _storyAmbushPositions = new List<Vector3>();
         private readonly List<Vector3> _patrolWaypoints = new List<Vector3>();
+        private readonly List<ArenaDoor> _armouryDoors = new List<ArenaDoor>();
+        private readonly List<Level2DestructibleCoreActor> _level2PowerCores = new List<Level2DestructibleCoreActor>();
+        private readonly List<Level2InteractableObjectiveActor> _level2Interactables = new List<Level2InteractableObjectiveActor>();
+        private readonly List<Level2ResupplyTerminalActor> _level2ResupplyTerminals = new List<Level2ResupplyTerminalActor>();
+        private readonly List<Level2InteractableObjectiveActor> _level2LaunchClamps = new List<Level2InteractableObjectiveActor>();
+        private readonly List<Level2DestructiblePropActor> _level2DestructibleProps = new List<Level2DestructiblePropActor>();
+        private Level2InteractableObjectiveActor _level2ExtractionLift;
+        private ArenaDoor _level2Act2BulkheadDoor;
+        private ArenaDoor _level2OuterGateDoor;
+        private Level2ResupplyTerminalActor _level2Act2ResupplyTerminal;
+        private GameObject _level2ResistanceTransportShip;
+        private Level2EncounterDirector _level2EncounterDirector;
+        private readonly List<Level3GeneratorActor> _level3Generators = new List<Level3GeneratorActor>();
+        private Level3BeaconTerminalActor _level3BeaconTerminal;
+        private Level3ResupplyTerminalActor _level3ArmouryTerminal;
+        private Level3ConvoyGateActor _level3ConvoyGate;
+        private Level3EncounterDirector _level3EncounterDirector;
+        private Vector3 _armouryCenter = new Vector3(54f, 0f, 58f);
         private Level1EncounterDirector _encounterDirector;
         private Level1AtmosphereTransitioner _atmosphereTransitioner;
         private Level1ExtractionDropshipProp _dropshipProp;
@@ -36,6 +54,7 @@ namespace VanguardBreach.View.Integration
         private GameMode _mode;
         private int _storyMissionIndex;
         private float _effectiveArenaHalfSize = 36f;
+        private float _effectiveArenaHalfSizeZ = 36f;
         private Material _reachedCheckpointMaterial;
         private int _totalBotSpawnSerial;
 
@@ -44,6 +63,22 @@ namespace VanguardBreach.View.Integration
         public IReadOnlyList<Vector3> BravoSpawns => _bravoSpawns;
         public IReadOnlyList<Vector3> CapturePoints => _capturePoints;
         public IReadOnlyList<Vector3> StoryCheckpoints => _storyCheckpoints;
+        public IReadOnlyList<ArenaDoor> ArmouryDoors => _armouryDoors;
+        public IReadOnlyList<Level2DestructibleCoreActor> Level2PowerCores => _level2PowerCores;
+        public IReadOnlyList<Level2InteractableObjectiveActor> Level2Interactables => _level2Interactables;
+        public IReadOnlyList<Level2ResupplyTerminalActor> Level2ResupplyTerminals => _level2ResupplyTerminals;
+        public IReadOnlyList<Level2InteractableObjectiveActor> Level2LaunchClamps => _level2LaunchClamps;
+        public IReadOnlyList<Level2DestructiblePropActor> Level2DestructibleProps => _level2DestructibleProps;
+        public Level2InteractableObjectiveActor Level2ExtractionLift => _level2ExtractionLift;
+        public ArenaDoor Level2Act2BulkheadDoor => _level2Act2BulkheadDoor;
+        public ArenaDoor Level2OuterGateDoor => _level2OuterGateDoor;
+        public Level2ResupplyTerminalActor Level2Act2ResupplyTerminal => _level2Act2ResupplyTerminal;
+        public GameObject Level2ResistanceTransportShip => _level2ResistanceTransportShip;
+        public IReadOnlyList<Level3GeneratorActor> Level3Generators => _level3Generators;
+        public Level3BeaconTerminalActor Level3BeaconTerminal => _level3BeaconTerminal;
+        public Level3ResupplyTerminalActor Level3ArmouryTerminal => _level3ArmouryTerminal;
+        public Level3ConvoyGateActor Level3ConvoyGate => _level3ConvoyGate;
+        public Vector3 ArmouryCenter => _armouryCenter;
         public GameMode Mode => _mode;
 
         private void Start()
@@ -66,7 +101,14 @@ namespace VanguardBreach.View.Integration
             _storyMissionIndex = PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0);
             _effectiveArenaHalfSize = (_mode == GameMode.Story && _storyMissionIndex == 0)
                 ? LevelOneLayoutBlueprint.HalfSizeMeters
-                : arenaHalfSize;
+                : (_mode == GameMode.Story && _storyMissionIndex == 1)
+                    ? Level2WorldBuilder.HalfWidthX
+                    : (_mode == GameMode.Story && _storyMissionIndex == 2)
+                        ? Level3WorldBuilder.HalfWidthX
+                        : arenaHalfSize;
+            _effectiveArenaHalfSizeZ = (_mode == GameMode.Story && _storyMissionIndex == 2)
+                ? Level3WorldBuilder.HalfDepthZ
+                : _effectiveArenaHalfSize;
             ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(_effectiveArenaHalfSize, _mode, _storyMissionIndex);
             _alphaSpawns.AddRange(built.AlphaSpawns);
             _bravoSpawns.AddRange(built.BravoSpawns);
@@ -77,6 +119,29 @@ namespace VanguardBreach.View.Integration
             _dropshipProp = built.DropshipProp;
             _storyAmbushPositions.AddRange(built.StoryAmbushPositions);
             _patrolWaypoints.AddRange(built.PatrolWaypoints);
+            _armouryCenter = built.ArmouryCenter;
+            _armouryDoors.Clear();
+            _armouryDoors.AddRange(built.ArmouryDoors);
+            _level2PowerCores.Clear();
+            _level2PowerCores.AddRange(built.Level2PowerCores);
+            _level2Interactables.Clear();
+            _level2Interactables.AddRange(built.Level2Interactables);
+            _level2ResupplyTerminals.Clear();
+            _level2ResupplyTerminals.AddRange(built.Level2ResupplyTerminals);
+            _level2LaunchClamps.Clear();
+            _level2LaunchClamps.AddRange(built.Level2LaunchClamps);
+            _level2DestructibleProps.Clear();
+            _level2DestructibleProps.AddRange(built.Level2DestructibleProps);
+            _level2ExtractionLift = built.Level2ExtractionLift;
+            _level2Act2BulkheadDoor = built.Level2Act2BulkheadDoor;
+            _level2OuterGateDoor = built.Level2OuterGateDoor;
+            _level2Act2ResupplyTerminal = built.Level2Act2ResupplyTerminal;
+            _level2ResistanceTransportShip = built.Level2ResistanceTransportShip;
+            _level3Generators.Clear();
+            _level3Generators.AddRange(built.Level3Generators);
+            _level3BeaconTerminal = built.Level3BeaconTerminal;
+            _level3ArmouryTerminal = built.Level3ArmouryTerminal;
+            _level3ConvoyGate = built.Level3ConvoyGate;
             _atmosphereTransitioner = UnityEngine.Object.FindFirstObjectByType<Level1AtmosphereTransitioner>();
         }
 
@@ -233,6 +298,182 @@ namespace VanguardBreach.View.Integration
                 if (victimIdx < _botNav.Count)
                 {
                     _botNav.RemoveAt(victimIdx);
+                }
+            }
+        }
+
+        public int CountLiveBotsByTeam(TeamId team)
+        {
+            int alive = 0;
+            for (int i = 0; i < _bots.Count; i++)
+            {
+                if (_bots[i].Instance == null || _bots[i].Team != team) continue;
+                BotCombatant c = i < _botNav.Count ? _botNav[i].Combatant : null;
+                if (c == null || c.IsAlive)
+                {
+                    alive++;
+                }
+            }
+            return alive;
+        }
+
+        public int SpawnArmouryAllies()
+        {
+            if (_encounterDirector == null)
+            {
+                _encounterDirector = new Level1EncounterDirector();
+            }
+
+            return _encounterDirector.SpawnArmouryAllies(
+                _armouryCenter,
+                (pos, spec) =>
+                {
+                    int serial = _totalBotSpawnSerial++;
+                    AddBot($"AlphaAlly_{serial}_{spec.RoleLabel}", pos, TeamId.Alpha, serial, spec.OperatorId, spec.WeaponId);
+                },
+                CountLiveBots);
+        }
+
+        public int SpawnOnslaughtWave(int waveIndex)
+        {
+            if (_encounterDirector == null)
+            {
+                _encounterDirector = new Level1EncounterDirector();
+            }
+
+            int liveAllies = CountLiveBotsByTeam(TeamId.Alpha);
+            int liveEnemies = CountLiveBotsByTeam(TeamId.Bravo);
+            return _encounterDirector.SpawnOnslaughtWave(
+                _armouryCenter,
+                waveIndex,
+                liveAllies,
+                liveEnemies,
+                (pos, spec) =>
+                {
+                    int serial = _totalBotSpawnSerial++;
+                    AddBot($"Onslaught_{waveIndex}_{serial}_{spec.RoleLabel}", pos, TeamId.Bravo, serial, spec.OperatorId, spec.WeaponId);
+                });
+        }
+
+        public int SpawnLevel2Wave(Vector3 anchor, int count, int waveIndex)
+        {
+            if (_level2EncounterDirector == null)
+            {
+                _level2EncounterDirector = new Level2EncounterDirector();
+            }
+
+            int liveEnemies = CountLiveBotsByTeam(TeamId.Bravo);
+            return _level2EncounterDirector.SpawnWaveAroundAnchor(
+                anchor,
+                count,
+                waveIndex,
+                liveEnemies,
+                (pos, spec) =>
+                {
+                    int serial = _totalBotSpawnSerial++;
+                    AddBot($"L2Wave_{waveIndex}_{serial}_{spec.RoleLabel}", pos, TeamId.Bravo, serial, spec.OperatorId, spec.WeaponId);
+                });
+        }
+
+        public int SpawnLevel2Act2Wave(Vector3 concourseCenter, int waveIndex)
+        {
+            if (_level2EncounterDirector == null)
+            {
+                _level2EncounterDirector = new Level2EncounterDirector();
+            }
+
+            int liveEnemies = CountLiveBotsByTeam(TeamId.Bravo);
+            return _level2EncounterDirector.SpawnAct2ConcourseWave(
+                concourseCenter,
+                waveIndex,
+                liveEnemies,
+                (pos, spec) =>
+                {
+                    int serial = _totalBotSpawnSerial++;
+                    AddBot($"L2Act2_{waveIndex}_{serial}_{spec.RoleLabel}", pos, TeamId.Bravo, serial, spec.OperatorId, spec.WeaponId);
+                });
+        }
+
+        public int SpawnLevel2ExtractionWave(Vector3 liftPos, int waveIndex)
+        {
+            if (_level2EncounterDirector == null)
+            {
+                _level2EncounterDirector = new Level2EncounterDirector();
+            }
+
+            int liveEnemies = CountLiveBotsByTeam(TeamId.Bravo);
+            return _level2EncounterDirector.SpawnExtractionHoldWave(
+                liftPos,
+                waveIndex,
+                liveEnemies,
+                (pos, spec) =>
+                {
+                    int serial = _totalBotSpawnSerial++;
+                    AddBot($"L2Extract_{waveIndex}_{serial}_{spec.RoleLabel}", pos, TeamId.Bravo, serial, spec.OperatorId, spec.WeaponId);
+                });
+        }
+
+        public int SpawnLevel3Skirmish(IReadOnlyList<Vector3> ambushPositions, int maxCount)
+        {
+            if (_level3EncounterDirector == null)
+            {
+                _level3EncounterDirector = new Level3EncounterDirector();
+            }
+
+            int liveEnemies = CountLiveBotsByTeam(TeamId.Bravo);
+            return _level3EncounterDirector.SpawnZoneSkirmish(
+                ambushPositions,
+                maxCount,
+                liveEnemies,
+                (pos, spec) =>
+                {
+                    int serial = _totalBotSpawnSerial++;
+                    AddBot($"L3Skirmish_{serial}_{spec.RoleLabel}", pos, TeamId.Bravo, serial, spec.OperatorId, spec.WeaponId);
+                });
+        }
+
+        public int SpawnLevel3Wave(int waveNumber, Vector3 genAlphaPos, Vector3 genBetaPos)
+        {
+            if (_level3EncounterDirector == null)
+            {
+                _level3EncounterDirector = new Level3EncounterDirector();
+            }
+
+            int liveEnemies = CountLiveBotsByTeam(TeamId.Bravo);
+            return _level3EncounterDirector.SpawnBastionWave(
+                waveNumber,
+                genAlphaPos,
+                genBetaPos,
+                liveEnemies,
+                (pos, spec) =>
+                {
+                    int serial = _totalBotSpawnSerial++;
+                    AddBot($"L3Wave{waveNumber}_{serial}_{spec.RoleLabel}", pos, TeamId.Bravo, serial, spec.OperatorId, spec.WeaponId);
+                });
+        }
+
+        public void UnlockArmouryDoorsForSealing(System.Action<ArenaDoor> onDoorSealed)
+        {
+            for (int i = 0; i < _armouryDoors.Count; i++)
+            {
+                ArenaDoor door = _armouryDoors[i];
+                if (door == null) continue;
+                door.CanBeSealed = true;
+                if (onDoorSealed != null)
+                {
+                    door.OnSealed -= onDoorSealed;
+                    door.OnSealed += onDoorSealed;
+                }
+            }
+        }
+
+        public void ResetArmouryDoors()
+        {
+            for (int i = 0; i < _armouryDoors.Count; i++)
+            {
+                if (_armouryDoors[i] != null)
+                {
+                    _armouryDoors[i].ResetSealState();
                 }
             }
         }
@@ -603,9 +844,10 @@ namespace VanguardBreach.View.Integration
                     Vector3 steerDir = SteerAroundObstacles(currentPos, desiredDir, nav);
                     Vector3 nextPos = currentPos + steerDir * (botMoveSpeed * Time.deltaTime);
 
-                    float clamped = _effectiveArenaHalfSize - 1.5f;
-                    nextPos.x = Mathf.Clamp(nextPos.x, -clamped, clamped);
-                    nextPos.z = Mathf.Clamp(nextPos.z, -clamped, clamped);
+                    float clampedX = _effectiveArenaHalfSize - 1.5f;
+                    float clampedZ = _effectiveArenaHalfSizeZ - 1.5f;
+                    nextPos.x = Mathf.Clamp(nextPos.x, -clampedX, clampedX);
+                    nextPos.z = Mathf.Clamp(nextPos.z, -clampedZ, clampedZ);
 
                     if (TryStepBotOnSurface(currentPos, nextPos, MaxBotStepHeight, out Vector3 resolvedPos))
                     {

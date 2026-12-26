@@ -139,7 +139,8 @@ namespace VanguardBreach.View.UI
                         new PropPlacementSpec("Environment/env_pillar_structural", "AirlockFrame_E", new Vector3(0.55f, 0f, 0.55f), Vector3.zero, Vector3.one),
                         new PropPlacementSpec("Environment/env_blast_door", "TrenchAirlockFrame", new Vector3(0f, 0f, 0.45f), Vector3.zero, Vector3.one),
                         new PropPlacementSpec("Props/prop_barrier", "TrenchForwardBarrier", new Vector3(0.10f, 0f, -0.35f), Vector3.zero, Vector3.one),
-                        new PropPlacementSpec("Props/prop_crate", "TrenchAmmoCrate", new Vector3(-0.35f, 0f, 0.25f), new Vector3(0f, 25f, 0f), Vector3.one)
+                        new PropPlacementSpec("Props/prop_crate", "TrenchAmmoCrate", new Vector3(-0.35f, 0f, 0.25f), new Vector3(0f, 25f, 0f), Vector3.one),
+                        new PropPlacementSpec("Environment/bld_guardhouse_checkpoint", "TrenchGuardhouse", new Vector3(-0.78f, 0f, 0.62f), new Vector3(0f, 90f, 0f), Vector3.one)
                     }
                 },
                 new SectorContent
@@ -158,7 +159,8 @@ namespace VanguardBreach.View.UI
                         new PropPlacementSpec("Environment/env_floor_roof_deck", "YardServiceDeck", new Vector3(-0.10f, 0.22f, 0.48f), Vector3.zero, Vector3.one),
                         new PropPlacementSpec("Environment/env_ramp_stairs_ladder", "YardAccessStair", new Vector3(0.18f, 0f, 0.45f), new Vector3(0f, 90f, 0f), Vector3.one),
                         new PropPlacementSpec("Props/prop_container", "YardFreightContainer", new Vector3(-0.40f, 0f, -0.35f), new Vector3(0f, 45f, 0f), Vector3.one),
-                        new PropPlacementSpec("Props/prop_barrel", "YardFuelBarrel", new Vector3(0.35f, 0f, 0.20f), Vector3.zero, Vector3.one)
+                        new PropPlacementSpec("Props/prop_barrel", "YardFuelBarrel", new Vector3(0.35f, 0f, 0.20f), Vector3.zero, Vector3.one),
+                        new PropPlacementSpec("Environment/bld_maintenance_shed", "YardMaintenanceShed", new Vector3(0.76f, 0f, 0.58f), new Vector3(0f, -90f, 0f), Vector3.one)
                     }
                 },
                 new SectorContent
@@ -177,7 +179,8 @@ namespace VanguardBreach.View.UI
                         new PropPlacementSpec("Environment/env_railing_parapet", "TowerEdgeRail_N", new Vector3(0f, 0.285f, 0.45f), Vector3.zero, Vector3.one),
                         new PropPlacementSpec("Environment/trv_tether_anchor", "TowerTetherHousing", new Vector3(0.30f, 0.42f, 0.35f), Vector3.zero, Vector3.one),
                         new PropPlacementSpec("Props/prop_jump_pad", "TowerKineticPad", new Vector3(0.25f, -0.285f, -0.25f), Vector3.zero, Vector3.one),
-                        new PropPlacementSpec("Equipment/pickup_ablative_plate", "TowerArmorPlate", new Vector3(-0.20f, 0.285f, 0.20f), Vector3.zero, Vector3.one)
+                        new PropPlacementSpec("Equipment/pickup_ablative_plate", "TowerArmorPlate", new Vector3(-0.20f, 0.285f, 0.20f), Vector3.zero, Vector3.one),
+                        new PropPlacementSpec("Environment/bld_comms_relay_shack", "TowerCommsShack", new Vector3(-0.78f, -0.285f, 0.60f), new Vector3(0f, 90f, 0f), Vector3.one)
                     }
                 },
                 new SectorContent
@@ -231,7 +234,8 @@ namespace VanguardBreach.View.UI
                         new PropPlacementSpec("Environment/env_blast_door", "ExtractDockDoorFrame", new Vector3(-0.38f, 0f, 0.40f), new Vector3(0f, 90f, 0f), Vector3.one),
                         new PropPlacementSpec("Environment/env_railing_parapet", "ExtractEdgeRail_W", new Vector3(-0.52f, 0.02f, 0.05f), new Vector3(0f, 90f, 0f), Vector3.one),
                         new PropPlacementSpec("Enemies/enm_sentry_turret", "ExtractSentryTurret", new Vector3(0.40f, 0f, 0.45f), new Vector3(0f, -150f, 0f), Vector3.one),
-                        new PropPlacementSpec("Equipment/pickup_ablative_plate", "ExtractArmorPlate", new Vector3(-0.30f, 0f, 0.25f), Vector3.zero, Vector3.one)
+                        new PropPlacementSpec("Equipment/pickup_ablative_plate", "ExtractArmorPlate", new Vector3(-0.30f, 0f, 0.25f), Vector3.zero, Vector3.one),
+                        new PropPlacementSpec("Environment/bld_med_bay_bunker", "ExtractMedBayBunker", new Vector3(0.74f, 0f, -0.62f), new Vector3(0f, -90f, 0f), Vector3.one)
                     }
                 }
             };

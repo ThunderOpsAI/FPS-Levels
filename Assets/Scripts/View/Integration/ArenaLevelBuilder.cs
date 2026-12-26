@@ -25,6 +25,24 @@ namespace VanguardBreach.View.Integration
             public readonly List<Vector3> StoryAmbushPositions = new List<Vector3>();
             public readonly List<Vector3> PatrolWaypoints = new List<Vector3>();
             public readonly List<Material> CheckpointArchMaterials = new List<Material>();
+            public readonly List<ArenaDoor> ArmouryDoors = new List<ArenaDoor>();
+            public readonly List<Level2DestructibleCoreActor> Level2PowerCores = new List<Level2DestructibleCoreActor>();
+            public readonly List<Level2InteractableObjectiveActor> Level2Interactables = new List<Level2InteractableObjectiveActor>();
+            public readonly List<Level2ResupplyTerminalActor> Level2ResupplyTerminals = new List<Level2ResupplyTerminalActor>();
+            public Level2InteractableObjectiveActor Level2ExtractionLift;
+            public ArenaDoor Level2Act2BulkheadDoor;
+            public ArenaDoor Level2OuterGateDoor;
+            public readonly List<ArenaDoor> Level2SecurityDoors = new List<ArenaDoor>();
+            public readonly List<Level2InteractableObjectiveActor> Level2LaunchClamps = new List<Level2InteractableObjectiveActor>();
+            public Level2ResupplyTerminalActor Level2Act2ResupplyTerminal;
+            public readonly List<Level2DestructiblePropActor> Level2DestructibleProps = new List<Level2DestructiblePropActor>();
+            public GameObject Level2ResistanceTransportShip;
+            public readonly List<Level3GeneratorActor> Level3Generators = new List<Level3GeneratorActor>();
+            public Level3BeaconTerminalActor Level3BeaconTerminal;
+            public Level3ResupplyTerminalActor Level3ArmouryTerminal;
+            public Level3ConvoyGateActor Level3ConvoyGate;
+            public readonly List<GameObject> Level3ZoneRoots = new List<GameObject>();
+            public Vector3 ArmouryCenter = new Vector3(54f, 0f, 58f);
             public Level1ExtractionDropshipProp DropshipProp;
             public int SharedMaterialCount;
             public int ExteriorVistaTriangles;
@@ -58,6 +76,14 @@ namespace VanguardBreach.View.Integration
             if (mode == GameMode.Story && storyMissionIndex == 0)
             {
                 return BuildLevelOne4x(Mathf.Max(LevelOneLayoutBlueprint.HalfSizeMeters, arenaHalfSize));
+            }
+            if (mode == GameMode.Story && storyMissionIndex == 1)
+            {
+                return Level2WorldBuilder.BuildOrbitalTransitDock();
+            }
+            if (mode == GameMode.Story && storyMissionIndex == 2)
+            {
+                return Level3WorldBuilder.BuildIronSpireBasin();
             }
 
             var output = new BuildOutput();
@@ -1015,6 +1041,24 @@ namespace VanguardBreach.View.Integration
             CreateBox(root, "L1_Extract_Plaza", new Vector3(-50f, 1.8f, 52f), new Vector3(26f, 0.6f, 24f), palette.DeckMat);
             CreateRamp(root, "L1_Extract_CatwalkRamp", new Vector3(-20f, 5.8f, 44f), new Vector3(-37f, 2.0f, 48f), 4.2f, palette.DeckMat);
             BuildBaseBunker(root, "L1_ExtractBunker", -56f, 56f, -1f, palette.BravoTrim, palette.WallMat, palette.DoorLeafMat);
+
+            // Armoury Bunker (NE sector, opposite corner from Entry Bunker, clear of all existing L1_* geometry)
+            output.ArmouryCenter = new Vector3(54f, 0f, 58f);
+            BuildBaseBunker(root, "L1_ArmouryBunker", 54f, 58f, -1f, palette.AlphaTrim, palette.WallMat, palette.DoorLeafMat);
+            // Lightweight interior Armoury dressing along the back (North, z=65) and outer (East, x=61) walls
+            CreateBox(root, "L1_ArmouryBunker_WeaponRack_N1", new Vector3(50.5f, 1.0f, 64.1f), new Vector3(2.8f, 2.0f, 0.7f), palette.CoverMat);
+            CreateBox(root, "L1_ArmouryBunker_WeaponRack_N2", new Vector3(57.5f, 1.0f, 64.1f), new Vector3(2.8f, 2.0f, 0.7f), palette.CoverMat);
+            CreateBox(root, "L1_ArmouryBunker_LoadoutConsole", new Vector3(54.0f, 0.65f, 63.7f), new Vector3(2.4f, 1.3f, 0.9f), palette.AlphaTrim);
+            CreateBox(root, "L1_ArmouryBunker_WeaponRack_E1", new Vector3(60.1f, 1.0f, 58.0f), new Vector3(0.7f, 2.0f, 3.6f), palette.CoverMat);
+            ArenaDoor[] allDoors = root.GetComponentsInChildren<ArenaDoor>(true);
+            for (int d = 0; d < allDoors.Length; d++)
+            {
+                ArenaDoor door = allDoors[d];
+                if (door != null && door.gameObject.name.StartsWith("L1_ArmouryBunker_"))
+                {
+                    output.ArmouryDoors.Add(door);
+                }
+            }
 
             // 3. Instantiate Every Obstacle from LevelOneLayoutBlueprint
             IReadOnlyList<LevelObstacleSpec> obstacles = LevelOneLayoutBlueprint.GetObstacles();

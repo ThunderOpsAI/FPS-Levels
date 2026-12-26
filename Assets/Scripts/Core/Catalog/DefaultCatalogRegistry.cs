@@ -298,7 +298,171 @@ namespace FPS.Core.Catalog
                     autoFireAllowed: false,
                     projectileSpeed: 36.0f,
                     splashRadiusMeters: 3.5f,
-                    availableModIds: CombineModIds("sig_thumper_proximity_mine", "sig_thumper_vortex_pull"))
+                    availableModIds: CombineModIds("sig_thumper_proximity_mine", "sig_thumper_vortex_pull")),
+
+                // P1 Round 3 — 8 new firearms (TUNING-UNVERIFIED until PlayMode balance pass)
+                new WeaponDefinition(
+                    id: "wpn_valkyrie_lmg",
+                    displayName: "Valkyrie LMG",
+                    slotType: WeaponSlotType.Primary,
+                    shootType: WeaponShootType.Automatic,
+                    baseDamageBody: 32.0f,
+                    baseDamageHead: 72.0f,
+                    delayBetweenShots: 60.0f / 700.0f,
+                    bulletSpreadAngle: 2.4f,
+                    bulletsPerShot: 1,
+                    clipSize: 80,
+                    reloadDurationSec: 3.2f,
+                    aimZoomRatio: 0.82f,
+                    recoilForce: 0.65f,
+                    autoFireMaxRangeMeters: 42.0f,
+                    autoFireAllowed: true,
+                    projectileSpeed: 98.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_arc_capacitor"),
+                    moveSpeedMultiplier: 0.88f),
+
+                new WeaponDefinition(
+                    id: "wpn_spectre_pdw",
+                    displayName: "Spectre PDW",
+                    slotType: WeaponSlotType.Primary,
+                    shootType: WeaponShootType.Automatic,
+                    baseDamageBody: 26.0f,
+                    baseDamageHead: 64.0f,
+                    delayBetweenShots: 60.0f / 980.0f,
+                    bulletSpreadAngle: 2.3f,
+                    bulletsPerShot: 1,
+                    clipSize: 40,
+                    reloadDurationSec: 1.35f,
+                    aimZoomRatio: 0.86f,
+                    recoilForce: 0.28f,
+                    autoFireMaxRangeMeters: 22.0f,
+                    autoFireAllowed: true,
+                    projectileSpeed: 86.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_emp_core"),
+                    moveSpeedMultiplier: 1.04f),
+
+                new WeaponDefinition(
+                    id: "wpn_anvil_battle_rifle",
+                    displayName: "Anvil Battle Rifle",
+                    slotType: WeaponSlotType.Primary,
+                    shootType: WeaponShootType.Manual,
+                    baseDamageBody: 48.0f,
+                    baseDamageHead: 112.0f,
+                    delayBetweenShots: 60.0f / 320.0f,
+                    bulletSpreadAngle: 0.9f,
+                    bulletsPerShot: 1,
+                    clipSize: 20,
+                    reloadDurationSec: 1.9f,
+                    aimZoomRatio: 0.68f,
+                    recoilForce: 0.78f,
+                    autoFireMaxRangeMeters: 52.0f,
+                    autoFireAllowed: false,
+                    projectileSpeed: 120.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_cryo_coil")),
+
+                new WeaponDefinition(
+                    id: "wpn_viper_machine_pistol",
+                    displayName: "Viper Machine Pistol",
+                    slotType: WeaponSlotType.Sidearm,
+                    shootType: WeaponShootType.Automatic,
+                    baseDamageBody: 20.0f,
+                    baseDamageHead: 48.0f,
+                    delayBetweenShots: 60.0f / 1050.0f,
+                    bulletSpreadAngle: 3.1f,
+                    bulletsPerShot: 1,
+                    clipSize: 24,
+                    reloadDurationSec: 1.25f,
+                    aimZoomRatio: 0.88f,
+                    recoilForce: 0.42f,
+                    autoFireMaxRangeMeters: 18.0f,
+                    autoFireAllowed: true,
+                    projectileSpeed: 80.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_arc_capacitor")),
+
+                new WeaponDefinition(
+                    id: "wpn_talon_tac_9mm",
+                    displayName: "Talon Tac-9mm",
+                    slotType: WeaponSlotType.Sidearm,
+                    shootType: WeaponShootType.Manual,
+                    baseDamageBody: 29.0f,
+                    baseDamageHead: 74.0f,
+                    delayBetweenShots: 60.0f / 420.0f,
+                    bulletSpreadAngle: 1.2f,
+                    bulletsPerShot: 1,
+                    clipSize: 15,
+                    reloadDurationSec: 1.15f,
+                    aimZoomRatio: 0.86f,
+                    recoilForce: 0.36f,
+                    autoFireMaxRangeMeters: 26.0f,
+                    autoFireAllowed: true,
+                    projectileSpeed: 96.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_emp_core")),
+
+                new WeaponDefinition(
+                    id: "wpn_helix_burst_ar",
+                    displayName: "Helix Burst AR",
+                    slotType: WeaponSlotType.Primary,
+                    shootType: WeaponShootType.Automatic,
+                    baseDamageBody: 34.0f,
+                    baseDamageHead: 84.0f,
+                    delayBetweenShots: 60.0f / 680.0f,
+                    bulletSpreadAngle: 1.3f,
+                    bulletsPerShot: 1,
+                    clipSize: 30,
+                    reloadDurationSec: 1.65f,
+                    aimZoomRatio: 0.76f,
+                    recoilForce: 0.38f,
+                    autoFireMaxRangeMeters: 44.0f,
+                    autoFireAllowed: true,
+                    projectileSpeed: 105.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_cryo_coil")),
+
+                new WeaponDefinition(
+                    id: "wpn_vortex_auto_shotgun",
+                    displayName: "Vortex Auto Shotgun",
+                    slotType: WeaponSlotType.Primary,
+                    shootType: WeaponShootType.Automatic,
+                    baseDamageBody: 14.0f,
+                    baseDamageHead: 20.0f,
+                    delayBetweenShots: 60.0f / 260.0f,
+                    bulletSpreadAngle: 7.2f,
+                    bulletsPerShot: 6,
+                    clipSize: 10,
+                    reloadDurationSec: 2.3f,
+                    aimZoomRatio: 0.88f,
+                    recoilForce: 1.05f,
+                    autoFireMaxRangeMeters: 14.0f,
+                    autoFireAllowed: true,
+                    projectileSpeed: 72.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_arc_capacitor")),
+
+                new WeaponDefinition(
+                    id: "wpn_obsidian_amr",
+                    displayName: "Obsidian AMR",
+                    slotType: WeaponSlotType.Primary,
+                    shootType: WeaponShootType.Charge,
+                    baseDamageBody: 98.0f,
+                    baseDamageHead: 190.0f,
+                    delayBetweenShots: 1.45f,
+                    bulletSpreadAngle: 0.08f,
+                    bulletsPerShot: 1,
+                    clipSize: 5,
+                    reloadDurationSec: 2.8f,
+                    aimZoomRatio: 0.32f,
+                    recoilForce: 1.85f,
+                    autoFireMaxRangeMeters: 0.0f,
+                    autoFireAllowed: false,
+                    projectileSpeed: 210.0f,
+                    splashRadiusMeters: 0.0f,
+                    availableModIds: CombineModIds("att_sig_emp_core"),
+                    moveSpeedMultiplier: 0.86f)
             };
         }
 
@@ -467,7 +631,63 @@ namespace FPS.Core.Catalog
                     cooldownSec: 18.0f, // TUNING-UNVERIFIED
                     fuseOrDurationSec: 10.0f, // TUNING-UNVERIFIED
                     maxCharges: 1, // TUNING-UNVERIFIED
-                    abilityOverlapNote: "Overlaps Phantom recon scan")
+                    abilityOverlapNote: "Overlaps Phantom recon scan"),
+
+                // P1 Round 3 — 5 Operator Traversal / Tactical Pickups (Phase 9)
+                new EquipmentDefinition(
+                    id: "pickup_glide_wing",
+                    displayName: "Glide Wing",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_glide_wing",
+                    damage: 0.0f,
+                    rangeOrRadiusMeters: 0.0f,
+                    cooldownSec: 12.0f,
+                    fuseOrDurationSec: 6.0f, // Vanguard 6 s glide
+                    maxCharges: 1),
+
+                new EquipmentDefinition(
+                    id: "pickup_exo_legs",
+                    displayName: "Exo-Legs",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_leg_exoskeleton",
+                    damage: 25.0f,
+                    rangeOrRadiusMeters: 3.0f, // Aegis double jump + 3 m landing shockwave
+                    cooldownSec: 8.0f,
+                    fuseOrDurationSec: 0.0f,
+                    maxCharges: 1),
+
+                new EquipmentDefinition(
+                    id: "pickup_grip_boots",
+                    displayName: "Grip Boots",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_mag_boots",
+                    damage: 0.0f,
+                    rangeOrRadiusMeters: 0.0f,
+                    cooldownSec: 10.0f,
+                    fuseOrDurationSec: 3.0f, // Phantom 3 s wall run
+                    maxCharges: 1),
+
+                new EquipmentDefinition(
+                    id: "pickup_recon_uav",
+                    displayName: "Recon UAV",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_recon_drone",
+                    damage: 0.0f,
+                    rangeOrRadiusMeters: 12.0f, // Marksman marks enemies within 12 m
+                    cooldownSec: 18.0f,
+                    fuseOrDurationSec: 8.0f, // for 8 s
+                    maxCharges: 1),
+
+                new EquipmentDefinition(
+                    id: "pickup_overdrive_cell",
+                    displayName: "Overdrive Cell",
+                    category: EquipmentCategory.Tactical,
+                    prefabPath: "Equipment/tac_capacitor_cell",
+                    damage: 0.0f,
+                    rangeOrRadiusMeters: 0.0f,
+                    cooldownSec: 10.0f,
+                    fuseOrDurationSec: 0.0f,
+                    maxCharges: 2) // Pulse: 2 dash charges
             };
         }
 
@@ -705,7 +925,39 @@ namespace FPS.Core.Catalog
                     description: "Detonation pulls enemies within 4.5m toward the center before dealing splash damage.",
                     signatureBehavior: SignatureBehavior.VortexPull,
                     signatureParamA: 4.5f,
-                    signatureParamB: 0.0f)
+                    signatureParamB: 0.0f),
+
+                // P1 Round 3 — 25 new Gunsmith Attachments (matching Assets/Resources/Attachments/*.prefab)
+                new WeaponAttachmentMod("att_opt_reflex_dot", string.Empty, ModSlotType.Optic, "Reflex Dot", 70, "Open-window red-dot sight.", spreadDelta: -0.08f, aimZoomDelta: -0.04f),
+                new WeaponAttachmentMod("att_opt_lpvo_6x", string.Empty, ModSlotType.Optic, "LPVO 6x", 150, "Slim variable scope with throw lever.", spreadDelta: -0.45f, aimZoomDelta: -0.35f),
+                new WeaponAttachmentMod("att_opt_sniper_10x", string.Empty, ModSlotType.Optic, "Sniper 10x", 200, "Long-range scope with turrets and sunshade.", spreadDelta: -0.60f, aimZoomDelta: -0.48f),
+                new WeaponAttachmentMod("att_opt_canted_iron", string.Empty, ModSlotType.Optic, "Canted Irons", 60, "Offset folding iron sights for quick CQB transitions.", spreadDelta: -0.05f, aimZoomDelta: 0.02f),
+
+                new WeaponAttachmentMod("att_brl_suppressor_hex", string.Empty, ModSlotType.Barrel, "Hex Suppressor", 125, "Hexagonal low-profile suppressor.", spreadDelta: -0.20f, projectileSpeedMultiplier: 0.94f, suppressRadarBlip: true),
+                new WeaponAttachmentMod("att_brl_compensator", string.Empty, ModSlotType.Barrel, "Compensator", 95, "Top-ported muzzle reducing vertical climb.", spreadDelta: -0.25f),
+                new WeaponAttachmentMod("att_brl_muzzle_brake", string.Empty, ModSlotType.Barrel, "Muzzle Brake", 105, "Three-chamber brake taming heavy recoil.", spreadDelta: -0.30f),
+                new WeaponAttachmentMod("att_brl_flash_hider", string.Empty, ModSlotType.Barrel, "Flash Hider", 80, "Three-prong flash suppressor.", spreadDelta: -0.10f),
+                new WeaponAttachmentMod("att_brl_short_cqb", string.Empty, ModSlotType.Barrel, "Short CQB Barrel", 90, "Fluted short barrel boosting mobility.", projectileSpeedMultiplier: 0.90f, moveSpeedMultiplier: 1.05f),
+
+                new WeaponAttachmentMod("att_grp_vertical_foregrip", string.Empty, ModSlotType.Underbarrel, "Vertical Foregrip", 85, "Straight ribbed grip improving sustained control.", spreadDelta: -0.22f),
+                new WeaponAttachmentMod("att_grp_angled_foregrip", string.Empty, ModSlotType.Underbarrel, "Angled Foregrip", 85, "Wedge grip speeding ADS snapping.", spreadDelta: -0.14f, aimZoomDelta: -0.03f),
+                new WeaponAttachmentMod("att_grp_stubby_grip", string.Empty, ModSlotType.Underbarrel, "Stubby Grip", 75, "Compact grip keeping sprint speed high.", spreadDelta: -0.12f, moveSpeedMultiplier: 1.02f),
+                new WeaponAttachmentMod("att_grp_bipod_folded", string.Empty, ModSlotType.Underbarrel, "Folded Bipod", 110, "Stabilizes long-range fire.", spreadDelta: -0.38f, moveSpeedMultiplier: 0.96f),
+                new WeaponAttachmentMod("att_grp_laser_peq", string.Empty, ModSlotType.Underbarrel, "PEQ Laser", 95, "Tightens hipfire dispersion.", spreadDelta: -0.28f),
+                new WeaponAttachmentMod("att_grp_tac_flashlight", string.Empty, ModSlotType.Underbarrel, "Tac Flashlight", 65, "Rail-mounted high-output torch."),
+                new WeaponAttachmentMod("att_grp_underbarrel_gl", string.Empty, ModSlotType.Underbarrel, "Underbarrel GL", 185, "Compact single-tube grenade launcher.", moveSpeedMultiplier: 0.94f),
+
+                new WeaponAttachmentMod("att_mag_extended_45", string.Empty, ModSlotType.Magazine, "Extended 45 Mag", 100, "Long curved magazine (+12 rounds).", clipSizeDelta: 12, reloadSpeedMultiplier: 0.90f),
+                new WeaponAttachmentMod("att_mag_coupled", string.Empty, ModSlotType.Magazine, "Coupled Mags", 115, "Twin clamped mags (+35% reload speed).", reloadSpeedMultiplier: 1.35f),
+                new WeaponAttachmentMod("att_mag_battery_cell", string.Empty, ModSlotType.Magazine, "Battery Cell", 145, "High-density power cell for energy/heat weapons.", useHeatVentOverload: true, reloadSpeedMultiplier: 1.10f),
+
+                new WeaponAttachmentMod("att_stk_skeleton", string.Empty, ModSlotType.Stock, "Skeleton Stock", 90, "Open frame stock increasing move speed.", moveSpeedMultiplier: 1.04f, spreadDelta: -0.08f),
+                new WeaponAttachmentMod("att_stk_heavy_cheek", string.Empty, ModSlotType.Stock, "Heavy Cheek Stock", 115, "Solid stock with raised cheek rest.", spreadDelta: -0.32f, moveSpeedMultiplier: 0.95f),
+                new WeaponAttachmentMod("att_stk_collapsed_wire", string.Empty, ModSlotType.Stock, "Wire Stock", 80, "Two-rod compact stock for agile pushes.", moveSpeedMultiplier: 1.06f),
+
+                new WeaponAttachmentMod("att_sig_cryo_coil", string.Empty, ModSlotType.Signature, "Cryo Coil Sleeve", 190, "Frosted sleeve chilling targets on stack.", signatureBehavior: SignatureBehavior.CryoSlowOnStack, signatureParamA: 4.0f, signatureParamB: 1.5f),
+                new WeaponAttachmentMod("att_sig_arc_capacitor", string.Empty, ModSlotType.Signature, "Arc Capacitor", 210, "Pronged capacitor chaining arc lightning.", signatureBehavior: SignatureBehavior.ChainArcLightning, signatureParamA: 35.0f, signatureParamB: 4.0f),
+                new WeaponAttachmentMod("att_sig_emp_core", string.Empty, ModSlotType.Signature, "EMP Core Module", 220, "Caged core piercing enemy shields.", signatureBehavior: SignatureBehavior.ShieldPiercerEmp, signatureParamA: 1.0f, signatureParamB: 1.0f)
             };
         }
     }

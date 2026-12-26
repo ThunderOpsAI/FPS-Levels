@@ -50,6 +50,7 @@ namespace VanguardBreach.View.Integration
             ApplySectorPbrZoning(root, pbr);
             PlaceBatch3ArchitecturalSkins(root);
             BuildDiegeticSignageAndArches(root, refs);
+            BuildExtraTacticalBuildings(root, pbr);
             BuildExteriorVista(root, halfSize, pbr, refs);
             BuildAmbientVfx(root);
 
@@ -329,6 +330,211 @@ namespace VanguardBreach.View.Integration
                     }
                 }
             }
+        }
+
+        private static void BuildExtraTacticalBuildings(Transform root, PbrZoneLibrary pbr)
+        {
+            var buildingsRoot = new GameObject("L1_ExtraBuildings").transform;
+            buildingsRoot.SetParent(root, false);
+
+            Shader unlitShader = TacticalShaderIds.FindUrpUnlitShader();
+            var cyanAccentMat = new Material(unlitShader) { name = "L1_Bld_CyanAccentMat" };
+            Color cyan = new Color(0.18f, 0.88f, 1f, 1f);
+            cyanAccentMat.color = cyan;
+            if (cyanAccentMat.HasProperty(TacticalShaderIds.BaseColor))
+            {
+                cyanAccentMat.SetColor(TacticalShaderIds.BaseColor, cyan);
+            }
+
+            var floodMat = new Material(unlitShader) { name = "L1_Bld_FloodlightMat" };
+            Color warmWhite = new Color(1f, 0.94f, 0.78f, 1f);
+            floodMat.color = warmWhite;
+            if (floodMat.HasProperty(TacticalShaderIds.BaseColor))
+            {
+                floodMat.SetColor(TacticalShaderIds.BaseColor, warmWhite);
+            }
+
+            var beaconMat = new Material(unlitShader) { name = "L1_Bld_BeaconMat" };
+            Color amber = new Color(1f, 0.42f, 0.14f, 1f);
+            beaconMat.color = amber;
+            if (beaconMat.HasProperty(TacticalShaderIds.BaseColor))
+            {
+                beaconMat.SetColor(TacticalShaderIds.BaseColor, amber);
+            }
+
+            // 1. L1_Bld_GuardhouseCheckpoint (Entry Trench / Cargo Yard edge)
+            BuildGuardhouseCheckpoint(buildingsRoot, new Vector3(-28f, 0f, -18f), pbr, floodMat);
+
+            // 2. L1_Bld_MaintenanceShed (Cargo Yard flank, climbable flat roof)
+            BuildMaintenanceShed(buildingsRoot, new Vector3(-48f, 0f, -10f), pbr);
+
+            // 3. L1_Bld_CommsRelayShack (Near Climb Tower / Conduit Bridge, 2-story)
+            BuildCommsRelayShack(buildingsRoot, new Vector3(54f, 0f, -10f), pbr, beaconMat);
+
+            // 4. L1_Bld_MedBayBunker (Near Armoury / Extraction side, cyan accent strip)
+            BuildMedBayBunker(buildingsRoot, new Vector3(22f, 0f, 52f), pbr, cyanAccentMat);
+        }
+
+        private static void BuildGuardhouseCheckpoint(Transform parent, Vector3 worldPos, PbrZoneLibrary pbr, Material floodMat)
+        {
+            var bld = new GameObject("L1_Bld_GuardhouseCheckpoint").transform;
+            bld.SetParent(parent, false);
+            bld.position = worldPos;
+
+            // Floor slab (8m x 7m)
+            CreateLocalBox(bld, "Guardhouse_Floor", new Vector3(0f, 0.1f, 0f), new Vector3(8f, 0.2f, 7f), pbr.ConcreteWorn);
+            // Back (North) wall solid
+            CreateLocalBox(bld, "Guardhouse_Wall_N", new Vector3(0f, 2.0f, 3.3f), new Vector3(8f, 3.8f, 0.4f), pbr.ConcreteWall);
+            // Front (South) wall with 2.4m doorway opening
+            CreateLocalBox(bld, "Guardhouse_Wall_S_L", new Vector3(-2.6f, 2.0f, -3.3f), new Vector3(2.8f, 3.8f, 0.4f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Guardhouse_Wall_S_R", new Vector3(2.6f, 2.0f, -3.3f), new Vector3(2.8f, 3.8f, 0.4f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Guardhouse_DoorLintel", new Vector3(0f, 3.3f, -3.3f), new Vector3(2.4f, 1.2f, 0.4f), pbr.SteelGraphite);
+            // Side walls with horizontal slit windows
+            CreateLocalBox(bld, "Guardhouse_Wall_W_Low", new Vector3(-3.8f, 1.0f, 0f), new Vector3(0.4f, 1.8f, 6.2f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Guardhouse_Wall_W_High", new Vector3(-3.8f, 3.25f, 0f), new Vector3(0.4f, 1.3f, 6.2f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Guardhouse_Wall_E_Low", new Vector3(3.8f, 1.0f, 0f), new Vector3(0.4f, 1.8f, 6.2f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Guardhouse_Wall_E_High", new Vector3(3.8f, 3.25f, 0f), new Vector3(0.4f, 1.3f, 6.2f), pbr.ConcreteWall);
+            // Roof slab + parapet rim
+            CreateLocalBox(bld, "Guardhouse_Roof", new Vector3(0f, 4.0f, 0f), new Vector3(8.8f, 0.35f, 7.8f), pbr.ConcreteClean);
+            // Interior security console cover
+            CreateLocalBox(bld, "Guardhouse_ConsoleCover", new Vector3(0f, 0.65f, 1.4f), new Vector3(3.2f, 1.1f, 0.9f), pbr.SteelGraphite);
+            // Roof floodlight housing + emissive face
+            CreateLocalBox(bld, "Guardhouse_FloodHousing", new Vector3(0f, 4.55f, -3.2f), new Vector3(1.6f, 0.5f, 0.6f), pbr.SteelTitanium);
+            CreateLocalBox(bld, "Guardhouse_FloodLamp", new Vector3(0f, 4.55f, -3.55f), new Vector3(1.2f, 0.3f, 0.08f), floodMat, collidable: false);
+            CreateLocalBox(bld, "Guardhouse_HazardTrim", new Vector3(0f, 0.28f, -3.55f), new Vector3(2.4f, 0.16f, 0.12f), pbr.HazardStripes, collidable: false);
+        }
+
+        private static void BuildMaintenanceShed(Transform parent, Vector3 worldPos, PbrZoneLibrary pbr)
+        {
+            var bld = new GameObject("L1_Bld_MaintenanceShed").transform;
+            bld.SetParent(parent, false);
+            bld.position = worldPos;
+
+            // Floor slab (10m x 7m)
+            CreateLocalBox(bld, "Shed_Floor", new Vector3(0f, 0.1f, 0f), new Vector3(10f, 0.2f, 7f), pbr.RubberFloor);
+            // North, South, West walls (swap-in ready for tex_corrugated_metal_rusted / tex_wood_*)
+            CreateLocalBox(bld, "Shed_Wall_N", new Vector3(0f, 1.85f, 3.35f), new Vector3(10f, 3.5f, 0.3f), pbr.SteelGraphite);
+            CreateLocalBox(bld, "Shed_Wall_S", new Vector3(0f, 1.85f, -3.35f), new Vector3(10f, 3.5f, 0.3f), pbr.SteelGraphite);
+            CreateLocalBox(bld, "Shed_Wall_W", new Vector3(-4.85f, 1.85f, 0f), new Vector3(0.3f, 3.5f, 6.4f), pbr.SteelTitanium);
+            // East wide open bay doorway
+            CreateLocalBox(bld, "Shed_Wall_E_L", new Vector3(4.85f, 1.85f, -2.35f), new Vector3(0.3f, 3.5f, 1.8f), pbr.SteelGraphite);
+            CreateLocalBox(bld, "Shed_Wall_E_R", new Vector3(4.85f, 1.85f, 2.35f), new Vector3(0.3f, 3.5f, 1.8f), pbr.SteelGraphite);
+            CreateLocalBox(bld, "Shed_BayLintel", new Vector3(4.85f, 3.25f, 0f), new Vector3(0.3f, 0.7f, 2.9f), pbr.HazardStripes);
+            // Climbable flat roof deck
+            CreateLocalBox(bld, "Shed_RoofDeck", new Vector3(0f, 3.65f, 0f), new Vector3(10.6f, 0.3f, 7.6f), pbr.Grating);
+            // Exterior ramp leading up onto the flat roof (North side)
+            CreateLocalRamp(bld, "Shed_RoofRamp", new Vector3(-5.0f, 0f, 5.2f), new Vector3(1.8f, 3.7f, 5.2f), 2.4f, pbr.Grating);
+            CreateLocalBox(bld, "Shed_RoofCrateCover", new Vector3(-2.6f, 4.35f, -1.8f), new Vector3(1.8f, 1.1f, 1.2f), pbr.RubberFloor);
+            // Interior workbench cover
+            CreateLocalBox(bld, "Shed_WorkbenchCover", new Vector3(-2.2f, 0.7f, 1.2f), new Vector3(3.4f, 1.0f, 1.1f), pbr.SteelTitanium);
+        }
+
+        private static void BuildCommsRelayShack(Transform parent, Vector3 worldPos, PbrZoneLibrary pbr, Material beaconMat)
+        {
+            var bld = new GameObject("L1_Bld_CommsRelayShack").transform;
+            bld.SetParent(parent, false);
+            bld.position = worldPos;
+
+            // Ground floor (9m x 8m)
+            CreateLocalBox(bld, "Comms_Floor_G", new Vector3(0f, 0.1f, 0f), new Vector3(9f, 0.2f, 8f), pbr.ConcreteWorn);
+            // 1st story walls (West side has doorway facing Conduit Bridge)
+            CreateLocalBox(bld, "Comms_Wall_N_1", new Vector3(0f, 1.9f, 3.8f), new Vector3(9f, 3.6f, 0.4f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Comms_Wall_S_1", new Vector3(0f, 1.9f, -3.8f), new Vector3(9f, 3.6f, 0.4f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Comms_Wall_E_1", new Vector3(4.3f, 1.9f, 0f), new Vector3(0.4f, 3.6f, 7.2f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Comms_Wall_W_1L", new Vector3(-4.3f, 1.9f, -2.5f), new Vector3(0.4f, 3.6f, 2.2f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Comms_Wall_W_1R", new Vector3(-4.3f, 1.9f, 2.5f), new Vector3(0.4f, 3.6f, 2.2f), pbr.ConcreteWall);
+            CreateLocalBox(bld, "Comms_DoorLintel_1", new Vector3(-4.3f, 3.2f, 0f), new Vector3(0.4f, 1.0f, 2.8f), pbr.SteelGraphite);
+            // Interior server rack cover
+            CreateLocalBox(bld, "Comms_ServerRack_1", new Vector3(1.8f, 1.2f, 1.6f), new Vector3(1.4f, 2.2f, 2.4f), pbr.SteelGraphite);
+            CreateLocalBox(bld, "Comms_ServerRack_2", new Vector3(1.8f, 1.2f, -1.6f), new Vector3(1.4f, 2.2f, 2.4f), pbr.SteelGraphite);
+
+            // 2nd story deck + blockhouse core
+            CreateLocalBox(bld, "Comms_Deck_2", new Vector3(0f, 3.85f, 0f), new Vector3(9.4f, 0.35f, 8.4f), pbr.Grating);
+            CreateLocalBox(bld, "Comms_UpperCore", new Vector3(1.5f, 5.6f, 0f), new Vector3(4.6f, 3.2f, 5.6f), pbr.SteelGraphite);
+            CreateLocalBox(bld, "Comms_UpperParapet_W", new Vector3(-4.5f, 4.5f, 0f), new Vector3(0.35f, 1.0f, 7.6f), pbr.SteelTitanium);
+            CreateLocalBox(bld, "Comms_UpperRoof", new Vector3(1.5f, 7.35f, 0f), new Vector3(5.2f, 0.3f, 6.2f), pbr.ConcreteClean);
+
+            // Exterior stair/ramp up to 2nd story deck (South side)
+            CreateLocalRamp(bld, "Comms_ExteriorStairs", new Vector3(-6.2f, 0f, -5.6f), new Vector3(0.5f, 3.9f, -5.6f), 2.4f, pbr.Grating);
+            CreateLocalBox(bld, "Comms_StairLanding", new Vector3(1.8f, 3.85f, -5.6f), new Vector3(2.8f, 0.35f, 2.8f), pbr.Grating);
+
+            // Roof antenna mast props + warning beacon
+            CreateLocalBox(bld, "Comms_AntennaMast_A", new Vector3(2.6f, 10.2f, 1.6f), new Vector3(0.28f, 5.6f, 0.28f), pbr.SteelTitanium, collidable: false);
+            CreateLocalBox(bld, "Comms_AntennaMast_B", new Vector3(0.4f, 9.6f, -1.8f), new Vector3(0.22f, 4.4f, 0.22f), pbr.SteelTitanium, collidable: false);
+            CreateLocalBox(bld, "Comms_AntennaBeacon", new Vector3(2.6f, 13.15f, 1.6f), new Vector3(0.42f, 0.42f, 0.42f), beaconMat, collidable: false);
+        }
+
+        private static void BuildMedBayBunker(Transform parent, Vector3 worldPos, PbrZoneLibrary pbr, Material cyanAccentMat)
+        {
+            var bld = new GameObject("L1_Bld_MedBayBunker").transform;
+            bld.SetParent(parent, false);
+            bld.position = worldPos;
+
+            // Clean composite floor slab (10m x 8m)
+            CreateLocalBox(bld, "MedBay_Floor", new Vector3(0f, 0.1f, 0f), new Vector3(10f, 0.2f, 8f), pbr.ConcreteClean);
+            // Perimeter composite pod walls
+            CreateLocalBox(bld, "MedBay_Wall_N", new Vector3(0f, 2.0f, 3.8f), new Vector3(10f, 3.8f, 0.4f), pbr.ConcreteClean);
+            CreateLocalBox(bld, "MedBay_Wall_W", new Vector3(-4.8f, 2.0f, 0f), new Vector3(0.4f, 3.8f, 7.2f), pbr.ConcreteClean);
+            CreateLocalBox(bld, "MedBay_Wall_E", new Vector3(4.8f, 2.0f, 0f), new Vector3(0.4f, 3.8f, 7.2f), pbr.ConcreteClean);
+            // Front (South) angled entrance alcove
+            CreateLocalBox(bld, "MedBay_Wall_S_L", new Vector3(-3.1f, 2.0f, -3.8f), new Vector3(3.4f, 3.8f, 0.4f), pbr.ConcreteClean);
+            CreateLocalBox(bld, "MedBay_Wall_S_R", new Vector3(3.1f, 2.0f, -3.8f), new Vector3(3.4f, 3.8f, 0.4f), pbr.ConcreteClean);
+            GameObject baffleL = CreateLocalBox(bld, "MedBay_EntryAngle_L", new Vector3(-1.85f, 1.85f, -4.45f), new Vector3(0.35f, 3.5f, 1.8f), pbr.SteelTitanium);
+            baffleL.transform.localRotation = Quaternion.Euler(0f, -26f, 0f);
+            GameObject baffleR = CreateLocalBox(bld, "MedBay_EntryAngle_R", new Vector3(1.85f, 1.85f, -4.45f), new Vector3(0.35f, 3.5f, 1.8f), pbr.SteelTitanium);
+            baffleR.transform.localRotation = Quaternion.Euler(0f, 26f, 0f);
+            // Roof + cyan field-medic accent strip
+            CreateLocalBox(bld, "MedBay_Roof", new Vector3(0f, 4.0f, 0f), new Vector3(10.6f, 0.35f, 8.6f), pbr.SteelTitanium);
+            CreateLocalBox(bld, "MedBay_CyanStrip_S", new Vector3(0f, 3.72f, -4.08f), new Vector3(9.6f, 0.22f, 0.12f), cyanAccentMat, collidable: false);
+            CreateLocalBox(bld, "MedBay_CyanStrip_E", new Vector3(5.08f, 3.72f, 0f), new Vector3(0.12f, 0.22f, 7.6f), cyanAccentMat, collidable: false);
+            CreateLocalBox(bld, "MedBay_CyanStrip_W", new Vector3(-5.08f, 3.72f, 0f), new Vector3(0.12f, 0.22f, 7.6f), cyanAccentMat, collidable: false);
+            // Interior medical cover crates
+            CreateLocalBox(bld, "MedBay_Crate_A", new Vector3(-2.4f, 0.65f, 1.4f), new Vector3(2.2f, 1.1f, 1.2f), pbr.GripPanel);
+            CreateLocalBox(bld, "MedBay_Crate_B", new Vector3(2.4f, 0.65f, 0.8f), new Vector3(2.0f, 1.1f, 1.2f), pbr.GripPanel);
+        }
+
+        private static GameObject CreateLocalBox(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            Vector3 scale,
+            Material mat,
+            bool collidable = true)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = scale;
+            if (!collidable && go.TryGetComponent(out Collider col))
+            {
+                col.enabled = false;
+            }
+            if (go.TryGetComponent(out Renderer r) && mat != null)
+            {
+                r.sharedMaterial = mat;
+            }
+            return go;
+        }
+
+        private static GameObject CreateLocalRamp(
+            Transform parent,
+            string name,
+            Vector3 localStart,
+            Vector3 localEnd,
+            float width,
+            Material mat)
+        {
+            Vector3 delta = localEnd - localStart;
+            float length = Mathf.Max(0.5f, delta.magnitude);
+            Vector3 mid = (localStart + localEnd) * 0.5f;
+            GameObject ramp = CreateLocalBox(parent, name, mid, new Vector3(width, 0.25f, length), mat, collidable: true);
+            if (delta.sqrMagnitude > 0.001f)
+            {
+                ramp.transform.localRotation = Quaternion.LookRotation(delta.normalized, Vector3.up);
+            }
+            return ramp;
         }
 
         private static void BuildExteriorVista(Transform root, float halfSize, PbrZoneLibrary pbr, EnhancedLevelRefs refs)

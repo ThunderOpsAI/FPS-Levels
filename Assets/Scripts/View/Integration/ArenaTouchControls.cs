@@ -195,11 +195,11 @@ namespace VanguardBreach.View.Integration
                 _jumpPressed = true;
             }
 
-            if (GUI.Button(new Rect(rightX - (w + 10f), row2Y, w, h), "GRAPPLE"))
+            if (GUI.Button(new Rect(rightX - (w + 10f), row2Y, w, h), "TETHER DRONE"))
             {
                 _grapplePressed = true;
             }
-            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), row2Y, w, h), "BLINK"))
+            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), row2Y, w, h), "VECTOR DASH"))
             {
                 _blinkPressed = true;
             }

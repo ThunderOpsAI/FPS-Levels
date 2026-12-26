@@ -59,9 +59,44 @@ namespace VanguardBreach.View.Integration
 
         private int[] _weaponAmmo;
         private float _nextShotTime;
+        private float _reloadStartTime;
         private float _reloadEndTime;
         private bool _isReloading;
         private bool _initialized;
+        private bool _pistolOnlyMode;
+        private readonly Dictionary<string, IReadOnlyDictionary<AttachmentMountSlot, string>> _runtimeAttachmentsByWeapon =
+            new Dictionary<string, IReadOnlyDictionary<AttachmentMountSlot, string>>();
+
+        public const string SidearmWeaponId = "wpn_magnum_sidearm";
+        public bool PistolOnlyMode => _pistolOnlyMode;
+        public string ActiveWeaponId => FirstPersonWeaponViewmodel.FirearmIds != null && _currentWeaponIndex >= 0 && _currentWeaponIndex < FirstPersonWeaponViewmodel.FirearmIds.Length
+            ? FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex]
+            : string.Empty;
+        public string ActiveWeaponDisplayName => _activeWeaponStats != null ? _activeWeaponStats.DisplayName : ActiveWeaponId;
+        public int CurrentAmmo => (_weaponAmmo != null && _currentWeaponIndex >= 0 && _currentWeaponIndex < _weaponAmmo.Length)
+            ? _weaponAmmo[_currentWeaponIndex]
+            : 0;
+        public int ActiveClipSize => GetActiveClipSize();
+        public bool IsReloading => _isReloading;
+        public float ReloadRemainingSec => _isReloading ? Mathf.Max(0f, _reloadEndTime - Time.time) : 0f;
+        public float ReloadProgress
+        {
+            get
+            {
+                if (!_isReloading) return 0f;
+                float duration = Mathf.Max(0.01f, _reloadEndTime - _reloadStartTime);
+                return Mathf.Clamp01((Time.time - _reloadStartTime) / duration);
+            }
+        }
+        public string EquippedMeleeId => FirstPersonWeaponViewmodel.MeleeIds != null && _currentMeleeIndex >= 0 && _currentMeleeIndex < FirstPersonWeaponViewmodel.MeleeIds.Length
+            ? FirstPersonWeaponViewmodel.MeleeIds[_currentMeleeIndex]
+            : string.Empty;
+        public string EquippedGrenadeId => FirstPersonWeaponViewmodel.GrenadeIds != null && _currentGrenadeIndex >= 0 && _currentGrenadeIndex < FirstPersonWeaponViewmodel.GrenadeIds.Length
+            ? FirstPersonWeaponViewmodel.GrenadeIds[_currentGrenadeIndex]
+            : string.Empty;
+        public string EquippedTacticalId => FirstPersonWeaponViewmodel.TacticalIds != null && _currentTacticalIndex >= 0 && _currentTacticalIndex < FirstPersonWeaponViewmodel.TacticalIds.Length
+            ? FirstPersonWeaponViewmodel.TacticalIds[_currentTacticalIndex]
+            : string.Empty;
 
         public Camera ViewCamera
         {
@@ -197,8 +232,11 @@ namespace VanguardBreach.View.Integration
 
             UpdateAdsState(mouse, Time.deltaTime);
             UpdateReload();
-            UpdateWeaponSwitch(keyboard, mouse);
-            UpdateEquipmentActions(keyboard);
+            if (!_pistolOnlyMode)
+            {
+                UpdateWeaponSwitch(keyboard, mouse);
+                UpdateEquipmentActions(keyboard);
+            }
             bool firedManual = UpdateFireInput(mouse);
             UpdateCombatAssist(Time.deltaTime, firedManual);
         }
@@ -251,10 +289,85 @@ namespace VanguardBreach.View.Integration
                 return null;
             }
 
+            if (_runtimeAttachmentsByWeapon.TryGetValue(weaponId, out IReadOnlyDictionary<AttachmentMountSlot, string> runtimeAtts)
+                && runtimeAtts != null && runtimeAtts.Count > 0)
+            {
+                return AttachmentStatAggregator.ResolveEffectiveStats(def, runtimeAtts, _catalog);
+            }
+
             IReadOnlyList<WeaponAttachmentMod> mods = _profile != null
                 ? _profile.ResolveEquippedMods(weaponId, _catalog, requireUnlocked: true)
                 : null;
             return WeaponStatResolver.Resolve(def, mods);
+        }
+
+        public void SetPistolOnlyMode(bool enabled)
+        {
+            EnsureInitialized();
+            _pistolOnlyMode = enabled;
+            if (enabled)
+            {
+                int sidearmIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.FirearmIds, SidearmWeaponId);
+                _currentWeaponIndex = sidearmIndex;
+                _isReloading = false;
+                if (_weaponAmmo != null && sidearmIndex < _weaponAmmo.Length)
+                {
+                    ResolvedWeaponStats stats = ResolveStatsForWeaponId(SidearmWeaponId);
+                    _weaponAmmo[sidearmIndex] = stats != null ? stats.ClipSize : 12;
+                }
+                _weaponViewmodel?.EquipWeapon(SidearmWeaponId);
+                RefreshActiveWeaponStats();
+            }
+        }
+
+        public void ApplyRuntimeLoadout(
+            string primaryWeaponId,
+            string sidearmWeaponId,
+            string meleeId,
+            string grenadeId,
+            string tacticalId,
+            IReadOnlyDictionary<AttachmentMountSlot, string> selectedAttachmentIds = null)
+        {
+            EnsureInitialized();
+            _pistolOnlyMode = false;
+            _isReloading = false;
+
+            string chosenPrimary = string.IsNullOrEmpty(primaryWeaponId)
+                ? FirstPersonWeaponViewmodel.FirearmIds[0]
+                : primaryWeaponId;
+
+            if (selectedAttachmentIds != null && selectedAttachmentIds.Count > 0)
+            {
+                var copy = new Dictionary<AttachmentMountSlot, string>(selectedAttachmentIds.Count);
+                foreach (KeyValuePair<AttachmentMountSlot, string> kv in selectedAttachmentIds)
+                {
+                    if (!string.IsNullOrEmpty(kv.Value))
+                    {
+                        copy[kv.Key] = kv.Value;
+                    }
+                }
+                _runtimeAttachmentsByWeapon[chosenPrimary] = copy;
+            }
+            else
+            {
+                _runtimeAttachmentsByWeapon.Remove(chosenPrimary);
+            }
+
+            if (_profile != null)
+            {
+                if (!string.IsNullOrEmpty(meleeId)) _profile.EquippedMeleeId = meleeId;
+                if (!string.IsNullOrEmpty(grenadeId)) _profile.EquippedGrenadeId = grenadeId;
+                if (!string.IsNullOrEmpty(tacticalId)) _profile.EquippedTacticalId = tacticalId;
+            }
+
+            _currentWeaponIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.FirearmIds, chosenPrimary);
+            _currentMeleeIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.MeleeIds, meleeId);
+            _currentGrenadeIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.GrenadeIds, grenadeId);
+            _currentTacticalIndex = FindIndexOrDefault(FirstPersonWeaponViewmodel.TacticalIds, tacticalId);
+
+            InitializeWeaponAmmo();
+            _weaponViewmodel?.EquipWeapon(FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex]);
+            RefreshActiveWeaponStats();
         }
 
         public void RefreshActiveWeaponStats()
@@ -495,6 +608,7 @@ namespace VanguardBreach.View.Integration
                 ? Mathf.Max(0.25f, _activeWeaponStats.ReloadDurationSec)
                 : 1.5f;
             _isReloading = true;
+            _reloadStartTime = Time.time;
             _reloadEndTime = Time.time + duration;
         }
 
@@ -860,6 +974,11 @@ namespace VanguardBreach.View.Integration
 
             _nextShotTime = Time.time + delay;
             _weaponAmmo[_currentWeaponIndex]--;
+            if (_matchRuntime == null)
+            {
+                _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
+            }
+            _matchRuntime?.RecordShotFired(pellets);
 
             Vector3 primaryTarget = _camera.transform.position + _camera.transform.forward * 120f;
 
@@ -927,6 +1046,32 @@ namespace VanguardBreach.View.Integration
                                     _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
                                 }
                                 _matchRuntime?.NotifyHitMarker(isHeadshot: false);
+                            }
+                            else
+                            {
+                                var powerCore = closestHit.collider.GetComponentInParent<Level2DestructibleCoreActor>();
+                                if (powerCore != null)
+                                {
+                                    powerCore.ApplyDamage(bodyDamage);
+                                    if (_matchRuntime == null)
+                                    {
+                                        _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
+                                    }
+                                    _matchRuntime?.NotifyHitMarker(isHeadshot: false);
+                                }
+                                else
+                                {
+                                    var destructibleProp = closestHit.collider.GetComponentInParent<Level2DestructiblePropActor>();
+                                    if (destructibleProp != null)
+                                    {
+                                        destructibleProp.ApplyDamage(bodyDamage);
+                                        if (_matchRuntime == null)
+                                        {
+                                            _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
+                                        }
+                                        _matchRuntime?.NotifyHitMarker(isHeadshot: false);
+                                    }
+                                }
                             }
                         }
 
@@ -1040,6 +1185,11 @@ namespace VanguardBreach.View.Integration
 
         private void OnGUI()
         {
+            if (VanguardBreach.View.UI.CombatHudView.HasActiveInstance)
+            {
+                return;
+            }
+
             string weaponName = _activeWeaponStats != null
                 ? _activeWeaponStats.DisplayName
                 : FirstPersonWeaponViewmodel.FirearmIds[_currentWeaponIndex];

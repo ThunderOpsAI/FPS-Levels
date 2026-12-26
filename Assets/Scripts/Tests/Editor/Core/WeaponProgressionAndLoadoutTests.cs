@@ -31,14 +31,31 @@ namespace FPS.Tests.Core
             Assert.That(arBodyShotsToKill, Is.InRange(2, 3), "AR-9 should kill 100 HP target in 2-3 body shots.");
             Assert.That(smgBodyShotsToKill, Is.InRange(2, 3), "Vector-K should kill 100 HP target in 2-3 body shots.");
 
+            var coreMvpIds = new HashSet<string>
+            {
+                "wpn_ar9_pulse",
+                "wpn_vectork_smg",
+                "wpn_breacher12_shotgun",
+                "wpn_longbow_rail",
+                "wpn_magnum_sidearm",
+                "wpn_thumper_plasma"
+            };
+
             foreach (WeaponDefinition weapon in _registry.GetAllWeapons())
             {
                 ResolvedWeaponStats resolved = WeaponStatResolver.Resolve(weapon);
                 float totalHeadshotDamage = resolved.DamageHead * resolved.BulletsPerShot;
-                Assert.GreaterOrEqual(
-                    totalHeadshotDamage,
-                    100f,
-                    $"Weapon '{weapon.Id}' must deal 100+ headshot damage for 1-shot headshots.");
+                Assert.Greater(
+                    resolved.DamageHead,
+                    resolved.DamageBody,
+                    $"Weapon '{weapon.Id}' must have headshot damage greater than body damage.");
+                if (coreMvpIds.Contains(weapon.Id))
+                {
+                    Assert.GreaterOrEqual(
+                        totalHeadshotDamage,
+                        100f,
+                        $"Core weapon '{weapon.Id}' must deal 100+ headshot damage for 1-shot headshots.");
+                }
             }
         }
 

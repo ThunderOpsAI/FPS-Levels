@@ -1,0 +1,376 @@
+[
+  {
+    "id": "att_opt_reflex_dot",
+    "tris": 404,
+    "non_manifold": 0,
+    "dims": [
+      0.0347,
+      0.052,
+      0.0495
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_opt_reflex_dot.fbx"
+  },
+  {
+    "id": "optic_holo_reflex",
+    "tris": 412,
+    "non_manifold": 0,
+    "dims": [
+      0.052,
+      0.076,
+      0.0575
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\optic_holo_reflex.fbx"
+  },
+  {
+    "id": "optic_recon_25x",
+    "tris": 500,
+    "non_manifold": 0,
+    "dims": [
+      0.048,
+      0.111,
+      0.0685
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\optic_recon_25x.fbx"
+  },
+  {
+    "id": "att_opt_lpvo_6x",
+    "tris": 756,
+    "non_manifold": 0,
+    "dims": [
+      0.0534,
+      0.2315,
+      0.0635
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_opt_lpvo_6x.fbx"
+  },
+  {
+    "id": "att_opt_sniper_10x",
+    "tris": 820,
+    "non_manifold": 0,
+    "dims": [
+      0.063,
+      0.3355,
+      0.0795
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_opt_sniper_10x.fbx"
+  },
+  {
+    "id": "optic_thermal_threat",
+    "tris": 420,
+    "non_manifold": 0,
+    "dims": [
+      0.066,
+      0.155,
+      0.0715
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\optic_thermal_threat.fbx"
+  },
+  {
+    "id": "att_opt_canted_iron",
+    "tris": 280,
+    "non_manifold": 0,
+    "dims": [
+      0.0601,
+      0.036,
+      0.0562
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_opt_canted_iron.fbx"
+  },
+  {
+    "id": "barrel_suppressor",
+    "tris": 752,
+    "non_manifold": 0,
+    "dims": [
+      0.04,
+      0.186,
+      0.04
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\barrel_suppressor.fbx"
+  },
+  {
+    "id": "att_brl_suppressor_hex",
+    "tris": 184,
+    "non_manifold": 0,
+    "dims": [
+      0.04,
+      0.191,
+      0.044
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_brl_suppressor_hex.fbx"
+  },
+  {
+    "id": "att_brl_compensator",
+    "tris": 256,
+    "non_manifold": 0,
+    "dims": [
+      0.028,
+      0.069,
+      0.031
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_brl_compensator.fbx"
+  },
+  {
+    "id": "att_brl_muzzle_brake",
+    "tris": 332,
+    "non_manifold": 0,
+    "dims": [
+      0.038,
+      0.078,
+      0.028
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_brl_muzzle_brake.fbx"
+  },
+  {
+    "id": "att_brl_flash_hider",
+    "tris": 256,
+    "non_manifold": 0,
+    "dims": [
+      0.0295,
+      0.066,
+      0.0293
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_brl_flash_hider.fbx"
+  },
+  {
+    "id": "barrel_rifled_choke",
+    "tris": 188,
+    "non_manifold": 0,
+    "dims": [
+      0.039,
+      0.104,
+      0.039
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\barrel_rifled_choke.fbx"
+  },
+  {
+    "id": "barrel_accelerator",
+    "tris": 796,
+    "non_manifold": 0,
+    "dims": [
+      0.04,
+      0.28,
+      0.042
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\barrel_accelerator.fbx"
+  },
+  {
+    "id": "att_brl_short_cqb",
+    "tris": 344,
+    "non_manifold": 0,
+    "dims": [
+      0.036,
+      0.14,
+      0.036
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_brl_short_cqb.fbx"
+  },
+  {
+    "id": "att_grp_vertical_foregrip",
+    "tris": 484,
+    "non_manifold": 0,
+    "dims": [
+      0.0392,
+      0.042,
+      0.1105
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_grp_vertical_foregrip.fbx"
+  },
+  {
+    "id": "att_grp_angled_foregrip",
+    "tris": 224,
+    "non_manifold": 0,
+    "dims": [
+      0.0337,
+      0.1071,
+      0.0615
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_grp_angled_foregrip.fbx"
+  },
+  {
+    "id": "att_grp_stubby_grip",
+    "tris": 332,
+    "non_manifold": 0,
+    "dims": [
+      0.04,
+      0.04,
+      0.0625
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_grp_stubby_grip.fbx"
+  },
+  {
+    "id": "att_grp_bipod_folded",
+    "tris": 404,
+    "non_manifold": 0,
+    "dims": [
+      0.05,
+      0.203,
+      0.0305
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_grp_bipod_folded.fbx"
+  },
+  {
+    "id": "att_grp_laser_peq",
+    "tris": 284,
+    "non_manifold": 0,
+    "dims": [
+      0.052,
+      0.093,
+      0.0365
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_grp_laser_peq.fbx"
+  },
+  {
+    "id": "att_grp_tac_flashlight",
+    "tris": 356,
+    "non_manifold": 0,
+    "dims": [
+      0.0387,
+      0.134,
+      0.0435
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_grp_tac_flashlight.fbx"
+  },
+  {
+    "id": "att_grp_underbarrel_gl",
+    "tris": 316,
+    "non_manifold": 0,
+    "dims": [
+      0.046,
+      0.23,
+      0.0715
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_grp_underbarrel_gl.fbx"
+  },
+  {
+    "id": "att_mag_extended_45",
+    "tris": 240,
+    "non_manifold": 0,
+    "dims": [
+      0.029,
+      0.1114,
+      0.2287
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_mag_extended_45.fbx"
+  },
+  {
+    "id": "mag_extended_drum",
+    "tris": 304,
+    "non_manifold": 0,
+    "dims": [
+      0.216,
+      0.064,
+      0.137
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\mag_extended_drum.fbx"
+  },
+  {
+    "id": "mag_speed_pull",
+    "tris": 252,
+    "non_manifold": 0,
+    "dims": [
+      0.028,
+      0.066,
+      0.1835
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\mag_speed_pull.fbx"
+  },
+  {
+    "id": "mag_heat_vent",
+    "tris": 300,
+    "non_manifold": 0,
+    "dims": [
+      0.033,
+      0.066,
+      0.144
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\mag_heat_vent.fbx"
+  },
+  {
+    "id": "att_mag_coupled",
+    "tris": 240,
+    "non_manifold": 0,
+    "dims": [
+      0.068,
+      0.06,
+      0.144
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_mag_coupled.fbx"
+  },
+  {
+    "id": "att_mag_battery_cell",
+    "tris": 180,
+    "non_manifold": 0,
+    "dims": [
+      0.042,
+      0.082,
+      0.124
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_mag_battery_cell.fbx"
+  },
+  {
+    "id": "att_stk_skeleton",
+    "tris": 300,
+    "non_manifold": 0,
+    "dims": [
+      0.032,
+      0.247,
+      0.118
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_stk_skeleton.fbx"
+  },
+  {
+    "id": "att_stk_heavy_cheek",
+    "tris": 240,
+    "non_manifold": 0,
+    "dims": [
+      0.04,
+      0.254,
+      0.14
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_stk_heavy_cheek.fbx"
+  },
+  {
+    "id": "att_stk_collapsed_wire",
+    "tris": 224,
+    "non_manifold": 0,
+    "dims": [
+      0.0417,
+      0.206,
+      0.096
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_stk_collapsed_wire.fbx"
+  },
+  {
+    "id": "att_sig_cryo_coil",
+    "tris": 692,
+    "non_manifold": 0,
+    "dims": [
+      0.06,
+      0.12,
+      0.06
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_sig_cryo_coil.fbx"
+  },
+  {
+    "id": "att_sig_arc_capacitor",
+    "tris": 248,
+    "non_manifold": 0,
+    "dims": [
+      0.04,
+      0.136,
+      0.051
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_sig_arc_capacitor.fbx"
+  },
+  {
+    "id": "att_sig_emp_core",
+    "tris": 348,
+    "non_manifold": 0,
+    "dims": [
+      0.064,
+      0.082,
+      0.06
+    ],
+    "fbx": "C:\\Users\\james\\Documents\\Workspace\\01_Projects\\android-games\\games\\fps-levels\\Assets\\Art\\Attachments\\att_sig_emp_core.fbx"
+  }
+]

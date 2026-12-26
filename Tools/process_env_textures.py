@@ -23,7 +23,32 @@ MATERIAL_PROFILES = {
     "tex_hazard_stripes": (0.55, 0.25, 0.52, 2.5),
     "tex_rubber_floor": (0.0, 0.18, 0.38, 2.8),
     "tex_grip_panel": (0.65, 0.35, 0.60, 2.5),
+    # P1 Round 3 — present in Raw/
+    "tex_cables_conduit_trim": (0.55, 0.25, 0.55, 3.2),
+    "tex_dirt_gravel_ground": (0.0, 0.06, 0.18, 3.4),
+    # P1 Round 3 — PENDING hooks (drop raw PNG into Raw/ and re-run)
+    "tex_wood_planks_weathered": (0.0, 0.10, 0.24, 3.0),
+    "tex_wood_plywood_osb": (0.0, 0.08, 0.20, 2.6),
+    "tex_concrete_bunker_ribbed": (0.0, 0.12, 0.28, 3.4),
+    "tex_concrete_cracked_asphalt": (0.0, 0.08, 0.22, 3.2),
+    "tex_corrugated_metal_rusted": (0.68, 0.20, 0.45, 3.3),
+    "tex_painted_plaster_scuffed": (0.0, 0.10, 0.25, 2.4),
+    "tex_brick_industrial": (0.0, 0.08, 0.20, 3.5),
+    "tex_reinforced_glass_wired": (0.15, 0.72, 0.90, 2.2),
 }
+
+ROUND3_IDS = (
+    "tex_cables_conduit_trim",
+    "tex_dirt_gravel_ground",
+    "tex_wood_planks_weathered",
+    "tex_wood_plywood_osb",
+    "tex_concrete_bunker_ribbed",
+    "tex_concrete_cracked_asphalt",
+    "tex_corrugated_metal_rusted",
+    "tex_painted_plaster_scuffed",
+    "tex_brick_industrial",
+    "tex_reinforced_glass_wired",
+)
 
 
 def make_seamless(arr: np.ndarray, margin: int = 32, threshold: float = 12.0) -> tuple[np.ndarray, float]:
@@ -132,9 +157,32 @@ def main() -> None:
         gy = (idx // 3) * 512
         sheet.paste(tile, (gx, gy))
 
-    sheet_path = REVIEW_DIR / "env_textures_2x2_contact_sheet.png"
-    sheet.save(sheet_path, optimize=True)
-    print(f"Contact sheet saved: {sheet_path}")
+    # Save round 3 tiling sheet for the new textures (leave original 9-texture sheet intact)
+    round3_tiles = []
+    for rid in ROUND3_IDS:
+        bp = OUT_DIR / f"{rid}_BaseMap.png"
+        if not bp.is_file():
+            print(f"PENDING  {rid} (raw PNG missing)")
+            continue
+        small = Image.open(bp).convert("RGB").resize((256, 256), Image.Resampling.BILINEAR)
+        cell = Image.new("RGB", (512, 512))
+        cell.paste(small, (0, 0))
+        cell.paste(small, (256, 0))
+        cell.paste(small, (0, 256))
+        cell.paste(small, (256, 256))
+        draw = ImageDraw.Draw(cell)
+        draw.rectangle([0, 0, 512, 24], fill=(15, 18, 24))
+        draw.text((8, 6), f"{rid} (2x2 seamless)", fill=(0, 230, 255))
+        round3_tiles.append(cell)
+    if round3_tiles:
+        cols = min(2, len(round3_tiles))
+        rows = (len(round3_tiles) + cols - 1) // cols
+        r3_sheet = Image.new("RGB", (cols * 512, rows * 512), (12, 14, 18))
+        for idx, tile in enumerate(round3_tiles):
+            r3_sheet.paste(tile, ((idx % cols) * 512, (idx // cols) * 512))
+        r3_path = REVIEW_DIR / "env_textures_round3_tiling.png"
+        r3_sheet.save(r3_path, optimize=True)
+        print(f"Round 3 tiling sheet saved: {r3_path} ({len(round3_tiles)} processed)")
 
 
 if __name__ == "__main__":

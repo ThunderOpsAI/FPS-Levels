@@ -107,3 +107,62 @@ Operators not listed above have no pipeline state yet. Concept slot numbers: 00 
 | `vfx_smoke_puff` | `image (34).png` | [x] | [x] | [x] | [x] | 512x512 RGBA, Clamp, AlphaIsTransparency, Android ASTC_6x6 (`Assets/Art/VFX/Textures/vfx_smoke_puff.png`). URP Particles/Unlit Alpha material synced to `Assets/Art/VFX/Materials/M_vfx_smoke_puff.mat` and `Assets/Resources/VFX/M_vfx_smoke_puff.mat` via `VfxSpriteImporter.ImportAll` (Unity 6000.0.85f2 batchmode, 0 errors); PlayMode UNVERIFIED. |
 | `vfx_spark` | `image (35).png` | [x] | [x] | [x] | [x] | 512x512 RGBA, Clamp, AlphaIsTransparency, Android ASTC_6x6 (`Assets/Art/VFX/Textures/vfx_spark.png`). URP Particles/Unlit Additive material synced to `Assets/Art/VFX/Materials/M_vfx_spark.mat` and `Assets/Resources/VFX/M_vfx_spark.mat` via `VfxSpriteImporter.ImportAll` (Unity 6000.0.85f2 batchmode, 0 errors); PlayMode UNVERIFIED. |
 | `vfx_scorch_decal` | `image (36).png` | [x] | [x] | [x] | [x] | 512x512 RGBA, Clamp, AlphaIsTransparency, Android ASTC_6x6 (`Assets/Art/VFX/Textures/vfx_scorch_decal.png`). URP Unlit Alpha decal material synced to `Assets/Art/VFX/Materials/M_vfx_scorch_decal.mat` and `Assets/Resources/VFX/M_vfx_scorch_decal.mat` via `VfxSpriteImporter.ImportAll` (Unity 6000.0.85f2 batchmode, 0 errors); PlayMode UNVERIFIED. |
+
+## P1 Round 3 — Phase 0 Staging & Phase 1 FP Arms (Gate 1)
+| Asset | Source | Stage | Evidence |
+|---|---|---|---|
+| `fp_arms` | `fp_arms_source.fbx` (Mixamo `SWAT GUY`) | Cleaned / Reduced / Textured (Awaiting Gate 1) | `Assets/Art/Characters/FPArms/fp_arms.fbx` (8,252 tris / 12,000 budget, 44 forearm/hand/finger bones, 92 non-manifold edges from wrist straps, 2048px `fp_arms_BaseMap`/`_Mask`/`_Normal`, renders in `Assets/Art/Characters/FPArms/_review/fp_arms_{open_pose,fist_pose,both_wide}.png`). Unity import/prefab PENDING Phase 7. |
+| Core Mixamo clips (10) | `Downloads\anim_*.fbx` | Staged (copied) | `Assets/Art/Characters/Animations/anim_*.fbx` (originals preserved in Downloads). Humanoid retarget PENDING Phase 8. |
+| Death variations (5) | `Downloads\Ch15_nonPBR@{Dying,Dying (1),Dying Backwards,Death From Right,Death From Front Headshot}.fbx` | Staged (copied) | `Assets/Art/Characters/Animations/anim_death_*.fbx` (`anim_death_headshot.fbx` is 109.94 MB With Skin — strip mesh on import/Phase 8). |
+| Bonus Mixamo clips (8) | `Downloads\Ch15_nonPBR@*.fbx` | Staged (copied) | `Assets/Art/Characters/Animations/Bonus/anim_bonus_*.fbx` (`react_large_gut`, `stabbing`, `stabbing_1` are ~110 MB With Skin — strip mesh on import/Phase 8). |
+| Environment textures (2 raw) | `tex_cables_conduit_trim.png`, `tex_dirt_gravel_ground.png` | Staged (copied to `Raw/`) | `Assets/Art/Environment/Textures/Raw/`. 8 textures STILL MISSING/PENDING (`tex_wood_planks_weathered`, `tex_wood_plywood_osb`, `tex_concrete_bunker_ribbed`, `tex_concrete_cracked_asphalt`, `tex_corrugated_metal_rusted`, `tex_painted_plaster_scuffed`, `tex_brick_industrial`, `tex_reinforced_glass_wired`). |
+| Audio SFX (39 files) | Freesound CC0 (17) + Kenney CC0 ZIPs (22) | Processed (44.1 kHz mono, -1 dB); 4 oversized clips trimmed | `Assets/Audio/SFX/` + `_sfx_manifest.json` (`Tools/process_audio_sfx.py` + `Tools/trim_oversized_sfx.py`): `sfx_drone_uav_loop.ogg` 911.749s (7,586,911 B) → **8.0s (75,522 B)** seamless loop; `sfx_reload_pistol.wav` 43.589s (3,844,574 B) → **2.022s (178,386 B)**; `sfx_dryfire_pistol.wav` 37.668s (3,322,380 B) → **0.2s (17,684 B)**; `sfx_dryfire_trigger.wav` 9.643s (850,592 B) → **0.277s (24,446 B)**. Real firearm gunshots PENDING (`sfx_fire_temp_*.wav` are TEMP). |
+
+## P1 Round 3 — Phases 2, 3, 5, 6 (Assets Built, Unity Import Pending Phase 7)
+| Asset / Group | Source / Script | Stage | Evidence |
+|---|---|---|---|
+| `trv_zipline_kit` | `Tools/generate_modular_arena_kit_batch3.py --only trv_zipline_kit` | Exported FBX (Unity import PENDING) | `Assets/Art/Environment/Models/trv_zipline_kit.fbx` — separate meshes `ZiplinePost` (300 tris) + `ZiplineTrolley` (332 tris) = **632 tris** (budget 3,000), **0 non-manifold**. Preview: `Assets/Art/Environment/_review/trv_zipline_kit_review.png`. |
+| `tex_cables_conduit_trim` | `Tools/process_env_textures.py` | Processed 1024px seamless (Unity import PENDING) | `Assets/Art/Environment/Textures/tex_cables_conduit_trim_{BaseMap,Normal,MetallicSmoothness}.png` (`seam=25.0` blended). Tiling sheet: `Assets/Art/Environment/Textures/_review/env_textures_round3_tiling.png`. |
+| `tex_dirt_gravel_ground` | `Tools/process_env_textures.py` | Processed 1024px seamless (Unity import PENDING) | `Assets/Art/Environment/Textures/tex_dirt_gravel_ground_{BaseMap,Normal,MetallicSmoothness}.png` (`seam=20.7` blended). Tiling sheet: `Assets/Art/Environment/Textures/_review/env_textures_round3_tiling.png`. |
+| 34 Weapon Attachments | `Tools/generate_attachments.py` | Exported FBXs + contact sheet (Unity import PENDING) | `Assets/Art/Attachments/*.fbx` (34 parts, `180–820 tris` each, **0 non-manifold** across all 34). Contact sheet: `Assets/Art/Attachments/_review/attachments_contact_sheet.png`; report: `attachments_report.json`. Note: `att_mag_extended_45` curve segments can be smoothed if desired. |
+| 4 Modular Buildings | `Tools/generate_buildings.py` | Exported FBXs w/ separate colliders (Unity import PENDING; NOT placed in levels) | `Assets/Art/Environment/Buildings/bld_{guardhouse_checkpoint (204t, 5 cols), maintenance_shed (232t, 6 cols), comms_relay_shack (308t, 4 cols), med_bay_bunker (288t, 5 cols)}.fbx` — **0 non-manifold** across all 4. Report: `buildings_report.json`. |
+
+## P1 Round 3 — Phase 4: 8 New Weapons (Art Only — Awaiting Gate 4 Review)
+| Weapon ID | Orientation | Tris | Non-Manifold | Dims (m) | Tex | Status |
+|---|---|---|---|---|---|---|
+| `wpn_valkyrie_lmg` | Right | `15,000` | `0` | `0.95 × 0.296 × 0.134` | `2048` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_valkyrie_lmg.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode UNVERIFIED) |
+| `wpn_spectre_pdw` | Right | `12,000` | `0` | `0.50 × 0.321 × 0.058` | `2048` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_spectre_pdw.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode UNVERIFIED) |
+| `wpn_anvil_battle_rifle` | Right | `15,000` | `0` | `0.88 × 0.201 × 0.067` | `2048` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_anvil_battle_rifle.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode UNVERIFIED) |
+| `wpn_viper_machine_pistol` | Right | `10,000` | `0` | `0.32 × 0.183 × 0.034` | `1024` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_viper_machine_pistol.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode UNVERIFIED) |
+| `wpn_talon_tac_9mm` | Right | `8,000` | `0` | `0.24 × 0.157 × 0.037` | `1024` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_talon_tac_9mm.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode UNVERIFIED) |
+| `wpn_helix_burst_ar` | Left → Flipped 180° | `15,000` | `0` | `0.80 × 0.299 × 0.067` | `2048` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_helix_burst_ar.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode/`+Z` muzzle UNVERIFIED) |
+| `wpn_vortex_auto_shotgun` | Left → Flipped 180° | `15,000` | `0` | `0.85 × 0.199 × 0.143` | `2048` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_vortex_auto_shotgun.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode/`+Z` muzzle UNVERIFIED) |
+| `wpn_obsidian_amr` | Left → Flipped 180° | `18,000` | `0` | `1.15 × 0.213 × 0.088` | `2048` | **Imported & Prefabbed** (`Assets/Resources/Weapons/wpn_obsidian_amr.prefab`; `ImportHandheldAssets` 49/49 OK, `FPS.Tests.Art.Editor` 16/16; PlayMode/`+Z` muzzle UNVERIFIED) |
+
+Contact sheet: `Assets/Art/Weapons/3D weapon assets/_review/wpn_round3_contact_sheet.png`. Hunyuan3D-2 outputs are **PROTOTYPE** pending licence review (Australia only).
+
+## P1 Round 3 — Phases 7 & 8 Verification (2026-12-26)
+- **Phase 7 Import (`AssetImportSetup.ImportAllRound3Assets`, exit 0):**
+  - `Assets/Resources/Characters/fp_arms.prefab`
+  - `Assets/Resources/Environment/trv_zipline_kit.prefab`
+  - `Assets/Resources/Attachments/*.prefab` (34 prefabs, shared `M_Attachments_Shared.mat`)
+  - `Assets/Resources/Environment/bld_*.prefab` (4 prefabs with separate disabled-renderer `BoxCollider` children)
+- **Phase 7 Weapons (`AssetImportSetup.ImportHandheldAssets`, exit 0):** 49/49 assets imported/prefabbed into `Assets/Resources/Weapons|Equipment|Enemies/`.
+- **Phase 8 Mixamo Humanoid (`MixamoAnimationSetup.ConfigureAll`, exit 0):** `configured=23 validHuman=23` (10 core + 5 death + 8 bonus; materials stripped on With-Skin FBXs).
+- **Phase 8 Code:** `PooledSfxPlayer.cs` (`FPS.View.Feel`), `PooledVfxPlayer.cs` (`FPS.View.Integration`, loads all 4 `M_vfx_*`), `fp_arms` + pose state hooks in `FirstPersonWeaponViewmodel.cs`, HUD labels updated to `"TETHER DRONE"` / `"VECTOR DASH"` in `ArenaTouchControls.cs`.
+- **EditMode Tests (Unity 6000.0.85f2 batchmode, 76/76 PASSED, 0 failed):**
+  - `FPS.Tests.Art.Editor`: **16 / 16 PASSED**
+  - `FPS.Tests.FeelAndUi.Editor`: **16 / 16 PASSED**
+  - `FPS.Tests.Integration.Editor`: **44 / 44 PASSED**
+
+## P1 Round 3 — Phase 9 Gameplay Wiring (2026-12-26)
+- `ModSlotType` extended with `Underbarrel` & `Stock` (`Assets/Scripts/Core/Models/WeaponModels.cs`).
+- `DefaultCatalogRegistry.cs`: added **8 new weapons** (total `14`, `wpn_talon_tac_9mm` kept distinct from `Kestrel .44`), **25 new attachment mods** (all **34/34** load from `Resources/Attachments/`), and **5 operator pickups** (`pickup_glide_wing` 6s, `pickup_exo_legs` 3m, `pickup_grip_boots` 3s, `pickup_recon_uav` 12m/8s, `pickup_overdrive_cell` 2 charges).
+- `FirstPersonWeaponViewmodel.cs`: added `FirearmIds` + `WeaponAdsConfigs` for all 8 new weapons and `LoadAttachmentPrefab(string)`.
+- `Level1ContentTable.cs`: placed all **4 modular buildings** (`bld_guardhouse_checkpoint`, `bld_maintenance_shed`, `bld_comms_relay_shack`, `bld_med_bay_bunker`) with edge offsets.
+- `Phase9Round3Tests.cs`: added 4 EditMode verification tests; updated `IntegrationSmokeTests.cs:86` weapon count (`6` → `14`).
+- **Final EditMode Tests (Unity 6000.0.85f2 batchmode — 80 / 80 PASSED, 0 failed):**
+  - `FPS.Tests.Art.Editor`: **16 / 16 PASSED**
+  - `FPS.Tests.FeelAndUi.Editor`: **16 / 16 PASSED**
+  - `FPS.Tests.Integration.Editor`: **48 / 48 PASSED** (includes `Phase9Round3Tests` 4/4)
+- **PlayMode / Android Device Perf:** UNVERIFIED.
