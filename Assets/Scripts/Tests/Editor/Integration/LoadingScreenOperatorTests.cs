@@ -132,6 +132,23 @@ namespace FPS.Tests.Integration
         }
 
         [Test]
+        public void LoadingScreenOverlay_HangarHubTitle_DoesNotShowStoryBreachObjective()
+        {
+            var canvasGo = new GameObject("TestHangarLoadingCanvas", typeof(Canvas), typeof(LoadingScreenOverlay));
+            LoadingScreenOverlay overlay = canvasGo.GetComponent<LoadingScreenOverlay>();
+
+            overlay.Show("RETURNING TO HANGAR HUB", 0.5f, 0, "op_vanguard", "wpn_ar9_pulse", "VANGUARD COMMAND  //  2046", false, null);
+
+            Assert.AreEqual(LoadingReconMapMode.HangarHub, overlay.DisplayedMapMode);
+            var brief = GameObject.Find("ObjectiveBrief")?.GetComponent<TMPro.TMP_Text>();
+            Assert.IsNotNull(brief);
+            Assert.That(brief.text, Does.Not.Contain("Breach Entry Trench"));
+            Assert.That(brief.text, Does.Contain("Hangar Lobby"));
+
+            Object.DestroyImmediate(canvasGo);
+        }
+
+        [Test]
         public void MatchmakingQueueOverlay_IsOpaque_TintsOperatorAccentAndCleansUpOnDestroy()
         {
             MatchmakingQueueOverlay overlay = MatchmakingQueueOverlay.StartSearch(

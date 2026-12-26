@@ -26,11 +26,18 @@ namespace VanguardBreach.View.Integration
         private readonly List<Vector3> _capturePoints = new List<Vector3>();
         private readonly List<Vector3> _storyCheckpoints = new List<Vector3>();
         private readonly List<Renderer> _storyCheckpointRenderers = new List<Renderer>();
+        private readonly List<Material> _checkpointArchMaterials = new List<Material>();
         private readonly List<Vector3> _storyAmbushPositions = new List<Vector3>();
         private readonly List<Vector3> _patrolWaypoints = new List<Vector3>();
+        private Level1EncounterDirector _encounterDirector;
+        private Level1AtmosphereTransitioner _atmosphereTransitioner;
+        private Level1ExtractionDropshipProp _dropshipProp;
         private OperatorRegistry _operators;
         private GameMode _mode;
+        private int _storyMissionIndex;
+        private float _effectiveArenaHalfSize = 36f;
         private Material _reachedCheckpointMaterial;
+        private int _totalBotSpawnSerial;
 
         public IReadOnlyList<BotRuntime> Bots => _bots;
         public IReadOnlyList<Vector3> AlphaSpawns => _alphaSpawns;
@@ -56,18 +63,21 @@ namespace VanguardBreach.View.Integration
 
         private void BuildArenaLayout()
         {
-            int storyMissionIndex = PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0);
-            float effectiveHalfSize = (_mode == GameMode.Story && storyMissionIndex == 0)
+            _storyMissionIndex = PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0);
+            _effectiveArenaHalfSize = (_mode == GameMode.Story && _storyMissionIndex == 0)
                 ? LevelOneLayoutBlueprint.HalfSizeMeters
                 : arenaHalfSize;
-            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(effectiveHalfSize, _mode, storyMissionIndex);
+            ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(_effectiveArenaHalfSize, _mode, _storyMissionIndex);
             _alphaSpawns.AddRange(built.AlphaSpawns);
             _bravoSpawns.AddRange(built.BravoSpawns);
             _capturePoints.AddRange(built.CapturePoints);
             _storyCheckpoints.AddRange(built.StoryCheckpoints);
             _storyCheckpointRenderers.AddRange(built.StoryCheckpointRenderers);
+            _checkpointArchMaterials.AddRange(built.CheckpointArchMaterials);
+            _dropshipProp = built.DropshipProp;
             _storyAmbushPositions.AddRange(built.StoryAmbushPositions);
             _patrolWaypoints.AddRange(built.PatrolWaypoints);
+            _atmosphereTransitioner = UnityEngine.Object.FindFirstObjectByType<Level1AtmosphereTransitioner>();
         }
 
         public void MarkStoryCheckpointReached(int index)
@@ -84,19 +94,37 @@ namespace VanguardBreach.View.Integration
                 _storyCheckpointRenderers[index].sharedMaterial = _reachedCheckpointMaterial;
             }
 
+            if (index >= 0 && index < _checkpointArchMaterials.Count && _checkpointArchMaterials[index] != null)
+            {
+                Color emerald = new Color(0.18f, 0.96f, 0.54f, 0.45f);
+                Material archMat = _checkpointArchMaterials[index];
+                archMat.color = emerald;
+                if (archMat.HasProperty(TacticalShaderIds.TeamColor)) archMat.SetColor(TacticalShaderIds.TeamColor, emerald);
+                if (archMat.HasProperty(TacticalShaderIds.BaseColor)) archMat.SetColor(TacticalShaderIds.BaseColor, emerald);
+            }
+
             if (_mode == GameMode.Story)
             {
-                Level1Sector sector = index switch
+                Level1Sector sector = TacticalArenaLightingHelper.MapStorySectorIndexToLighting(index + 1);
+                if (_atmosphereTransitioner != null)
                 {
-                    0 => Level1Sector.CargoYard,
-                    1 => Level1Sector.CargoYard,
-                    2 => Level1Sector.ReactorConduit,
-                    3 => Level1Sector.ReactorConduit,
-                    _ => Level1Sector.ExtractionOverlook
-                };
+                    _atmosphereTransitioner.TransitionToSector(sector, Level1AtmosphereTransitioner.DefaultTransitionDurationSec);
+                }
+                else
+                {
+                    Light dirLight = UnityEngine.Object.FindFirstObjectByType<Light>();
+                    TacticalArenaLightingHelper.ApplyLevel1SectorLighting(sector, dirLight);
+                }
 
-                Light dirLight = UnityEngine.Object.FindFirstObjectByType<Light>();
-                TacticalArenaLightingHelper.ApplyLevel1SectorLighting(sector, dirLight);
+                if (_storyMissionIndex == 0 && _encounterDirector != null)
+                {
+                    _encounterDirector.SpawnSectorWave(index + 2, SpawnStagedStoryBot, CountLiveBots, RecycleDeadOrOldestBot);
+                }
+
+                if (index >= 4 && _dropshipProp != null)
+                {
+                    _dropshipProp.ActivateExtractionFinale();
+                }
             }
         }
 
@@ -104,7 +132,12 @@ namespace VanguardBreach.View.Integration
         {
             DemoteExistingSceneCameras();
 
-            if (_mode == GameMode.Story)
+            if (_mode == GameMode.Story && _storyMissionIndex == 0)
+            {
+                _encounterDirector = new Level1EncounterDirector();
+                _encounterDirector.SpawnInitialWaves(SpawnStagedStoryBot, CountLiveBots, RecycleDeadOrOldestBot);
+            }
+            else if (_mode == GameMode.Story)
             {
                 for (int i = 0; i < _storyAmbushPositions.Count; i++)
                 {
@@ -149,30 +182,101 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        private void AddBot(string name, Vector3 position, TeamId team, int botIndex)
+        private int SpawnStagedStoryBot(int sectorIndex, Vector3 pos, BotArchetypeSpec archetype)
         {
-            GameObject botObj = CreateBot(name, position, team, botIndex);
+            _totalBotSpawnSerial++;
+            string name = $"BOT_S{sectorIndex + 1}_{archetype.RoleLabel}_{_totalBotSpawnSerial}";
+            AddBot(name, pos, TeamId.Bravo, _totalBotSpawnSerial, archetype.OperatorId, archetype.WeaponId);
+            return _totalBotSpawnSerial;
+        }
+
+        private int CountLiveBots()
+        {
+            int alive = 0;
+            for (int i = 0; i < _bots.Count; i++)
+            {
+                if (_bots[i].Instance == null) continue;
+                BotCombatant c = i < _botNav.Count ? _botNav[i].Combatant : null;
+                if (c == null || c.IsAlive)
+                {
+                    alive++;
+                }
+            }
+            return alive;
+        }
+
+        private void RecycleDeadOrOldestBot()
+        {
+            int victimIdx = -1;
+            for (int i = 0; i < _bots.Count; i++)
+            {
+                BotCombatant c = i < _botNav.Count ? _botNav[i].Combatant : null;
+                if (_bots[i].Instance != null && c != null && !c.IsAlive)
+                {
+                    victimIdx = i;
+                    break;
+                }
+            }
+
+            if (victimIdx < 0 && _bots.Count > 0)
+            {
+                victimIdx = 0;
+            }
+
+            if (victimIdx >= 0)
+            {
+                if (_bots[victimIdx].Instance != null)
+                {
+                    Destroy(_bots[victimIdx].Instance);
+                }
+                _bots.RemoveAt(victimIdx);
+                if (victimIdx < _botNav.Count)
+                {
+                    _botNav.RemoveAt(victimIdx);
+                }
+            }
+        }
+
+        private void AddBot(string name, Vector3 position, TeamId team, int botIndex, string operatorIdOverride = null, string weaponIdOverride = null)
+        {
+            GameObject botObj = CreateBot(name, position, team, botIndex, operatorIdOverride, weaponIdOverride);
             var runtime = new BotRuntime(botObj, team);
             _bots.Add(runtime);
             _botNav.Add(new BotNavState
             {
                 Combatant = botObj.GetComponent<BotCombatant>(),
                 WaypointIndex = botIndex % Mathf.Max(1, _patrolWaypoints.Count),
-                RetargetAt = Time.time + Random.Range(1.5f, 4.0f)
+                RetargetAt = Time.time + Random.Range(1.5f, 4.0f),
+                SectorAnchor = botObj.transform.position
             });
         }
 
-        private GameObject CreateBot(string name, Vector3 position, TeamId team, int botIndex)
+        private GameObject CreateBot(string name, Vector3 position, TeamId team, int botIndex, string operatorIdOverride = null, string weaponIdOverride = null)
         {
-            Vector3 groundedPosition = GroundBotPosition(position);
+            Vector3 groundedPosition = ResolveSafeSpawnPosition(position);
             TeamAffiliation affiliation = team == TeamId.Alpha ? TeamAffiliation.Alpha : TeamAffiliation.Bravo;
-            // All bots use the saved op_vanguard prefab (OperatorViewLoader resolves op_vanguard directly or via fallback).
-            string operatorId = team == TeamId.Bravo ? "op_mercenary" : "op_aegis";
+            string requestedOp = !string.IsNullOrEmpty(operatorIdOverride)
+                ? operatorIdOverride
+                : (team == TeamId.Bravo ? "op_mercenary" : "op_aegis");
+
+            System.Func<string, GameObject> customResolver = null;
+            string catalogOpId = requestedOp;
+            if (string.Equals(requestedOp, "op_proxy", System.StringComparison.OrdinalIgnoreCase))
+            {
+                catalogOpId = "op_mercenary";
+                customResolver = _ => Resources.Load<GameObject>("Operators/op_proxy");
+            }
+            else if (!_operators.TryGet(catalogOpId, out _))
+            {
+                catalogOpId = "op_mercenary";
+            }
+
             OperatorCharacterInstance character = OperatorViewLoader.SpawnOperator(
                 _operators,
-                operatorId,
+                catalogOpId,
                 affiliation,
-                worldPosition: groundedPosition);
+                worldPosition: groundedPosition,
+                customPrefabResolver: customResolver);
             GameObject bot = character.gameObject;
             bot.name = name;
 
@@ -186,39 +290,147 @@ namespace VanguardBreach.View.Integration
             BotCombatant combatant = bot.AddComponent<BotCombatant>();
             combatant.Initialize(team, groundedPosition);
 
-            Transform muzzle = AttachBotWeapon(bot, BotWeaponIds[botIndex % BotWeaponIds.Length]);
+            string weaponId = !string.IsNullOrEmpty(weaponIdOverride)
+                ? weaponIdOverride
+                : BotWeaponIds[botIndex % BotWeaponIds.Length];
+            Transform muzzle = AttachBotWeapon(bot, weaponId);
             combatant.SetMuzzleTransform(muzzle);
             return bot;
         }
 
-        private static Vector3 GroundBotPosition(Vector3 position)
+        public const float MaxWalkableSurfaceY = 13.5f;
+        public const float MaxBotStepHeight = 1.25f;
+
+        public static Vector3 GroundBotPosition(Vector3 position)
+        {
+            return GroundBotPosition(position, out _);
+        }
+
+        public static Vector3 GroundBotPosition(Vector3 position, out bool hasSurface)
         {
             Vector3 rayOrigin = position + Vector3.up * 2.5f;
+            if (rayOrigin.y > MaxWalkableSurfaceY)
+            {
+                rayOrigin.y = MaxWalkableSurfaceY;
+            }
+
             RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 8.0f, ~0, QueryTriggerInteraction.Ignore);
-            if (hits == null || hits.Length == 0)
+            if (hits != null && hits.Length > 0)
             {
-                return position;
+                System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    if (IsValidWalkableHit(hits[i]))
+                    {
+                        hasSurface = true;
+                        return new Vector3(position.x, hits[i].point.y, position.z);
+                    }
+                }
             }
 
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-            for (int i = 0; i < hits.Length; i++)
-            {
-                Collider col = hits[i].collider;
-                if (col == null)
-                {
-                    continue;
-                }
-
-                Transform root = col.transform.root;
-                if (root != null && (root.name == "Local_Player" || root.GetComponent<BotCombatant>() != null))
-                {
-                    continue;
-                }
-
-                return new Vector3(position.x, hits[i].point.y, position.z);
-            }
-
+            hasSurface = false;
             return position;
+        }
+
+        public static Vector3 ResolveSafeSpawnPosition(Vector3 requestedPosition)
+        {
+            Vector3 grounded = GroundBotPosition(requestedPosition, out bool hasSurface);
+            if (hasSurface && Mathf.Abs(grounded.y - requestedPosition.y) <= 2.5f && grounded.y < MaxWalkableSurfaceY)
+            {
+                return grounded;
+            }
+
+            // Fallback: cast down from mid-ceiling height to land on the nearest real floor/deck below.
+            Vector3 highOrigin = new Vector3(requestedPosition.x, 12.5f, requestedPosition.z);
+            RaycastHit[] hits = Physics.RaycastAll(highOrigin, Vector3.down, 18.0f, ~0, QueryTriggerInteraction.Ignore);
+            if (hits != null && hits.Length > 0)
+            {
+                System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    if (IsValidWalkableHit(hits[i]))
+                    {
+                        return new Vector3(requestedPosition.x, hits[i].point.y, requestedPosition.z);
+                    }
+                }
+            }
+
+            return new Vector3(requestedPosition.x, 0f, requestedPosition.z);
+        }
+
+        public static bool TryStepBotOnSurface(
+            Vector3 currentPos,
+            Vector3 candidateNextPos,
+            float maxStepHeight,
+            out Vector3 resolvedPos)
+        {
+            Vector3 grounded = GroundBotPosition(candidateNextPos, out bool hasSurface);
+            if (!hasSurface || grounded.y >= MaxWalkableSurfaceY || Mathf.Abs(grounded.y - currentPos.y) > maxStepHeight)
+            {
+                Vector3 currentGrounded = GroundBotPosition(currentPos, out bool currentHasSurface);
+                resolvedPos = currentHasSurface ? currentGrounded : currentPos;
+                return false;
+            }
+
+            resolvedPos = grounded;
+            return true;
+        }
+
+        private static bool IsValidWalkableHit(in RaycastHit hit)
+        {
+            Collider col = hit.collider;
+            if (col == null || col.isTrigger)
+            {
+                return false;
+            }
+
+            if (hit.point.y >= MaxWalkableSurfaceY)
+            {
+                return false;
+            }
+
+            string colName = col.gameObject.name;
+            if (IsNonWalkableStructureName(colName))
+            {
+                return false;
+            }
+
+            Transform root = col.transform.root;
+            if (root != null)
+            {
+                if (root.name == "Local_Player" || root.GetComponent<BotCombatant>() != null)
+                {
+                    return false;
+                }
+                if (IsNonWalkableStructureName(root.name))
+                {
+                    return false;
+                }
+            }
+
+            Transform parent = col.transform.parent;
+            while (parent != null)
+            {
+                if (IsNonWalkableStructureName(parent.name))
+                {
+                    return false;
+                }
+                parent = parent.parent;
+            }
+
+            return true;
+        }
+
+        private static bool IsNonWalkableStructureName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            return name.StartsWith("L1_OverheadTruss", System.StringComparison.Ordinal)
+                || name.StartsWith("L1_Roof", System.StringComparison.Ordinal)
+                || name.StartsWith("L1_ExteriorVista", System.StringComparison.Ordinal);
         }
 
         public readonly struct BotWeaponGripSpec
@@ -362,7 +574,7 @@ namespace VanguardBreach.View.Integration
                 BotNavState nav = i < _botNav.Count ? _botNav[i] : null;
                 if (nav != null && nav.Combatant != null && !nav.Combatant.IsAlive)
                 {
-                    if (bot.Animator != null)
+                    if (bot.Animator != null && bot.HasSpeedParameter)
                     {
                         bot.Animator.SetFloat("Speed", 0f);
                     }
@@ -386,28 +598,49 @@ namespace VanguardBreach.View.Integration
                 bool moving = toTarget.sqrMagnitude > 0.5f;
                 if (moving)
                 {
+                    Vector3 currentPos = bot.Instance.transform.position;
                     Vector3 desiredDir = toTarget.normalized;
-                    Vector3 steerDir = SteerAroundObstacles(bot.Instance.transform.position, desiredDir, nav);
-                    Vector3 nextPos = bot.Instance.transform.position + steerDir * (botMoveSpeed * Time.deltaTime);
+                    Vector3 steerDir = SteerAroundObstacles(currentPos, desiredDir, nav);
+                    Vector3 nextPos = currentPos + steerDir * (botMoveSpeed * Time.deltaTime);
 
-                    float clamped = arenaHalfSize - 1.5f;
+                    float clamped = _effectiveArenaHalfSize - 1.5f;
                     nextPos.x = Mathf.Clamp(nextPos.x, -clamped, clamped);
                     nextPos.z = Mathf.Clamp(nextPos.z, -clamped, clamped);
 
-                    Vector3 grounded = GroundBotPosition(nextPos);
-                    if (Mathf.Abs(grounded.y - bot.Instance.transform.position.y) <= 1.25f)
+                    if (TryStepBotOnSurface(currentPos, nextPos, MaxBotStepHeight, out Vector3 resolvedPos))
                     {
-                        nextPos.y = grounded.y;
+                        bot.Instance.transform.position = resolvedPos;
+                        bot.Instance.transform.rotation = Quaternion.Slerp(
+                            bot.Instance.transform.rotation,
+                            Quaternion.LookRotation(steerDir),
+                            6f * Time.deltaTime);
                     }
+                    else
+                    {
+                        // Ledge/cliff guard: keep bot grounded on current platform and redirect back toward anchor/next waypoint.
+                        bot.Instance.transform.position = resolvedPos;
+                        if (nav != null)
+                        {
+                            if (_patrolWaypoints.Count > 0)
+                            {
+                                nav.WaypointIndex = (nav.WaypointIndex + 1) % _patrolWaypoints.Count;
+                                nav.RetargetAt = Time.time + 2.5f;
+                            }
 
-                    bot.Instance.transform.position = nextPos;
-                    bot.Instance.transform.rotation = Quaternion.Slerp(
-                        bot.Instance.transform.rotation,
-                        Quaternion.LookRotation(steerDir),
-                        6f * Time.deltaTime);
+                            Vector3 toAnchor = nav.SectorAnchor - currentPos;
+                            toAnchor.y = 0f;
+                            if (toAnchor.sqrMagnitude > 0.25f)
+                            {
+                                bot.Instance.transform.rotation = Quaternion.Slerp(
+                                    bot.Instance.transform.rotation,
+                                    Quaternion.LookRotation(toAnchor.normalized),
+                                    8f * Time.deltaTime);
+                            }
+                        }
+                    }
                 }
 
-                if (bot.Animator != null)
+                if (bot.Animator != null && bot.HasSpeedParameter)
                 {
                     bot.Animator.SetFloat("Speed", moving ? botMoveSpeed : 0f);
                 }
@@ -496,6 +729,27 @@ namespace VanguardBreach.View.Integration
             public BotCombatant Combatant;
             public int WaypointIndex;
             public float RetargetAt;
+            public Vector3 SectorAnchor;
+        }
+
+        public static bool AnimatorHasFloatParameter(Animator animator, string parameterName)
+        {
+            if (animator == null || animator.runtimeAnimatorController == null || string.IsNullOrEmpty(parameterName))
+            {
+                return false;
+            }
+
+            AnimatorControllerParameter[] parameters = animator.parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].type == AnimatorControllerParameterType.Float
+                    && string.Equals(parameters[i].name, parameterName, System.StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public readonly struct BotRuntime
@@ -503,12 +757,14 @@ namespace VanguardBreach.View.Integration
             public GameObject Instance { get; }
             public TeamId Team { get; }
             public Animator Animator { get; }
+            public bool HasSpeedParameter { get; }
 
             public BotRuntime(GameObject instance, TeamId team)
             {
                 Instance = instance;
                 Team = team;
                 Animator = instance != null ? instance.GetComponentInChildren<Animator>() : null;
+                HasSpeedParameter = AnimatorHasFloatParameter(Animator, "Speed");
             }
         }
     }

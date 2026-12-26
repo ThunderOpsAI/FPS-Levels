@@ -429,7 +429,31 @@ namespace VanguardBreach.View.Integration
             _modelMaterials.Clear();
         }
 
+        /// <summary>
+        /// Shared helper converting URP/Lit materials to WebGL-safe WeaponSurface materials
+        /// and applying the operator's accent color onto material slot 1 (or slot 0 fallback).
+        /// Reused by both OperatorShowcasePreview and StudioBootstrap.RefreshHangarHero().
+        /// </summary>
+        public static void ApplyOperatorAccentAndWebSafeMaterials(
+            GameObject root,
+            Color accentColor,
+            List<Material> matBucket = null)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            ConvertUrpLitToWebSafeStatic(root, accentColor, matBucket);
+            ApplyAccentToOperatorSlot(root, accentColor);
+        }
+
         private void ConvertUrpLitToWebSafe(GameObject root, List<Material> matBucket)
+        {
+            ConvertUrpLitToWebSafeStatic(root, _currentAccentColor, matBucket);
+        }
+
+        private static void ConvertUrpLitToWebSafeStatic(GameObject root, Color accentColor, List<Material> matBucket)
         {
             Shader weaponShader = TacticalShaderIds.FindWeaponSurfaceShader();
             if (weaponShader == null || weaponShader.name == TacticalShaderIds.UrpLitFallbackShaderName)
@@ -477,7 +501,7 @@ namespace VanguardBreach.View.Integration
                     webSafeMat.SetColor(TacticalShaderIds.BaseColor, baseColor);
                     webSafeMat.SetFloat(TacticalShaderIds.Metallic, 0.35f);
                     webSafeMat.SetFloat(TacticalShaderIds.Smoothness, 0.48f);
-                    webSafeMat.SetColor(TacticalShaderIds.AccentColor, _currentAccentColor);
+                    webSafeMat.SetColor(TacticalShaderIds.AccentColor, accentColor);
                     webSafeMat.SetFloat(TacticalShaderIds.AccentIntensity, 0.85f);
                     if (src.HasProperty(TacticalShaderIds.BaseMap))
                     {
@@ -489,7 +513,7 @@ namespace VanguardBreach.View.Integration
                     }
 
                     mats[m] = webSafeMat;
-                    matBucket.Add(webSafeMat);
+                    matBucket?.Add(webSafeMat);
                     changed = true;
                 }
 

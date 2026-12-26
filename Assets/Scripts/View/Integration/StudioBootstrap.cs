@@ -276,6 +276,13 @@ namespace VanguardBreach.View.Integration
                     else DestroyImmediate(bodyCols[i]);
                 }
 
+                Color opAccent = new Color(0.18f, 0.78f, 1f, 1f);
+                if (_catalog.TryGetOperator(opId, out OperatorDefinition opDef)
+                    && ColorUtility.TryParseHtmlString(opDef.AccentColorHex, out Color parsedAccent))
+                {
+                    opAccent = parsedAccent;
+                }
+
                 Renderer[] rends = body.GetComponentsInChildren<Renderer>(true);
                 if (rends.Length > 0)
                 {
@@ -283,13 +290,15 @@ namespace VanguardBreach.View.Integration
                     for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
                     if (b.size.y > 0.05f)
                     {
-                        float scale = 1.88f / b.size.y;
+                        float scale = 1.85f / b.size.y;
                         body.transform.localScale *= scale;
                         b = rends[0].bounds;
                         for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
                         body.transform.position += Vector3.up * (_hangarHeroRoot.transform.position.y - b.min.y);
                     }
                 }
+
+                OperatorShowcasePreview.ApplyOperatorAccentAndWebSafeMaterials(body, opAccent);
 
                 GameObject wpnPrefab = Resources.Load<GameObject>("Weapons/" + wpnId);
                 if (wpnPrefab != null)
@@ -308,6 +317,7 @@ namespace VanguardBreach.View.Integration
                         if (Application.isPlaying) Destroy(wCols[i]);
                         else DestroyImmediate(wCols[i]);
                     }
+                    OperatorShowcasePreview.ApplyOperatorAccentAndWebSafeMaterials(wpn, opAccent);
                 }
             }
 

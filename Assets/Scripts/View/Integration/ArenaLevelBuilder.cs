@@ -24,6 +24,10 @@ namespace VanguardBreach.View.Integration
             public readonly List<Renderer> StoryCheckpointRenderers = new List<Renderer>();
             public readonly List<Vector3> StoryAmbushPositions = new List<Vector3>();
             public readonly List<Vector3> PatrolWaypoints = new List<Vector3>();
+            public readonly List<Material> CheckpointArchMaterials = new List<Material>();
+            public Level1ExtractionDropshipProp DropshipProp;
+            public int SharedMaterialCount;
+            public int ExteriorVistaTriangles;
         }
 
         private sealed class Palette
@@ -501,15 +505,33 @@ namespace VanguardBreach.View.Integration
 
             Material frameMat = GetOrCreatePropFrameMaterial();
 
-            // Mechanical mounting housing and crossed industrial clamps
-            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorMountH", node.transform,
-                Vector3.zero, Quaternion.identity, new Vector3(0.76f, 0.16f, 0.16f), frameMat);
-            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorMountV", node.transform,
-                Vector3.zero, Quaternion.identity, new Vector3(0.16f, 0.76f, 0.16f), frameMat);
-            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorClampA", node.transform,
-                Vector3.zero, Quaternion.Euler(0f, 45f, 0f), new Vector3(0.68f, 0.12f, 0.12f), frameMat);
-            CreateVisualPrimitive(PrimitiveType.Cube, "AnchorClampB", node.transform,
-                Vector3.zero, Quaternion.Euler(0f, -45f, 0f), new Vector3(0.68f, 0.12f, 0.12f), frameMat);
+            // Batch-3 mechanical housing visual (colliders disabled) when available
+            GameObject tetherPrefab = Resources.Load<GameObject>("Environment/trv_tether_anchor");
+            if (tetherPrefab != null)
+            {
+                GameObject housing = Object.Instantiate(tetherPrefab, node.transform, false);
+                housing.name = "TetherAnchorHousing";
+                housing.transform.localPosition = Vector3.zero;
+                housing.transform.localRotation = Quaternion.identity;
+                housing.transform.localScale = Vector3.one;
+                Collider[] hCols = housing.GetComponentsInChildren<Collider>(true);
+                for (int c = 0; c < hCols.Length; c++)
+                {
+                    hCols[c].enabled = false;
+                }
+            }
+            else
+            {
+                // Mechanical mounting housing and crossed industrial clamps fallback
+                CreateVisualPrimitive(PrimitiveType.Cube, "AnchorMountH", node.transform,
+                    Vector3.zero, Quaternion.identity, new Vector3(0.76f, 0.16f, 0.16f), frameMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "AnchorMountV", node.transform,
+                    Vector3.zero, Quaternion.identity, new Vector3(0.16f, 0.76f, 0.16f), frameMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "AnchorClampA", node.transform,
+                    Vector3.zero, Quaternion.Euler(0f, 45f, 0f), new Vector3(0.68f, 0.12f, 0.12f), frameMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "AnchorClampB", node.transform,
+                    Vector3.zero, Quaternion.Euler(0f, -45f, 0f), new Vector3(0.68f, 0.12f, 0.12f), frameMat);
+            }
 
             // Glowing cyan energy core
             CreateVisualPrimitive(PrimitiveType.Sphere, "AnchorCore", node.transform,
@@ -944,8 +966,10 @@ namespace VanguardBreach.View.Integration
                     CreateBox(root, $"L1_Col_W_{c + 2}", new Vector3(-half + 1.2f, 8f, offset), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
                     CreateBox(root, $"L1_Col_E_{c + 2}", new Vector3(half - 1.2f, 8f, offset), new Vector3(2.2f, 16f, 2.2f), palette.CoverMat);
                 }
-                CreateBox(root, "L1_OverheadTruss_1", new Vector3(0f, 15.2f, -28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
-                CreateBox(root, "L1_OverheadTruss_2", new Vector3(0f, 15.2f, 28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+                GameObject truss1 = CreateBox(root, "L1_OverheadTruss_1", new Vector3(0f, 15.2f, -28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+                if (truss1.TryGetComponent(out Collider t1Col)) t1Col.enabled = false;
+                GameObject truss2 = CreateBox(root, "L1_OverheadTruss_2", new Vector3(0f, 15.2f, 28f), new Vector3(half * 2f, 1.4f, 1.8f), palette.CoverMat);
+                if (truss2.TryGetComponent(out Collider t2Col)) t2Col.enabled = false;
                 BuildLevelOneRoofAndSupports(root, half, palette);
 
                 // 2. Build 6 Distinct Sectors Across 144m x 144m Facility
@@ -1026,8 +1050,22 @@ namespace VanguardBreach.View.Integration
                     CreateGrappleAnchor(root, "L1_GrappleAnchor_" + i, anchors[i], palette.AnchorMat);
                 }
 
-                // Sector dressing props from Level1ContentTable (non-colliding, shared material)
+                // Sector dressing props from Level1ContentTable (non-colliding except active turrets)
                 Level1SectorDressingBuilder.BuildAllSectors(root, palette.CoverMat);
+
+                // Elevated Overwatch Catwalk Network (Cargo Yard -> Climb Tower -> Conduit Bridge) + Jump Pads
+                BuildOverwatchCatwalkNetwork(root, palette);
+
+                // Phase 3 & 4 enhancements: Batch-3 skins, 6-sector PBR zoning, diegetic signage,
+                // HoloBarrier checkpoint arches, exterior vista, ambient VFX, and Valkyrie-4 dropship.
+                Level1VisualEnhancer.EnhancedLevelRefs enhanced = Level1VisualEnhancer.EnhanceLevelOne(root, half);
+                output.CheckpointArchMaterials.AddRange(enhanced.CheckpointArchMaterials);
+                output.DropshipProp = enhanced.DropshipProp;
+                output.SharedMaterialCount = enhanced.SharedMaterialCount;
+                output.ExteriorVistaTriangles = enhanced.ExteriorVistaTriangles;
+
+                var transitioner = root.gameObject.AddComponent<Level1AtmosphereTransitioner>();
+                transitioner.Initialize(Object.FindFirstObjectByType<Light>(), Level1Sector.EntryTrench);
             }
 
             // 4. Spawns, Patrols, 6 Checkpoints, and 6 Sector Ambush Positions
@@ -1198,6 +1236,125 @@ namespace VanguardBreach.View.Integration
         private static void CreateSupportPillar(Transform root, string name, Vector3 centerPos, float height, Material mat)
         {
             CreateBox(root, name, centerPos, new Vector3(1.1f, height, 1.1f), mat);
+        }
+
+        private static void BuildOverwatchCatwalkNetwork(Transform root, Palette palette)
+        {
+            var catwalkGroup = new GameObject("L1_OverwatchCatwalks").transform;
+            catwalkGroup.SetParent(root, false);
+
+            GameObject deckPrefab = Resources.Load<GameObject>("Environment/env_floor_roof_deck");
+            GameObject railPrefab = Resources.Load<GameObject>("Environment/env_railing_parapet");
+
+            // 1. Cargo Yard Overwatch Balcony overlooking Cargo Yard (-18, 7.8, -44)
+            GameObject balcony = CreateBox(catwalkGroup, "L1_Cargo_OverwatchBalcony",
+                new Vector3(-18f, 7.6f, -44f), new Vector3(10f, 0.4f, 8f), palette.DeckMat);
+            CreateSupportPillar(catwalkGroup, "L1_Overwatch_BalconyPillar_W", new Vector3(-22.2f, 3.7f, -47.2f), 7.4f, palette.WallMat);
+            CreateSupportPillar(catwalkGroup, "L1_Overwatch_BalconyPillar_E", new Vector3(-13.8f, 3.7f, -47.2f), 7.4f, palette.WallMat);
+            CreateSupportPillar(catwalkGroup, "L1_Overwatch_BalconyPillar_NW", new Vector3(-22.2f, 3.7f, -40.8f), 7.4f, palette.WallMat);
+            CreateSupportPillar(catwalkGroup, "L1_Overwatch_BalconyPillar_NE", new Vector3(-13.8f, 3.7f, -40.8f), 7.4f, palette.WallMat);
+
+            SkinWithBatch3Prefab(catwalkGroup, deckPrefab, "L1_Overwatch_BalconyDeckSkin",
+                new Vector3(-18f, 7.81f, -44f), Quaternion.identity, new Vector3(2.4f, 0.2f, 1.9f));
+            // Exposed south & west parapets (keep north-west jump-pad landing zone clear)
+            SkinWithBatch3Prefab(catwalkGroup, railPrefab, "L1_Overwatch_BalconyRail_S",
+                new Vector3(-18f, 7.8f, -47.8f), Quaternion.identity, new Vector3(2.4f, 1.0f, 1.0f));
+            SkinWithBatch3Prefab(catwalkGroup, railPrefab, "L1_Overwatch_BalconyRail_E",
+                new Vector3(-13.2f, 7.8f, -44f), Quaternion.Euler(0f, 90f, 0f), new Vector3(1.8f, 1.0f, 1.0f));
+
+            // 2. Link deck from Balcony (-18, 7.8, -44) to Cargo→Tower catwalk start (-16, 7.8, -36)
+            CreateCatwalkSpan(catwalkGroup, "L1_OverwatchCatwalk_BalconyLink",
+                new Vector3(-18f, 7.6f, -40f), new Vector3(-16f, 7.6f, -35.5f), width: 4.5f, palette.DeckMat, palette.WallMat, deckPrefab, railPrefab,
+                addLeftRail: true, addRightRail: false);
+
+            // 3. Primary Overhead Overwatch Catwalk: Cargo Yard (-16, 7.8, -36) -> Climb Tower Upper Tier (26, 7.8, -30)
+            CreateCatwalkSpan(catwalkGroup, "L1_OverwatchCatwalk_CargoToTower",
+                new Vector3(-16f, 7.6f, -36f), new Vector3(26f, 7.6f, -30f), width: 4.5f, palette.DeckMat, palette.WallMat, deckPrefab, railPrefab,
+                addLeftRail: false, addRightRail: true);
+
+            // 4. Elevated bridge link: Climb Tower Upper Tier (31, 7.8, -24) -> Conduit Bridge SouthDeck (36, 7.8, -14)
+            CreateCatwalkSpan(catwalkGroup, "L1_OverwatchCatwalk_TowerToConduit",
+                new Vector3(31f, 7.6f, -24f), new Vector3(36f, 7.6f, -14f), width: 4.5f, palette.DeckMat, palette.WallMat, deckPrefab, railPrefab,
+                addLeftRail: true, addRightRail: true);
+
+            // 5. Functional Jump Pads launching cleanly above y = 7.8m (gravity = 19f, apex >= 9.4m)
+            CreateJumpPad(catwalkGroup, "L1_JumpPad_CargoToOverwatch",
+                new Vector3(-22f, 0.08f, -32f), new Vector3(2.8f, 19.0f, -8.4f), palette.JumpPadMat);
+            CreateJumpPad(catwalkGroup, "L1_JumpPad_MidToCatwalk",
+                new Vector3(6f, 0.08f, -34f), new Vector3(1.5f, 18.8f, 1.0f), palette.JumpPadMat);
+
+            // Keep static analyzer clear on unused local
+            _ = balcony;
+        }
+
+        private static void CreateCatwalkSpan(
+            Transform parent,
+            string name,
+            Vector3 startCenter,
+            Vector3 endCenter,
+            float width,
+            Material deckMat,
+            Material pillarMat,
+            GameObject deckPrefab,
+            GameObject railPrefab,
+            bool addLeftRail,
+            bool addRightRail)
+        {
+            Vector3 delta = endCenter - startCenter;
+            float length = Mathf.Max(1f, delta.magnitude);
+            Vector3 mid = (startCenter + endCenter) * 0.5f;
+            Quaternion rot = Quaternion.LookRotation(delta.normalized, Vector3.up);
+
+            GameObject deck = CreateBox(parent, name, mid, new Vector3(width, 0.4f, length), deckMat);
+            deck.transform.rotation = rot;
+
+            // Structural support pillars down to ground (y = 0)
+            int pillarCount = Mathf.Max(2, Mathf.FloorToInt(length / 16f) + 1);
+            for (int i = 0; i < pillarCount; i++)
+            {
+                float t = pillarCount == 1 ? 0.5f : i / (float)(pillarCount - 1);
+                Vector3 p = Vector3.Lerp(startCenter, endCenter, t);
+                float pillarHeight = Mathf.Max(1f, p.y - 0.2f);
+                CreateSupportPillar(parent, $"{name}_Pillar_{i}", new Vector3(p.x, pillarHeight * 0.5f, p.z), pillarHeight, pillarMat);
+            }
+
+            SkinWithBatch3Prefab(parent, deckPrefab, name + "_DeckSkin",
+                new Vector3(mid.x, mid.y + 0.21f, mid.z), rot, new Vector3(width / 4f, 0.2f, length / 4f));
+
+            Vector3 right = rot * Vector3.right;
+            if (addLeftRail)
+            {
+                SkinWithBatch3Prefab(parent, railPrefab, name + "_RailL",
+                    mid - right * (width * 0.48f) + Vector3.up * 0.2f,
+                    rot * Quaternion.Euler(0f, 90f, 0f),
+                    new Vector3(Mathf.Max(0.8f, (length * 0.72f) / 4f), 1.0f, 1.0f));
+            }
+            if (addRightRail)
+            {
+                SkinWithBatch3Prefab(parent, railPrefab, name + "_RailR",
+                    mid + right * (width * 0.48f) + Vector3.up * 0.2f,
+                    rot * Quaternion.Euler(0f, 90f, 0f),
+                    new Vector3(Mathf.Max(0.8f, (length * 0.72f) / 4f), 1.0f, 1.0f));
+            }
+        }
+
+        private static void SkinWithBatch3Prefab(
+            Transform parent,
+            GameObject prefab,
+            string instanceName,
+            Vector3 worldPos,
+            Quaternion rot,
+            Vector3 scale)
+        {
+            if (prefab == null) return;
+            GameObject go = Object.Instantiate(prefab, worldPos, rot, parent);
+            go.name = instanceName;
+            go.transform.localScale = scale;
+            Collider[] cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                cols[i].enabled = false;
+            }
         }
     }
 }

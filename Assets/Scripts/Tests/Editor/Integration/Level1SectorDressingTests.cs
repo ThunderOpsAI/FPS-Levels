@@ -98,10 +98,21 @@ namespace FPS.Tests.Integration.Editor
             }
 
             Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
+            int activeTurretColliders = 0;
             for (int i = 0; i < colliders.Length; i++)
             {
-                Assert.That(colliders[i].enabled, Is.False, $"Dressing collider '{colliders[i].name}' should be disabled");
+                bool isTurretHitbox = colliders[i].GetComponent<Level1SentryTurretActor>() != null;
+                if (isTurretHitbox)
+                {
+                    Assert.That(colliders[i].enabled, Is.True, $"Sentry turret '{colliders[i].name}' root hitbox must be enabled");
+                    activeTurretColliders++;
+                }
+                else
+                {
+                    Assert.That(colliders[i].enabled, Is.False, $"Dressing collider '{colliders[i].name}' should be disabled");
+                }
             }
+            Assert.That(activeTurretColliders, Is.GreaterThanOrEqualTo(2), "Expected both Level 1 sentry turrets to be active damageable actors.");
         }
 
         [Test]

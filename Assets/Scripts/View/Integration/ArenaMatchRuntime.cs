@@ -339,6 +339,19 @@ namespace VanguardBreach.View.Integration
 
         /// <summary>Temporary: local player cannot take damage. Set false to restore.</summary>
         public static bool LocalPlayerInvincible = true;
+        public const float MaxAblativeHealth = 135f;
+
+        public float LocalHealth => _localHealth;
+
+        public void RestoreLocalHealth(float amount)
+        {
+            if (amount <= 0f)
+            {
+                return;
+            }
+
+            _localHealth = Mathf.Min(MaxAblativeHealth, _localHealth + amount);
+        }
 
         public void ApplyLocalDamage(float damage)
         {

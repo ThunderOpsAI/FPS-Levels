@@ -900,7 +900,7 @@ namespace VanguardBreach.View.Integration
                 string title = isLevel2 ? "MISSION 02: SIGNAL BLACKOUT" : "MISSION 01: BREACH DRILL";
                 string subtitle = isLevel2
                     ? "INFILTRATE RELAY ARRAY 09  //  SABOTAGE 3 UPLINK NODES"
-                    : "FOUNDRY SECTOR 04  //  BREACH & SECURE 3 CHECKPOINTS";
+                    : "FOUNDRY COMPLEX  //  BREACH & SECURE 6 SECTORS";
 
                 CutsceneOverlayPlayer.Play(
                     videoFile,

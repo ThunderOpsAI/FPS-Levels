@@ -116,7 +116,23 @@ namespace VanguardBreach.View.Integration
 
                         instance.name = $"L1_Prop_{bpSector.CheckpointId}_{spec.RoleLabel}";
                         instance.transform.SetParent(sectorGroup, true);
-                        DisableAllColliders(instance);
+
+                        if (string.Equals(spec.PrefabResourcePath, "Enemies/enm_sentry_turret", System.StringComparison.Ordinal))
+                        {
+                            DisableAllColliders(instance);
+                            var turret = instance.AddComponent<Level1SentryTurretActor>();
+                            turret.Initialize();
+                        }
+                        else if (string.Equals(spec.PrefabResourcePath, "Equipment/pickup_ablative_plate", System.StringComparison.Ordinal))
+                        {
+                            DisableAllColliders(instance);
+                            var pickup = instance.AddComponent<Level1ArmorPickupActor>();
+                            pickup.Initialize();
+                        }
+                        else
+                        {
+                            DisableAllColliders(instance);
+                        }
 
                         sectorTris += tris;
                         sectorDrawCalls += 1;

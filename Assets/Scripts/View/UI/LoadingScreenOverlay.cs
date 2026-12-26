@@ -11,7 +11,8 @@ namespace VanguardBreach.View.UI
     public enum LoadingReconMapMode
     {
         StorySixSector = 0,
-        MultiplayerThreeLane = 1
+        MultiplayerThreeLane = 1,
+        HangarHub = 2
     }
 
     /// <summary>
@@ -148,39 +149,50 @@ namespace VanguardBreach.View.UI
             string resolvedTitle = string.IsNullOrEmpty(title) ? "OPERATION // FOUNDRY BREACH" : title.ToUpperInvariant();
             _titleText.text = resolvedTitle;
 
-            bool isStory = IsStoryTitle(resolvedTitle, subtitle);
-            _mapMode = isStory ? LoadingReconMapMode.StorySixSector : LoadingReconMapMode.MultiplayerThreeLane;
+            bool isHub = IsHangarHubTitle(resolvedTitle, subtitle);
+            bool isStory = !isHub && IsStoryTitle(resolvedTitle, subtitle);
+            _mapMode = isHub
+                ? LoadingReconMapMode.HangarHub
+                : (isStory ? LoadingReconMapMode.StorySixSector : LoadingReconMapMode.MultiplayerThreeLane);
             if (_storyMapGroup != null) _storyMapGroup.SetActive(isStory);
             if (_arenaMapGroup != null) _arenaMapGroup.SetActive(!isStory);
 
             if (_operationEyebrowText != null)
             {
-                _operationEyebrowText.text = isStory
-                    ? "OPERATION // SOLO CAMPAIGN  •  2046 SECURE UPLINK"
-                    : "OPERATION // COMBAT SIMULATION  •  2046 ARENA LINK";
+                _operationEyebrowText.text = isHub
+                    ? "VANGUARD COMMAND  •  2046 SECURE HUB LINK"
+                    : (isStory
+                        ? "OPERATION // SOLO CAMPAIGN  •  2046 SECURE UPLINK"
+                        : "OPERATION // COMBAT SIMULATION  •  2046 ARENA LINK");
             }
 
             if (_subheaderText != null)
             {
                 _subheaderText.text = !string.IsNullOrEmpty(subtitle)
                     ? subtitle.ToUpperInvariant()
-                    : (isStory
-                        ? "FOUNDRY COMPLEX  //  6 SECTORS  •  144M × 144M"
-                        : "FOUNDRY ARENA  //  3-LANE TACTICAL GRID");
+                    : (isHub
+                        ? "HANGAR BAY 01  //  LOADOUT & PLAYLISTS"
+                        : (isStory
+                            ? "FOUNDRY COMPLEX  //  6 SECTORS  •  144M × 144M"
+                            : "FOUNDRY ARENA  //  3-LANE TACTICAL GRID"));
             }
 
             if (_mapHeaderText != null)
             {
-                _mapHeaderText.text = isStory
-                    ? "TACTICAL RECON  //  6-SECTOR INSERTION ROUTE"
-                    : "TACTICAL RECON  //  3-LANE ARENA SCHEMATIC";
+                _mapHeaderText.text = isHub
+                    ? "COMMAND HUB  //  ACTIVE DEPLOYMENT SECTOR"
+                    : (isStory
+                        ? "TACTICAL RECON  //  6-SECTOR INSERTION ROUTE"
+                        : "TACTICAL RECON  //  3-LANE ARENA SCHEMATIC");
             }
 
             if (_objectiveBriefText != null)
             {
-                _objectiveBriefText.text = isStory
-                    ? "OBJECTIVE: Breach Entry Trench (S-01), fight through Cargo, Tower, Conduit & Reactor, and secure the Valkyrie-4 Extraction Dock (S-06)."
-                    : "OBJECTIVE: Control center sightlines, rotate across flank lanes, and coordinate tactical abilities with your squad to hit score limit.";
+                _objectiveBriefText.text = isHub
+                    ? "STATUS: Returning to Hangar Lobby. Review active operator loadout, inspect Gunsmith attachments, or queue for next operation."
+                    : (isStory
+                        ? "OBJECTIVE: Breach Entry Trench (S-01), fight through Cargo, Tower, Conduit & Reactor, and secure the Valkyrie-4 Extraction Dock (S-06)."
+                        : "OBJECTIVE: Control center sightlines, rotate across flank lanes, and coordinate tactical abilities with your squad to hit score limit.");
             }
 
             int idx = tipIndex >= 0
@@ -406,12 +418,19 @@ namespace VanguardBreach.View.UI
             }
         }
 
+        private static bool IsHangarHubTitle(string titleUpper, string subtitle)
+        {
+            string combined = (titleUpper ?? string.Empty) + " " + (subtitle ?? string.Empty).ToUpperInvariant();
+            return combined.Contains("HANGAR") || combined.Contains("HUB") || combined.Contains("BOOT");
+        }
+
         private static bool IsStoryTitle(string titleUpper, string subtitle)
         {
             string combined = (titleUpper ?? string.Empty) + " " + (subtitle ?? string.Empty).ToUpperInvariant();
             if (combined.Contains("TDM") || combined.Contains("DEATHMATCH") || combined.Contains("DOMINATION")
                 || combined.Contains("FREE-FOR-ALL") || combined.Contains("FFA") || combined.Contains("MULTIPLAYER")
-                || combined.Contains("MAINSCENE") || combined.Contains("BOOT"))
+                || combined.Contains("MAINSCENE") || combined.Contains("BOOT")
+                || combined.Contains("HANGAR") || combined.Contains("HUB"))
             {
                 return false;
             }

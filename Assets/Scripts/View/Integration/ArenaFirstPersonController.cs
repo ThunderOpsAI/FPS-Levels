@@ -32,6 +32,7 @@ namespace VanguardBreach.View.Integration
         private CharacterController _characterController;
         private Camera _camera;
         private Animator _bodyAnimator;
+        private bool _bodyHasSpeedParam;
         private ArenaTouchControls _touchControls;
         private FirstPersonWeaponViewmodel _weaponViewmodel;
         private WeaponMuzzleVfx _muzzleVfx;
@@ -792,8 +793,9 @@ namespace VanguardBreach.View.Integration
             if (_bodyAnimator == null)
             {
                 _bodyAnimator = GetComponentInChildren<Animator>();
+                _bodyHasSpeedParam = ArenaRuntimeBootstrap.AnimatorHasFloatParameter(_bodyAnimator, "Speed");
             }
-            if (_bodyAnimator != null)
+            if (_bodyAnimator != null && _bodyHasSpeedParam)
             {
                 _bodyAnimator.SetFloat("Speed", new Vector2(horizontal, vertical).magnitude);
             }
@@ -913,6 +915,19 @@ namespace VanguardBreach.View.Integration
                                 _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
                             }
                             _matchRuntime?.NotifyHitMarker(isHeadshot);
+                        }
+                        else
+                        {
+                            var turret = closestHit.collider.GetComponentInParent<Level1SentryTurretActor>();
+                            if (turret != null)
+                            {
+                                turret.ApplyDamage(bodyDamage);
+                                if (_matchRuntime == null)
+                                {
+                                    _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
+                                }
+                                _matchRuntime?.NotifyHitMarker(isHeadshot: false);
+                            }
                         }
 
                         if (closestHit.collider.GetComponentInParent<ArenaRuntimeBootstrap>() == null && p == 0)

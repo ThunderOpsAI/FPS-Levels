@@ -261,6 +261,9 @@ namespace VanguardBreach.View.Integration
         private float _triggerRadius = 1.65f;
         private float _nextTriggerTime;
 
+        public Vector3 LaunchVelocity => _launchVelocity;
+        public float TriggerRadius => _triggerRadius;
+
         public void Initialize(Vector3 launchVelocity, float triggerRadius = 1.65f)
         {
             _launchVelocity = launchVelocity;

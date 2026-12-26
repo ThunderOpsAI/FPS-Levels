@@ -16,7 +16,9 @@ namespace VanguardBreach.View.Art
         CargoYard = 1,
         ReactorConduit = 2,
         ExtractionOverlook = 3,
-        OutdoorCourtyard = 4
+        OutdoorCourtyard = 4,
+        ClimbTower = 5,
+        ConduitBridge = 6
     }
 
     [Serializable]
@@ -222,6 +224,28 @@ namespace VanguardBreach.View.Art
                         directionalLightColor: new Color(1.0f, 0.90f, 0.78f, 1.0f),
                         directionalLightIntensity: 1.35f);
 
+                case Level1Sector.ClimbTower:
+                    return new SectorLightingPreset(
+                        Level1Sector.ClimbTower,
+                        ambientSkyColor: new Color(0.24f, 0.34f, 0.48f, 1.0f),
+                        ambientEquatorColor: new Color(0.18f, 0.24f, 0.34f, 1.0f),
+                        ambientGroundColor: new Color(0.10f, 0.13f, 0.19f, 1.0f),
+                        fogColor: new Color(0.10f, 0.16f, 0.24f, 1.0f),
+                        fogDensity: 0.0052f,
+                        directionalLightColor: new Color(0.84f, 0.93f, 1.0f, 1.0f),
+                        directionalLightIntensity: 1.50f);
+
+                case Level1Sector.ConduitBridge:
+                    return new SectorLightingPreset(
+                        Level1Sector.ConduitBridge,
+                        ambientSkyColor: new Color(0.18f, 0.28f, 0.42f, 1.0f),
+                        ambientEquatorColor: new Color(0.14f, 0.22f, 0.32f, 1.0f),
+                        ambientGroundColor: new Color(0.07f, 0.10f, 0.16f, 1.0f),
+                        fogColor: new Color(0.08f, 0.14f, 0.22f, 1.0f),
+                        fogDensity: 0.0068f,
+                        directionalLightColor: new Color(0.76f, 0.90f, 1.0f, 1.0f),
+                        directionalLightIntensity: 1.28f);
+
                 case Level1Sector.ReactorConduit:
                     return new SectorLightingPreset(
                         Level1Sector.ReactorConduit,
@@ -255,6 +279,19 @@ namespace VanguardBreach.View.Art
                         fogDensity: 0.0032f,
                         directionalLightColor: new Color(1.0f, 0.95f, 0.86f, 1.0f),
                         directionalLightIntensity: 1.45f);
+            }
+        }
+
+        public static Level1Sector MapStorySectorIndexToLighting(int zeroBasedSectorIndex)
+        {
+            switch (zeroBasedSectorIndex)
+            {
+                case 0: return Level1Sector.EntryTrench;
+                case 1: return Level1Sector.CargoYard;
+                case 2: return Level1Sector.ClimbTower;
+                case 3: return Level1Sector.ConduitBridge;
+                case 4: return Level1Sector.ReactorConduit;
+                default: return Level1Sector.ExtractionOverlook;
             }
         }
 
