@@ -23,9 +23,27 @@ namespace VanguardBreach.View.Integration
         private DominationMatchEngine _domination;
         private StoryMissionEngine _story;
         private GameMode _mode;
+        private MapLayout _layout = MapLayout.Core;
+        private GameModeConfig _modeConfig;
+        private string _selectedMapId = "arena_foundry";
         private float _remaining;
         private float _localHealth = 100f;
         private float _respawnTimer;
+        private float _localSpawnProtectionRemaining;
+        private bool _softBoundaryWarningActive;
+        private float _softBoundaryRemainingSec;
+        private bool _tdmSidesFlipped;
+        private readonly System.Collections.Generic.List<RecentDeathEvent> _recentDeaths =
+            new System.Collections.Generic.List<RecentDeathEvent>(32);
+        private readonly System.Collections.Generic.List<ScoredSpawnCandidate> _spawnCandidatesBuffer =
+            new System.Collections.Generic.List<ScoredSpawnCandidate>(64);
+        private readonly System.Collections.Generic.List<CoreVector3> _enemyPositionsBuffer =
+            new System.Collections.Generic.List<CoreVector3>(16);
+        private readonly System.Collections.Generic.List<CoreVector3> _allyPositionsBuffer =
+            new System.Collections.Generic.List<CoreVector3>(16);
+        private readonly System.Collections.Generic.List<CoreVector3> _ownedObjectivesBuffer =
+            new System.Collections.Generic.List<CoreVector3>(3);
+        private readonly RaycastHit[] _spawnLosHits = new RaycastHit[16];
         private string _localOperatorId = "op_vanguard";
         private string _localWeaponId = "wpn_ar9_pulse";
         private int _storyMissionIndex;
@@ -77,6 +95,16 @@ namespace VanguardBreach.View.Integration
         private int _onslaughtWaveIndex;
 
         public GameMode Mode => _mode;
+        public MapLayout ActiveLayout => _layout;
+        public GameModeConfig ModeConfig => _modeConfig;
+        public TdmMatchEngine TdmEngine => _tdm;
+        public FreeForAllMatchEngine FfaEngine => _ffa;
+        public DominationMatchEngine DominationEngine => _domination;
+        public bool TdmSidesFlipped => _tdmSidesFlipped;
+        public float LocalSpawnProtectionRemaining => _localSpawnProtectionRemaining;
+        public bool IsLocalSpawnProtected => _localSpawnProtectionRemaining > 0f;
+        public bool SoftBoundaryWarningActive => _softBoundaryWarningActive;
+        public float SoftBoundaryRemainingSec => _softBoundaryRemainingSec;
         public StoryMissionEngine StoryEngine => _story;
         public Level1ArmourySiegeState ArmourySiege => _armourySiege;
         public Level2SignalBlackoutState Level2State => _level2State;
@@ -86,13 +114,35 @@ namespace VanguardBreach.View.Integration
         private void Start()
         {
             int savedMode = PlayerPrefs.GetInt(StudioBootstrap.SelectedGameModePrefKey, (int)GameMode.TeamDeathmatch);
-            _mode = (GameMode)Mathf.Clamp(savedMode, (int)GameMode.TeamDeathmatch, (int)GameMode.Story);
-            GameModeConfig config = GameModeConfig.ForMode(_mode);
-            matchDurationSec = config.MatchDurationSec;
-            scoreLimit = config.ScoreLimit;
-            _remaining = matchDurationSec;
+            GameMode mode = (GameMode)Mathf.Clamp(savedMode, (int)GameMode.TeamDeathmatch, (int)GameMode.Story);
+            int savedLayout = PlayerPrefs.GetInt(StudioBootstrap.SelectedMapLayoutPrefKey, (int)MapLayout.Core);
+            MapLayout layout = (MapLayout)Mathf.Clamp(savedLayout, (int)MapLayout.Core, (int)MapLayout.Warfront);
+            string mapId = PlayerPrefs.GetString(StudioBootstrap.SelectedMapIdPrefKey, "arena_foundry");
             _localOperatorId = PlayerPrefs.GetString(StudioBootstrap.SelectedOperatorPrefKey, _localOperatorId);
             _localWeaponId = PlayerPrefs.GetString(StudioBootstrap.SelectedPrimaryWeaponPrefKey, _localWeaponId);
+
+            InitializeForModeAndLayout(mode, layout, mapId);
+            CreateHud();
+        }
+
+        public void InitializeForModeAndLayout(GameMode mode, MapLayout layout, string arenaId = "arena_foundry")
+        {
+            _mode = mode;
+            _layout = GameModeConfig.IsLayoutSupportedForMode(mode, layout) ? layout : MapLayout.Full;
+            _selectedMapId = string.IsNullOrEmpty(arenaId) ? "arena_foundry" : arenaId;
+            _modeConfig = GameModeConfig.ForModeAndLayout(_mode, _layout);
+            matchDurationSec = _modeConfig.MatchDurationSec;
+            scoreLimit = _modeConfig.ScoreLimit;
+            _remaining = matchDurationSec;
+            _localHealth = 100f;
+            _localSpawnProtectionRemaining = 0f;
+            _tdmSidesFlipped = false;
+            _recentDeaths.Clear();
+
+            _tdm = null;
+            _ffa = null;
+            _domination = null;
+            _story = null;
 
             switch (_mode)
             {
@@ -128,32 +178,47 @@ namespace VanguardBreach.View.Integration
                     }
                     break;
                 case GameMode.FreeForAll:
-                    _ffa = new FreeForAllMatchEngine();
-                    for (int i = 0; i < FreeForAllMatchEngine.TotalSlots; i++)
+                    _ffa = new FreeForAllMatchEngine(_modeConfig);
+                    for (int i = 0; i < _ffa.SlotCount; i++)
                     {
-                        _ffa.AssignSlot(i, i == 0 ? "local_player" : "bot_" + i, i == 0 ? "PlayerOne" : "BOT-" + i,
-                            i == 0 ? _localOperatorId : "op_vanguard", i == 0 ? _localWeaponId : "wpn_ar9_pulse");
+                        _ffa.AssignSlot(
+                            i,
+                            i == 0 ? CombatantType.Human : CombatantType.Bot,
+                            i == 0 ? "local_player" : "bot_" + i,
+                            i == 0 ? "PlayerOne" : "BOT-" + i,
+                            i == 0 ? _localOperatorId : "op_vanguard",
+                            i == 0 ? _localWeaponId : "wpn_ar9_pulse");
                     }
                     break;
                 case GameMode.Domination:
-                    _domination = new DominationMatchEngine();
+                    _domination = new DominationMatchEngine(_modeConfig);
+                    for (int i = 0; i < _domination.SlotCount; i++)
+                    {
+                        TeamId team = i < _modeConfig.TeamSize ? TeamId.Alpha : TeamId.Bravo;
+                        _domination.AssignSlot(
+                            i,
+                            team,
+                            i == 0 ? CombatantType.Human : CombatantType.Bot,
+                            i == 0 ? "local_player" : "bot_" + i,
+                            i == 0 ? "PlayerOne" : "BOT-" + i,
+                            i == 0 ? _localOperatorId : "op_aegis",
+                            i == 0 ? _localWeaponId : "wpn_ar9_pulse");
+                    }
                     break;
                 default:
-                    _tdm = new TdmMatchEngine("match_offline_tdm", "arena_foundry", 8);
-                    for (int i = 0; i < TdmMatchEngine.TotalSlots; i++)
+                    _tdm = new TdmMatchEngine("match_offline_tdm", _selectedMapId, _layout, 8);
+                    for (int i = 0; i < _tdm.SlotCount; i++)
                     {
-                        TeamId team = i < TdmMatchEngine.SlotsPerTeam ? TeamId.Alpha : TeamId.Bravo;
+                        TeamId team = i < _tdm.TeamSize ? TeamId.Alpha : TeamId.Bravo;
                         _tdm.AssignSlot(i, team, i == 0 ? CombatantType.Human : CombatantType.Bot,
                             i == 0 ? "local_player" : "bot_" + i,
                             i == 0 ? "PlayerOne" : "BOT-" + i,
                             i == 0 ? _localOperatorId : "op_aegis",
                             i == 0 ? _localWeaponId : "wpn_ar9_pulse");
                     }
-                    _tdm.StartMatch(scoreLimit, matchDurationSec);
+                    _tdm.StartMatch(_modeConfig);
                     break;
             }
-
-            CreateHud();
         }
 
         private static StoryMissionRegistry LoadStoryRegistryOrDefault()
@@ -279,6 +344,24 @@ namespace VanguardBreach.View.Integration
                 Cursor.visible = true;
                 SceneTransitionDirector.LoadScene("Boot", "RETURNING TO HANGAR HUB", "VANGUARD COMMAND  //  2046");
                 return;
+            }
+
+            if (_localSpawnProtectionRemaining > 0f)
+            {
+                _localSpawnProtectionRemaining = Mathf.Max(0f, _localSpawnProtectionRemaining - Time.deltaTime);
+            }
+
+            if (_cachedArena == null)
+            {
+                _cachedArena = UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+            }
+            if (_cachedArena != null && _cachedArena.ActiveMapDefinition != null && _localHealth > 0f)
+            {
+                Transform playerTr = ArenaFirstPersonController.ActivePlayerTransform;
+                if (playerTr != null && playerTr.gameObject.activeInHierarchy)
+                {
+                    EvaluatePlayerBoundaries(_cachedArena.ActiveMapDefinition, playerTr.position, Time.deltaTime);
+                }
             }
 
             if (_respawnTimer > 0f)
@@ -1261,41 +1344,107 @@ namespace VanguardBreach.View.Integration
 
         private void ApplyDominationPointOwnership(ArenaRuntimeBootstrap arena)
         {
-            GameObject local = GameObject.Find("Local_Player");
-            if (local == null)
-            {
-                return;
-            }
+            Transform localTr = ArenaFirstPersonController.ActivePlayerTransform;
+            bool localAlive = localTr != null && localTr.gameObject.activeInHierarchy && _localHealth > 0f;
+            var bots = BotCombatant.ActiveBots;
+            float dt = Time.deltaTime;
 
+            // B7: Box capture volume, 8s base capture time, faster with more bodies (max 2x), contested pauses, all combatants count.
             for (int i = 0; i < arena.CapturePoints.Count; i++)
             {
-                float localDistance = Vector3.Distance(local.transform.position, arena.CapturePoints[i]);
-                int bravoNearby = 0;
+                Bounds volume = arena.GetCapturePointBounds(i);
+                int alphaCount = 0;
+                int bravoCount = 0;
 
-                foreach (ArenaRuntimeBootstrap.BotRuntime bot in arena.Bots)
+                if (localAlive && volume.Contains(localTr.position))
                 {
-                    if (bot.Team == TeamId.Bravo && Vector3.Distance(bot.Instance.transform.position, arena.CapturePoints[i]) < 4f)
+                    alphaCount++;
+                }
+
+                for (int b = 0; b < bots.Count; b++)
+                {
+                    BotCombatant bot = bots[b];
+                    if (bot == null || !bot.IsAlive)
                     {
-                        bravoNearby++;
+                        continue;
+                    }
+
+                    if (!volume.Contains(bot.transform.position))
+                    {
+                        continue;
+                    }
+
+                    if (bot.Team == TeamId.Alpha)
+                    {
+                        alphaCount++;
+                    }
+                    else
+                    {
+                        bravoCount++;
                     }
                 }
 
-                if (localDistance < 4f && bravoNearby == 0)
-                {
-                    _domination.SetCaptureOwner(i, TeamId.Alpha);
-                }
-                else if (bravoNearby > 0 && localDistance >= 4f)
-                {
-                    _domination.SetCaptureOwner(i, TeamId.Bravo);
-                }
+                _domination.UpdatePointPresence(i, alphaCount, bravoCount, dt);
             }
         }
 
-        /// <summary>Temporary: local player cannot take damage. Set false to restore.</summary>
-        public static bool LocalPlayerInvincible = true;
+        /// <summary>Debug toggle only (MAPS_SPEC B8). Must default to false.</summary>
+        public static bool LocalPlayerInvincible = false;
         public const float MaxAblativeHealth = 135f;
 
         public float LocalHealth => _localHealth;
+
+        public void EvaluatePlayerBoundaries(MapDefinition mapDef, Vector3 playerPosition, float deltaTimeSec)
+        {
+            if (mapDef == null || _localHealth <= 0f)
+            {
+                _softBoundaryWarningActive = false;
+                _softBoundaryRemainingSec = 0f;
+                return;
+            }
+
+            if (mapDef.IsBelowKillVolume(playerPosition))
+            {
+                _softBoundaryWarningActive = false;
+                _softBoundaryRemainingSec = 0f;
+                ApplyLocalDamage(9999f, attackerSlotId: -1);
+                return;
+            }
+
+            if (mapDef.IsOutsideSoftBoundary(playerPosition))
+            {
+                if (!_softBoundaryWarningActive)
+                {
+                    _softBoundaryWarningActive = true;
+                    _softBoundaryRemainingSec = mapDef.SoftBoundaryReturnTimeoutSec;
+                }
+                else
+                {
+                    _softBoundaryRemainingSec = Mathf.Max(0f, _softBoundaryRemainingSec - Mathf.Max(0f, deltaTimeSec));
+                }
+
+                if (_softBoundaryRemainingSec <= 0f)
+                {
+                    _softBoundaryWarningActive = false;
+                    ApplyLocalDamage(9999f, attackerSlotId: -1);
+                }
+            }
+            else
+            {
+                _softBoundaryWarningActive = false;
+                _softBoundaryRemainingSec = mapDef.SoftBoundaryReturnTimeoutSec;
+            }
+        }
+
+        public void CancelLocalSpawnProtection()
+        {
+            _localSpawnProtectionRemaining = 0f;
+        }
+
+        public void ActivateLocalSpawnProtection()
+        {
+            _localSpawnProtectionRemaining = RespawnRuleEngine.SpawnProtectionDurationSec;
+        }
 
         public void RestoreLocalHealth(float amount)
         {
@@ -1309,17 +1458,44 @@ namespace VanguardBreach.View.Integration
 
         public void ApplyLocalDamage(float damage)
         {
-            if (LocalPlayerInvincible || _localHealth <= 0f)
+            ApplyLocalDamage(damage, attackerSlotId: -1, attackerWeaponId: null);
+        }
+
+        public void ApplyLocalDamage(float damage, int attackerSlotId, string attackerWeaponId = null)
+        {
+            if (LocalPlayerInvincible || _localSpawnProtectionRemaining > 0f || _localHealth <= 0f)
             {
                 return;
             }
 
-            _localHealth = Mathf.Max(0f, _localHealth - damage);
+            float clampedDamage = Mathf.Max(0f, damage);
+            if (clampedDamage <= 0f)
+            {
+                return;
+            }
+
+            if (attackerSlotId >= 0)
+            {
+                RecordCombatDamage(attackerSlotId, 0, clampedDamage);
+            }
+
+            _localHealth = Mathf.Max(0f, _localHealth - clampedDamage);
             _damageFlashAlpha = Mathf.Max(_damageFlashAlpha, 0.45f);
             if (_localHealth <= 0f)
             {
-                _respawnTimer = 3f;
-                GameObject local = GameObject.Find("Local_Player");
+                Transform localTr = ArenaFirstPersonController.ActivePlayerTransform;
+                if (localTr != null)
+                {
+                    RecordDeathPosition(localTr.position);
+                }
+
+                if (attackerSlotId >= 0)
+                {
+                    RecordCombatElimination(attackerSlotId, 0, attackerWeaponId, isHeadshot: false);
+                }
+
+                _respawnTimer = _modeConfig.RespawnDelaySec > 0f ? _modeConfig.RespawnDelaySec : 3f;
+                GameObject local = localTr != null ? localTr.gameObject : GameObject.Find("Local_Player");
                 if (local != null)
                 {
                     local.SetActive(false);
@@ -1327,30 +1503,50 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        public void RecordElimination(int killerSlot, string victimName, bool isHeadshot = false)
+        public void RecordCombatDamage(int attackerSlot, int victimSlot, float damageDealt)
         {
-            string activeWeaponId = GetActiveLocalWeaponId();
+            if (attackerSlot < 0 || victimSlot < 0 || damageDealt <= 0f)
+            {
+                return;
+            }
+
+            if (_tdm != null && attackerSlot < _tdm.SlotCount && victimSlot < _tdm.SlotCount)
+            {
+                _tdm.RecordDamage(attackerSlot, victimSlot, damageDealt);
+            }
+            else if (_ffa != null && attackerSlot < _ffa.SlotCount && victimSlot < _ffa.SlotCount)
+            {
+                _ffa.RecordDamage(attackerSlot, victimSlot, damageDealt);
+            }
+            else if (_domination != null && attackerSlot < _domination.SlotCount && victimSlot < _domination.SlotCount)
+            {
+                _domination.RecordDamage(attackerSlot, victimSlot, damageDealt);
+            }
+        }
+
+        public void RecordCombatElimination(int killerSlot, int victimSlot, string weaponId = null, bool isHeadshot = false)
+        {
+            string resolvedWeaponId = !string.IsNullOrEmpty(weaponId) ? weaponId : GetActiveLocalWeaponId();
 
             if (_tdm != null)
             {
-                int victimSlot = FindVictimSlot(victimName);
-                if (victimSlot >= 0)
+                if (killerSlot >= 0 && killerSlot < _tdm.SlotCount && victimSlot >= 0 && victimSlot < _tdm.SlotCount)
                 {
-                    _tdm.RecordElimination(killerSlot >= 0 ? killerSlot : 0, victimSlot, activeWeaponId, isHeadshot, false);
+                    _tdm.RecordElimination(killerSlot, victimSlot, resolvedWeaponId, isHeadshot, false);
                 }
             }
             else if (_ffa != null)
             {
-                int victimSlot = -1;
-                string numeric = victimName.Replace("BOT_", string.Empty);
-                if (int.TryParse(numeric, out int botNumber))
+                if (killerSlot >= 0 && killerSlot < _ffa.SlotCount && victimSlot >= 0 && victimSlot < _ffa.SlotCount)
                 {
-                    victimSlot = Mathf.Clamp(botNumber, 1, 7);
+                    _ffa.RecordElimination(killerSlot, victimSlot);
                 }
-
-                if (victimSlot >= 0)
+            }
+            else if (_domination != null)
+            {
+                if (killerSlot >= 0 && killerSlot < _domination.SlotCount && victimSlot >= 0 && victimSlot < _domination.SlotCount)
                 {
-                    _ffa.RecordElimination(0, victimSlot);
+                    _domination.RecordElimination(killerSlot, victimSlot);
                 }
             }
             else if (_story != null && killerSlot == 0)
@@ -1362,8 +1558,256 @@ namespace VanguardBreach.View.Integration
             {
                 _combatStats.RecordKill();
                 int xp = WeaponProgressionTrack.XpPerKill + (isHeadshot ? WeaponProgressionTrack.XpPerHeadshotKillBonus : 0);
-                AwardWeaponXp(activeWeaponId, xp);
+                AwardWeaponXp(resolvedWeaponId, xp);
             }
+        }
+
+        public void RecordElimination(int killerSlot, string victimName, bool isHeadshot = false)
+        {
+            // B9: Resolve victim slot from BotCombatant.SlotId instead of name parsing or hard-coded slot 7.
+            int victimSlot = FindVictimSlotByActiveBotName(victimName);
+            if (victimSlot >= 0)
+            {
+                RecordCombatElimination(killerSlot, victimSlot, GetActiveLocalWeaponId(), isHeadshot);
+            }
+            else if (_story != null && killerSlot == 0)
+            {
+                _story.RecordEnemyEliminated(wasHeadshot: isHeadshot);
+                _combatStats.RecordKill();
+            }
+        }
+
+        public void RecordDeathPosition(Vector3 position)
+        {
+            float now = Time.time;
+            for (int i = _recentDeaths.Count - 1; i >= 0; i--)
+            {
+                if (now - _recentDeaths[i].TimestampSec > RespawnRuleEngine.RecentDeathWindowSec)
+                {
+                    _recentDeaths.RemoveAt(i);
+                }
+            }
+
+            _recentDeaths.Add(new RecentDeathEvent(new CoreVector3(position.x, position.y, position.z), now));
+        }
+
+        public Vector3 RequestRespawnPosition(int slotId, TeamId spawningTeam, Vector3 fallbackPosition)
+        {
+            ArenaRuntimeBootstrap arena = _cachedArena != null ? _cachedArena : UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+            if (arena == null)
+            {
+                return fallbackPosition;
+            }
+
+            _cachedArena = arena;
+            _enemyPositionsBuffer.Clear();
+            _allyPositionsBuffer.Clear();
+            _spawnCandidatesBuffer.Clear();
+            _ownedObjectivesBuffer.Clear();
+
+            Transform localTr = ArenaFirstPersonController.ActivePlayerTransform;
+            if (localTr != null && localTr.gameObject.activeInHierarchy && _localHealth > 0f && slotId != 0)
+            {
+                CoreVector3 p = ToCoreVector3(localTr.position);
+                if (_mode == GameMode.FreeForAll || spawningTeam != TeamId.Alpha)
+                {
+                    _enemyPositionsBuffer.Add(p);
+                }
+                else
+                {
+                    _allyPositionsBuffer.Add(p);
+                }
+            }
+
+            var bots = BotCombatant.ActiveBots;
+            for (int i = 0; i < bots.Count; i++)
+            {
+                BotCombatant bot = bots[i];
+                if (bot == null || !bot.IsAlive || bot.SlotId == slotId)
+                {
+                    continue;
+                }
+
+                CoreVector3 pos = ToCoreVector3(bot.transform.position);
+                if (_mode == GameMode.FreeForAll || bot.Team != spawningTeam)
+                {
+                    _enemyPositionsBuffer.Add(pos);
+                }
+                else
+                {
+                    _allyPositionsBuffer.Add(pos);
+                }
+            }
+
+            // B11: TDM side flip when 3+ enemies hold a home zone.
+            if (_mode == GameMode.TeamDeathmatch && arena.ActiveMapDefinition != null && arena.ActiveMapDefinition.HasExplicitHomeZones)
+            {
+                int enemiesInAlphaHome = 0;
+                int enemiesInBravoHome = 0;
+                for (int i = 0; i < bots.Count; i++)
+                {
+                    BotCombatant bot = bots[i];
+                    if (bot == null || !bot.IsAlive) continue;
+                    if (bot.Team == TeamId.Bravo && arena.ActiveMapDefinition.IsPointInAlphaHome(bot.transform.position))
+                    {
+                        enemiesInAlphaHome++;
+                    }
+                    else if (bot.Team == TeamId.Alpha && arena.ActiveMapDefinition.IsPointInBravoHome(bot.transform.position))
+                    {
+                        enemiesInBravoHome++;
+                    }
+                }
+
+                if (localTr != null && localTr.gameObject.activeInHierarchy && _localHealth > 0f
+                    && arena.ActiveMapDefinition.IsPointInBravoHome(localTr.position))
+                {
+                    enemiesInBravoHome++;
+                }
+
+                if (RespawnRuleEngine.ShouldFlipTdmSides(enemiesInAlphaHome, enemiesInBravoHome))
+                {
+                    _tdmSidesFlipped = !_tdmSidesFlipped;
+                }
+            }
+
+            if (_mode == GameMode.Domination && _domination != null)
+            {
+                for (int i = 0; i < arena.CapturePoints.Count && i < _domination.Owners.Count; i++)
+                {
+                    if (_domination.Owners[i] == spawningTeam)
+                    {
+                        _ownedObjectivesBuffer.Add(ToCoreVector3(arena.CapturePoints[i]));
+                    }
+                }
+            }
+
+            int idx = 0;
+            if (_mode == GameMode.FreeForAll && arena.FfaSpawns.Count > 0)
+            {
+                AppendSpawnCandidates(arena.FfaSpawns, TeamId.Alpha, isFlipZone: false, ref idx);
+            }
+            else
+            {
+                AppendSpawnCandidates(arena.AlphaSpawns, TeamId.Alpha, isFlipZone: false, ref idx);
+                AppendSpawnCandidates(arena.BravoSpawns, TeamId.Bravo, isFlipZone: false, ref idx);
+                AppendSpawnCandidates(arena.AlphaFlipSpawns, TeamId.Alpha, isFlipZone: true, ref idx);
+                AppendSpawnCandidates(arena.BravoFlipSpawns, TeamId.Bravo, isFlipZone: true, ref idx);
+            }
+
+            if (_spawnCandidatesBuffer.Count == 0)
+            {
+                return fallbackPosition;
+            }
+
+            var context = new SpawnSelectionContext(
+                _mode,
+                spawningTeam,
+                Time.time,
+                _tdmSidesFlipped,
+                _enemyPositionsBuffer,
+                _allyPositionsBuffer,
+                _recentDeaths,
+                _ownedObjectivesBuffer);
+
+            int chosenIdx = RespawnRuleEngine.SelectScoredSpawnIndex(in context, _spawnCandidatesBuffer, out _);
+            if (chosenIdx >= 0 && chosenIdx < _spawnCandidatesBuffer.Count)
+            {
+                CoreVector3 chosen = _spawnCandidatesBuffer[chosenIdx].Position;
+                return new Vector3(chosen.X, chosen.Y, chosen.Z);
+            }
+
+            return fallbackPosition;
+        }
+
+        private void AppendSpawnCandidates(
+            System.Collections.Generic.IReadOnlyList<Vector3> points,
+            TeamId preferredTeam,
+            bool isFlipZone,
+            ref int nextIndex)
+        {
+            if (points == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                Vector3 pos = points[i];
+                bool hasLos = CheckAnyEnemyLineOfSight(pos + Vector3.up * 1.35f);
+                _spawnCandidatesBuffer.Add(new ScoredSpawnCandidate(
+                    nextIndex++,
+                    preferredTeam,
+                    ToCoreVector3(pos),
+                    isFlipZone,
+                    hasLos));
+            }
+        }
+
+        private bool CheckAnyEnemyLineOfSight(Vector3 spawnEyePos)
+        {
+            for (int i = 0; i < _enemyPositionsBuffer.Count; i++)
+            {
+                CoreVector3 enemy = _enemyPositionsBuffer[i];
+                Vector3 enemyEye = new Vector3(enemy.X, enemy.Y + 1.35f, enemy.Z);
+                Vector3 delta = spawnEyePos - enemyEye;
+                float dist = delta.magnitude;
+                if (dist <= 0.1f || dist > BotWeaponFalloff.MaxEngagementRangeMeters)
+                {
+                    continue;
+                }
+
+                int hitCount = Physics.RaycastNonAlloc(
+                    enemyEye,
+                    delta / dist,
+                    _spawnLosHits,
+                    dist,
+                    ~0,
+                    QueryTriggerInteraction.Ignore);
+                bool blocked = false;
+                for (int h = 0; h < hitCount; h++)
+                {
+                    Collider col = _spawnLosHits[h].collider;
+                    if (col == null || col.isTrigger)
+                    {
+                        continue;
+                    }
+                    if (col.GetComponentInParent<BotCombatant>() != null || col.GetComponentInParent<ArenaFirstPersonController>() != null)
+                    {
+                        continue;
+                    }
+                    blocked = true;
+                    break;
+                }
+
+                if (!blocked)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static CoreVector3 ToCoreVector3(Vector3 v) => new CoreVector3(v.x, v.y, v.z);
+
+        private static int FindVictimSlotByActiveBotName(string victimName)
+        {
+            if (string.IsNullOrEmpty(victimName))
+            {
+                return -1;
+            }
+
+            var bots = BotCombatant.ActiveBots;
+            for (int i = 0; i < bots.Count; i++)
+            {
+                BotCombatant bot = bots[i];
+                if (bot != null && string.Equals(bot.gameObject.name, victimName, StringComparison.Ordinal))
+                {
+                    return bot.SlotId;
+                }
+            }
+
+            return -1;
         }
 
         public void RecordShotFired(int count = 1)
@@ -1420,29 +1864,16 @@ namespace VanguardBreach.View.Integration
             PlayerProfileStore.Save(profile);
         }
 
-        private int FindVictimSlot(string victimName)
-        {
-            if (victimName.StartsWith("BOT_"))
-            {
-                string number = victimName.Substring(4);
-                if (int.TryParse(number, out int n))
-                {
-                    return Mathf.Clamp(n + 3, 4, 7);
-                }
-            }
-            return -1;
-        }
-
         private void RespawnLocalPlayer()
         {
             _localHealth = 100f;
+            _localSpawnProtectionRemaining = RespawnRuleEngine.SpawnProtectionDurationSec;
             GameObject local = GameObject.Find("Local_Player");
             if (local != null)
             {
-                var arena = UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
-                local.transform.position = arena != null && arena.AlphaSpawns.Count > 0
-                    ? arena.AlphaSpawns[UnityEngine.Random.Range(0, arena.AlphaSpawns.Count)]
-                    : Vector3.zero;
+                ArenaRuntimeBootstrap arena = _cachedArena != null ? _cachedArena : UnityEngine.Object.FindFirstObjectByType<ArenaRuntimeBootstrap>();
+                Vector3 fallback = arena != null && arena.AlphaSpawns.Count > 0 ? arena.AlphaSpawns[0] : Vector3.zero;
+                local.transform.position = RequestRespawnPosition(0, TeamId.Alpha, fallback);
                 local.SetActive(true);
             }
         }
@@ -1550,7 +1981,11 @@ namespace VanguardBreach.View.Integration
         {
             int seconds = Mathf.CeilToInt(_remaining);
 
-            if (_tdm != null)
+            if (_hudText != null && _softBoundaryWarningActive)
+            {
+                _hudText.text = $"RETURN TO BATTLEFIELD — {_softBoundaryRemainingSec:F1}s";
+            }
+            else if (_tdm != null)
             {
                 _hudText.text = _mode + "  |  ALPHA " + _tdm.AlphaScore + "  " + seconds / 60 + ":" + (seconds % 60).ToString("00") + "  " + _tdm.BravoScore + " BRAVO";
             }

@@ -1,0 +1,1135 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5408a1c0444f8454498e79bef90b0c15, type: 3}
+  m_Name: MP_SubstationCore_Blueprint
+  m_EditorClassIdentifier: 
+  mapId: arena_substation
+  displayName: Substation Core
+  sceneName: MP_SubstationCore
+  worldBoundsCenter: {x: 0, y: 4, z: 0}
+  worldBoundsSize: {x: 216, y: 32, z: 200}
+  minWalkableY: -9
+  maxWalkableY: 20
+  walkSpeed: 7
+  sprintSpeed: 9.5
+  cameraFarClip: 220
+  killVolumeY: -10
+  hasSoftBoundary: 1
+  softBoundaryCenter: {x: 0, y: 6, z: 0}
+  softBoundarySize: {x: 224, y: 36, z: 208}
+  softBoundaryReturnTimeoutSec: 5
+  hasExplicitHomeZones: 1
+  alphaHomeZoneMin: {x: -52, y: -1, z: -100}
+  alphaHomeZoneMax: {x: 52, y: 6, z: -76}
+  bravoHomeZoneMin: {x: -52, y: -1, z: 76}
+  bravoHomeZoneMax: {x: 52, y: 6, z: 100}
+  kitCatalog: {fileID: 11400000, guid: 12d872c9b0064944183f3879fed41589, type: 2}
+  zones:
+  - zoneName: IntakeGatehouse
+    center: {x: 0, y: 2, z: -88}
+    size: {x: 104, y: 8, z: 24}
+    minTier: 0
+    maxTier: 0
+    isPowerPosition: 0
+  - zoneName: SwitchgearWing
+    center: {x: 0, y: 2, z: -56}
+    size: {x: 112, y: 10, z: 40}
+    minTier: 0
+    maxTier: 1
+    isPowerPosition: 0
+  - zoneName: TurbineHall
+    center: {x: 0, y: 8, z: 0}
+    size: {x: 88, y: 20, z: 72}
+    minTier: 0
+    maxTier: 4
+    isPowerPosition: 0
+  - zoneName: FreightLoading
+    center: {x: -76, y: 2, z: 0}
+    size: {x: 64, y: 10, z: 104}
+    minTier: 0
+    maxTier: 1
+    isPowerPosition: 0
+  - zoneName: ControlAtrium
+    center: {x: 76, y: 2, z: 0}
+    size: {x: 64, y: 14, z: 104}
+    minTier: -1
+    maxTier: 2
+    isPowerPosition: 0
+  - zoneName: CapacitorYard
+    center: {x: 0, y: 2, z: 56}
+    size: {x: 152, y: 10, z: 40}
+    minTier: -1
+    maxTier: 1
+    isPowerPosition: 0
+  - zoneName: NorthGatehouse
+    center: {x: 0, y: 2, z: 88}
+    size: {x: 104, y: 8, z: 24}
+    minTier: 0
+    maxTier: 0
+    isPowerPosition: 0
+  - zoneName: PumpHouseSouth
+    center: {x: -82, y: 2, z: -76}
+    size: {x: 52, y: 10, z: 48}
+    minTier: -1
+    maxTier: 1
+    isPowerPosition: 0
+  - zoneName: CoolingTowersNorth
+    center: {x: 82, y: 6, z: 76}
+    size: {x: 32, y: 16, z: 48}
+    minTier: 0
+    maxTier: 3
+    isPowerPosition: 0
+  - zoneName: CoolingTunnels
+    center: {x: 0, y: -6, z: 0}
+    size: {x: 120, y: 6, z: 120}
+    minTier: -2
+    maxTier: -2
+    isPowerPosition: 0
+  - zoneName: BridgeCrane
+    center: {x: 0, y: 17, z: 0}
+    size: {x: 24, y: 6, z: 16}
+    minTier: 4
+    maxTier: 4
+    isPowerPosition: 1
+  - zoneName: ControlRoom
+    center: {x: 76, y: 9, z: 0}
+    size: {x: 22, y: 6, z: 22}
+    minTier: 2
+    maxTier: 2
+    isPowerPosition: 1
+  floors:
+  - name: L0_Main
+    zoneName: TurbineHall
+    position: {x: -20, y: -0.5, z: 0}
+    size: {x: 176, y: 1, z: 200}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L0_East_S
+    zoneName: ControlAtrium
+    position: {x: 88, y: -0.5, z: -61}
+    size: {x: 40, y: 1, z: 78}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L0_East_N
+    zoneName: ControlAtrium
+    position: {x: 88, y: -0.5, z: 61}
+    size: {x: 40, y: 1, z: 78}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L0_East_Lip
+    zoneName: ControlAtrium
+    position: {x: 102, y: -0.5, z: 0}
+    size: {x: 12, y: 1, z: 44}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L_M1_BatteryVault
+    zoneName: ControlAtrium
+    position: {x: 82, y: -4.5, z: 0}
+    size: {x: 28, y: 1, z: 24}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L_M2_CoolingTunnels
+    zoneName: CoolingTunnels
+    position: {x: 0, y: -8.5, z: 0}
+    size: {x: 112, y: 1, z: 112}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L1_Catwalk
+    zoneName: TurbineHall
+    position: {x: 0, y: 3.5, z: 0}
+    size: {x: 38, y: 1, z: 30}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L2_Catwalk
+    zoneName: TurbineHall
+    position: {x: 0, y: 7.5, z: 0}
+    size: {x: 32, y: 1, z: 24}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L3_Gallery
+    zoneName: TurbineHall
+    position: {x: 0, y: 11.5, z: 0}
+    size: {x: 26, y: 1, z: 18}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L4_BridgeCrane
+    zoneName: BridgeCrane
+    position: {x: 0, y: 15.5, z: 0}
+    size: {x: 20, y: 1, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  walls:
+  - name: Perimeter_N
+    zoneName: NorthGatehouse
+    position: {x: 0, y: 6, z: 100.5}
+    size: {x: 218, y: 12, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Perimeter_S
+    zoneName: IntakeGatehouse
+    position: {x: 0, y: 6, z: -100.5}
+    size: {x: 218, y: 12, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Perimeter_W
+    zoneName: FreightLoading
+    position: {x: -108.5, y: 6, z: 0}
+    size: {x: 1, y: 12, z: 200}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Perimeter_E
+    zoneName: ControlAtrium
+    position: {x: 108.5, y: 6, z: 0}
+    size: {x: 1, y: 12, z: 200}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: AlphaGate_W
+    zoneName: IntakeGatehouse
+    position: {x: -68, y: 2.5, z: -76}
+    size: {x: 76, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: AlphaGate_MidW
+    zoneName: IntakeGatehouse
+    position: {x: -16, y: 2.5, z: -76}
+    size: {x: 16, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: AlphaGate_MidE
+    zoneName: IntakeGatehouse
+    position: {x: 16, y: 2.5, z: -76}
+    size: {x: 16, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: AlphaGate_E
+    zoneName: IntakeGatehouse
+    position: {x: 68, y: 2.5, z: -76}
+    size: {x: 76, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoGate_W
+    zoneName: NorthGatehouse
+    position: {x: -68, y: 2.5, z: 76}
+    size: {x: 76, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoGate_MidW
+    zoneName: NorthGatehouse
+    position: {x: -16, y: 2.5, z: 76}
+    size: {x: 16, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoGate_MidE
+    zoneName: NorthGatehouse
+    position: {x: 16, y: 2.5, z: 76}
+    size: {x: 16, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoGate_E
+    zoneName: NorthGatehouse
+    position: {x: 68, y: 2.5, z: 76}
+    size: {x: 76, y: 5, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: Screen_S
+    zoneName: SwitchgearWing
+    position: {x: 0, y: 2, z: -32}
+    size: {x: 44, y: 4, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Screen_N
+    zoneName: CapacitorYard
+    position: {x: 0, y: 2, z: 32}
+    size: {x: 44, y: 4, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: GateBaffle_SW
+    zoneName: SwitchgearWing
+    position: {x: -28, y: 2.2, z: -68}
+    size: {x: 12, y: 4.4, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: GateBaffle_SE
+    zoneName: SwitchgearWing
+    position: {x: 28, y: 2.2, z: -68}
+    size: {x: 12, y: 4.4, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: GateBaffle_NW
+    zoneName: CapacitorYard
+    position: {x: -28, y: 2.2, z: 68}
+    size: {x: 12, y: 4.4, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: GateBaffle_NE
+    zoneName: CapacitorYard
+    position: {x: 28, y: 2.2, z: 68}
+    size: {x: 12, y: 4.4, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Reactor_Col_W
+    zoneName: TurbineHall
+    position: {x: -14, y: 6, z: 0}
+    size: {x: 4, y: 12, z: 4}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Reactor_Col_E
+    zoneName: TurbineHall
+    position: {x: 14, y: 6, z: 0}
+    size: {x: 4, y: 12, z: 4}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_0_0
+    zoneName: SwitchgearWing
+    position: {x: -52, y: 1.8, z: -46}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_0_1
+    zoneName: FreightLoading
+    position: {x: -52, y: 1.8, z: -20}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_0_2
+    zoneName: FreightLoading
+    position: {x: -52, y: 1.8, z: 20}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_0_3
+    zoneName: CapacitorYard
+    position: {x: -52, y: 1.8, z: 46}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_1_0
+    zoneName: SwitchgearWing
+    position: {x: -26, y: 1.8, z: -46}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_1_1
+    zoneName: FreightLoading
+    position: {x: -26, y: 1.8, z: -20}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_1_2
+    zoneName: FreightLoading
+    position: {x: -26, y: 1.8, z: 20}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_1_3
+    zoneName: CapacitorYard
+    position: {x: -26, y: 1.8, z: 46}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_2_0
+    zoneName: SwitchgearWing
+    position: {x: 26, y: 1.8, z: -46}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_2_1
+    zoneName: ControlAtrium
+    position: {x: 26, y: 1.8, z: -20}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_2_2
+    zoneName: ControlAtrium
+    position: {x: 26, y: 1.8, z: 20}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_2_3
+    zoneName: CapacitorYard
+    position: {x: 26, y: 1.8, z: 46}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_3_0
+    zoneName: SwitchgearWing
+    position: {x: 52, y: 1.8, z: -46}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_3_1
+    zoneName: ControlAtrium
+    position: {x: 52, y: 1.8, z: -20}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_3_2
+    zoneName: ControlAtrium
+    position: {x: 52, y: 1.8, z: 20}
+    size: {x: 2, y: 3.6, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubBaffle_3_3
+    zoneName: CapacitorYard
+    position: {x: 52, y: 1.8, z: 46}
+    size: {x: 12, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: SubFlank_W
+    zoneName: FreightLoading
+    position: {x: -84, y: 1.8, z: -32}
+    size: {x: 14, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: SubFlank_E
+    zoneName: ControlAtrium
+    position: {x: 84, y: 1.8, z: 32}
+    size: {x: 14, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  ramps:
+  - name: Ramp_Vault_S
+    zoneName: ControlAtrium
+    start: {x: 76, y: 0, z: -22.5}
+    end: {x: 76, y: -4, z: -11.5}
+    width: 8
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Ramp_Vault_N
+    zoneName: ControlAtrium
+    start: {x: 76, y: 0, z: 22.5}
+    end: {x: 76, y: -4, z: 11.5}
+    width: 8
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp01_W
+    zoneName: TurbineHall
+    start: {x: -29, y: 0, z: 0}
+    end: {x: -18, y: 4, z: 0}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp01_E
+    zoneName: TurbineHall
+    start: {x: 29, y: 0, z: 0}
+    end: {x: 18, y: 4, z: 0}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp12_S
+    zoneName: TurbineHall
+    start: {x: -12, y: 4, z: -15}
+    end: {x: -12, y: 8, z: -5}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp12_N
+    zoneName: TurbineHall
+    start: {x: 12, y: 4, z: 15}
+    end: {x: 12, y: 8, z: 5}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp23_W
+    zoneName: TurbineHall
+    start: {x: -16, y: 8, z: 0}
+    end: {x: -8, y: 12, z: 0}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp23_E
+    zoneName: TurbineHall
+    start: {x: 16, y: 8, z: 0}
+    end: {x: 8, y: 12, z: 0}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp34_S
+    zoneName: BridgeCrane
+    start: {x: 0, y: 12, z: -9}
+    end: {x: 0, y: 16, z: -2}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Turbine_Ramp34_N
+    zoneName: BridgeCrane
+    start: {x: 0, y: 12, z: 9}
+    end: {x: 0, y: 16, z: 2}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  covers: []
+  doorways: []
+  coreSectorBarriers:
+  - name: CoreBarrier_N
+    zoneName: CapacitorYard
+    position: {x: 0, y: 4, z: 64.5}
+    size: {x: 154, y: 8, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  - name: CoreBarrier_S
+    zoneName: SwitchgearWing
+    position: {x: 0, y: 4, z: -64.5}
+    size: {x: 154, y: 8, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  - name: CoreBarrier_W
+    zoneName: FreightLoading
+    position: {x: -76.5, y: 4, z: 0}
+    size: {x: 1, y: 8, z: 130}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  - name: CoreBarrier_E
+    zoneName: ControlAtrium
+    position: {x: 76.5, y: 4, z: 0}
+    size: {x: 1, y: 8, z: 130}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  props:
+  - name: Hero_ReactorCol_W
+    zoneName: TurbineHall
+    position: {x: -14, y: 0, z: 0}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_reactor_column
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Hero_ReactorCol_E
+    zoneName: TurbineHall
+    position: {x: 14, y: 0, z: 0}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_reactor_column
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Hero_Turbine_S
+    zoneName: TurbineHall
+    position: {x: 0, y: 0, z: -18}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_turbine_unit
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Hero_Turbine_N
+    zoneName: TurbineHall
+    position: {x: 0, y: 0, z: 18}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_turbine_unit
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Hero_BridgeCrane
+    zoneName: BridgeCrane
+    position: {x: 0, y: 16, z: 0}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_bridge_crane
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Pipe_W
+    zoneName: FreightLoading
+    position: {x: -62, y: 0, z: -16}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_pipe_run_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Pipe_E
+    zoneName: ControlAtrium
+    position: {x: 62, y: 0, z: 16}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_pipe_run_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Switchgear_S
+    zoneName: SwitchgearWing
+    position: {x: -16, y: 0, z: -44}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_switchgear_cabinet
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Switchgear_N
+    zoneName: CapacitorYard
+    position: {x: 16, y: 0, z: 44}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_switchgear_cabinet
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Grating_W
+    zoneName: TurbineHall
+    position: {x: -12, y: 4, z: 8}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_grating_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Grating_E
+    zoneName: TurbineHall
+    position: {x: 12, y: 4, z: -8}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_grating_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Insulator_NW
+    zoneName: CapacitorYard
+    position: {x: -28, y: 0, z: 44}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_insulator_stack
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Insulator_NE
+    zoneName: CapacitorYard
+    position: {x: 28, y: 0, z: 44}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: sub_insulator_stack
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Sub_Container_1
+    zoneName: FreightLoading
+    position: {x: -92, y: 0, z: 12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_cargo_container
+    isHiddenInCore: 1
+    keepColliders: 0
+  traversalLinks:
+  - name: JumpPad_Tunnel_W
+    type: 1
+    start: {x: -40, y: -8, z: 0}
+    end: {x: -40, y: 4, z: 0}
+    width: 3
+    liftVelocity: 9
+    bidirectional: 0
+    prefabId: shared_jump_pad
+  - name: JumpPad_Tunnel_E
+    type: 1
+    start: {x: 40, y: -8, z: 0}
+    end: {x: 40, y: 4, z: 0}
+    width: 3
+    liftVelocity: 9
+    bidirectional: 0
+    prefabId: shared_jump_pad
+  - name: Tether_Reactor_W
+    type: 4
+    start: {x: -16, y: 0, z: -8}
+    end: {x: -14, y: 12, z: -4}
+    width: 1.5
+    liftVelocity: 0
+    bidirectional: 1
+    prefabId: shared_tether_anchor
+  - name: Tether_Reactor_E
+    type: 4
+    start: {x: 16, y: 0, z: 8}
+    end: {x: 14, y: 12, z: 4}
+    width: 1.5
+    liftVelocity: 0
+    bidirectional: 1
+    prefabId: shared_tether_anchor
+  layoutSpawns:
+  - layout: 0
+    alphaHome:
+    - {x: -22, y: 0, z: -59}
+    - {x: -13.2, y: 0, z: -59}
+    - {x: -4.3999996, y: 0, z: -59}
+    - {x: 4.400001, y: 0, z: -59}
+    - {x: 13.200001, y: 0, z: -59}
+    - {x: 22, y: 0, z: -59}
+    - {x: -22, y: 0, z: -53}
+    - {x: -13.2, y: 0, z: -53}
+    - {x: -4.3999996, y: 0, z: -53}
+    - {x: 4.400001, y: 0, z: -53}
+    - {x: 13.200001, y: 0, z: -53}
+    - {x: 22, y: 0, z: -53}
+    bravoHome:
+    - {x: -22, y: 0, z: 53}
+    - {x: -13.2, y: 0, z: 53}
+    - {x: -4.3999996, y: 0, z: 53}
+    - {x: 4.400001, y: 0, z: 53}
+    - {x: 13.200001, y: 0, z: 53}
+    - {x: 22, y: 0, z: 53}
+    - {x: -22, y: 0, z: 59}
+    - {x: -13.2, y: 0, z: 59}
+    - {x: -4.3999996, y: 0, z: 59}
+    - {x: 4.400001, y: 0, z: 59}
+    - {x: 13.200001, y: 0, z: 59}
+    - {x: 22, y: 0, z: 59}
+    alphaFlip:
+    - {x: -54, y: 0, z: 52}
+    - {x: -49.6, y: 0, z: 52}
+    - {x: -45.2, y: 0, z: 52}
+    - {x: -40.8, y: 0, z: 52}
+    - {x: -36.4, y: 0, z: 52}
+    - {x: -32, y: 0, z: 52}
+    - {x: -54, y: 0, z: 58}
+    - {x: -49.6, y: 0, z: 58}
+    - {x: -45.2, y: 0, z: 58}
+    - {x: -40.8, y: 0, z: 58}
+    - {x: -36.4, y: 0, z: 58}
+    - {x: -32, y: 0, z: 58}
+    bravoFlip:
+    - {x: 32, y: 0, z: -58}
+    - {x: 36.4, y: 0, z: -58}
+    - {x: 40.8, y: 0, z: -58}
+    - {x: 45.2, y: 0, z: -58}
+    - {x: 49.6, y: 0, z: -58}
+    - {x: 54, y: 0, z: -58}
+    - {x: 32, y: 0, z: -52}
+    - {x: 36.4, y: 0, z: -52}
+    - {x: 40.8, y: 0, z: -52}
+    - {x: 45.2, y: 0, z: -52}
+    - {x: 49.6, y: 0, z: -52}
+    - {x: 54, y: 0, z: -52}
+    ffa:
+    - {x: -49, y: 0, z: -40}
+    - {x: -35, y: 0, z: -40}
+    - {x: -21, y: 0, z: -40}
+    - {x: -7, y: 0, z: -40}
+    - {x: 7, y: 0, z: -40}
+    - {x: 21, y: 0, z: -40}
+    - {x: 35, y: 0, z: -40}
+    - {x: 49, y: 0, z: -40}
+    - {x: -49, y: 0, z: -19.999998}
+    - {x: -35, y: 0, z: -19.999998}
+    - {x: -21, y: 0, z: -19.999998}
+    - {x: -7, y: 0, z: -19.999998}
+    - {x: 7, y: 0, z: -19.999998}
+    - {x: 21, y: 0, z: -19.999998}
+    - {x: 35, y: 0, z: -19.999998}
+    - {x: 49, y: 0, z: -19.999998}
+    - {x: -49, y: 0, z: 0}
+    - {x: -35, y: 0, z: 0}
+    - {x: -21, y: 0, z: 0}
+    - {x: -7, y: 0, z: 0}
+    - {x: 7, y: 0, z: 0}
+    - {x: 21, y: 0, z: 0}
+    - {x: 35, y: 0, z: 0}
+    - {x: 49, y: 0, z: 0}
+    - {x: -49, y: 0, z: 19.999998}
+    - {x: -35, y: 0, z: 19.999998}
+    - {x: -21, y: 0, z: 19.999998}
+    - {x: -7, y: 0, z: 19.999998}
+    - {x: 7, y: 0, z: 19.999998}
+    - {x: 21, y: 0, z: 19.999998}
+    - {x: 35, y: 0, z: 19.999998}
+    - {x: 49, y: 0, z: 19.999998}
+    - {x: -49, y: 0, z: 39.999996}
+    - {x: -35, y: 0, z: 39.999996}
+    - {x: -21, y: 0, z: 39.999996}
+    - {x: -7, y: 0, z: 39.999996}
+    - {x: 7, y: 0, z: 39.999996}
+    - {x: 21, y: 0, z: 39.999996}
+    - {x: 35, y: 0, z: 39.999996}
+    - {x: 49, y: 0, z: 39.999996}
+  - layout: 1
+    alphaHome:
+    - {x: -28, y: 0, z: -94}
+    - {x: -16.8, y: 0, z: -94}
+    - {x: -5.5999994, y: 0, z: -94}
+    - {x: 5.6000013, y: 0, z: -94}
+    - {x: 16.800001, y: 0, z: -94}
+    - {x: 28, y: 0, z: -94}
+    - {x: -28, y: 0, z: -82}
+    - {x: -16.8, y: 0, z: -82}
+    - {x: -5.5999994, y: 0, z: -82}
+    - {x: 5.6000013, y: 0, z: -82}
+    - {x: 16.800001, y: 0, z: -82}
+    - {x: 28, y: 0, z: -82}
+    bravoHome:
+    - {x: -28, y: 0, z: 82}
+    - {x: -16.8, y: 0, z: 82}
+    - {x: -5.5999994, y: 0, z: 82}
+    - {x: 5.6000013, y: 0, z: 82}
+    - {x: 16.800001, y: 0, z: 82}
+    - {x: 28, y: 0, z: 82}
+    - {x: -28, y: 0, z: 94}
+    - {x: -16.8, y: 0, z: 94}
+    - {x: -5.5999994, y: 0, z: 94}
+    - {x: 5.6000013, y: 0, z: 94}
+    - {x: 16.800001, y: 0, z: 94}
+    - {x: 28, y: 0, z: 94}
+    alphaFlip:
+    - {x: -44, y: 0, z: 82}
+    - {x: -40, y: 0, z: 82}
+    - {x: -36, y: 0, z: 82}
+    - {x: -32, y: 0, z: 82}
+    - {x: -28, y: 0, z: 82}
+    - {x: -24, y: 0, z: 82}
+    - {x: -44, y: 0, z: 94}
+    - {x: -40, y: 0, z: 94}
+    - {x: -36, y: 0, z: 94}
+    - {x: -32, y: 0, z: 94}
+    - {x: -28, y: 0, z: 94}
+    - {x: -24, y: 0, z: 94}
+    bravoFlip:
+    - {x: 24, y: 0, z: -94}
+    - {x: 28, y: 0, z: -94}
+    - {x: 32, y: 0, z: -94}
+    - {x: 36, y: 0, z: -94}
+    - {x: 40, y: 0, z: -94}
+    - {x: 44, y: 0, z: -94}
+    - {x: 24, y: 0, z: -82}
+    - {x: 28, y: 0, z: -82}
+    - {x: 32, y: 0, z: -82}
+    - {x: 36, y: 0, z: -82}
+    - {x: 40, y: 0, z: -82}
+    - {x: 44, y: 0, z: -82}
+    ffa:
+    - {x: -54.25, y: 0, z: -64}
+    - {x: -38.75, y: 0, z: -64}
+    - {x: -23.25, y: 0, z: -64}
+    - {x: -7.75, y: 0, z: -64}
+    - {x: 7.75, y: 0, z: -64}
+    - {x: 23.25, y: 0, z: -64}
+    - {x: 38.75, y: 0, z: -64}
+    - {x: 54.25, y: 0, z: -64}
+    - {x: -54.25, y: 0, z: -31.999998}
+    - {x: -38.75, y: 0, z: -31.999998}
+    - {x: -23.25, y: 0, z: -31.999998}
+    - {x: -7.75, y: 0, z: -31.999998}
+    - {x: 7.75, y: 0, z: -31.999998}
+    - {x: 23.25, y: 0, z: -31.999998}
+    - {x: 38.75, y: 0, z: -31.999998}
+    - {x: 54.25, y: 0, z: -31.999998}
+    - {x: -54.25, y: 0, z: 0}
+    - {x: -38.75, y: 0, z: 0}
+    - {x: -23.25, y: 0, z: 0}
+    - {x: -7.75, y: 0, z: 0}
+    - {x: 7.75, y: 0, z: 0}
+    - {x: 23.25, y: 0, z: 0}
+    - {x: 38.75, y: 0, z: 0}
+    - {x: 54.25, y: 0, z: 0}
+    - {x: -54.25, y: 0, z: 31.999998}
+    - {x: -38.75, y: 0, z: 31.999998}
+    - {x: -23.25, y: 0, z: 31.999998}
+    - {x: -7.75, y: 0, z: 31.999998}
+    - {x: 7.75, y: 0, z: 31.999998}
+    - {x: 23.25, y: 0, z: 31.999998}
+    - {x: 38.75, y: 0, z: 31.999998}
+    - {x: 54.25, y: 0, z: 31.999998}
+    - {x: -54.25, y: 0, z: 63.999996}
+    - {x: -38.75, y: 0, z: 63.999996}
+    - {x: -23.25, y: 0, z: 63.999996}
+    - {x: -7.75, y: 0, z: 63.999996}
+    - {x: 7.75, y: 0, z: 63.999996}
+    - {x: 23.25, y: 0, z: 63.999996}
+    - {x: 38.75, y: 0, z: 63.999996}
+    - {x: 54.25, y: 0, z: 63.999996}
+  - layout: 2
+    alphaHome:
+    - {x: -28, y: 0, z: -94}
+    - {x: -16.8, y: 0, z: -94}
+    - {x: -5.5999994, y: 0, z: -94}
+    - {x: 5.6000013, y: 0, z: -94}
+    - {x: 16.800001, y: 0, z: -94}
+    - {x: 28, y: 0, z: -94}
+    - {x: -28, y: 0, z: -82}
+    - {x: -16.8, y: 0, z: -82}
+    - {x: -5.5999994, y: 0, z: -82}
+    - {x: 5.6000013, y: 0, z: -82}
+    - {x: 16.800001, y: 0, z: -82}
+    - {x: 28, y: 0, z: -82}
+    bravoHome:
+    - {x: -28, y: 0, z: 82}
+    - {x: -16.8, y: 0, z: 82}
+    - {x: -5.5999994, y: 0, z: 82}
+    - {x: 5.6000013, y: 0, z: 82}
+    - {x: 16.800001, y: 0, z: 82}
+    - {x: 28, y: 0, z: 82}
+    - {x: -28, y: 0, z: 94}
+    - {x: -16.8, y: 0, z: 94}
+    - {x: -5.5999994, y: 0, z: 94}
+    - {x: 5.6000013, y: 0, z: 94}
+    - {x: 16.800001, y: 0, z: 94}
+    - {x: 28, y: 0, z: 94}
+    alphaFlip:
+    - {x: -44, y: 0, z: 82}
+    - {x: -40, y: 0, z: 82}
+    - {x: -36, y: 0, z: 82}
+    - {x: -32, y: 0, z: 82}
+    - {x: -28, y: 0, z: 82}
+    - {x: -24, y: 0, z: 82}
+    - {x: -44, y: 0, z: 94}
+    - {x: -40, y: 0, z: 94}
+    - {x: -36, y: 0, z: 94}
+    - {x: -32, y: 0, z: 94}
+    - {x: -28, y: 0, z: 94}
+    - {x: -24, y: 0, z: 94}
+    bravoFlip:
+    - {x: 24, y: 0, z: -94}
+    - {x: 28, y: 0, z: -94}
+    - {x: 32, y: 0, z: -94}
+    - {x: 36, y: 0, z: -94}
+    - {x: 40, y: 0, z: -94}
+    - {x: 44, y: 0, z: -94}
+    - {x: 24, y: 0, z: -82}
+    - {x: 28, y: 0, z: -82}
+    - {x: 32, y: 0, z: -82}
+    - {x: 36, y: 0, z: -82}
+    - {x: 40, y: 0, z: -82}
+    - {x: 44, y: 0, z: -82}
+    ffa:
+    - {x: -54.25, y: 0, z: -64}
+    - {x: -38.75, y: 0, z: -64}
+    - {x: -23.25, y: 0, z: -64}
+    - {x: -7.75, y: 0, z: -64}
+    - {x: 7.75, y: 0, z: -64}
+    - {x: 23.25, y: 0, z: -64}
+    - {x: 38.75, y: 0, z: -64}
+    - {x: 54.25, y: 0, z: -64}
+    - {x: -54.25, y: 0, z: -31.999998}
+    - {x: -38.75, y: 0, z: -31.999998}
+    - {x: -23.25, y: 0, z: -31.999998}
+    - {x: -7.75, y: 0, z: -31.999998}
+    - {x: 7.75, y: 0, z: -31.999998}
+    - {x: 23.25, y: 0, z: -31.999998}
+    - {x: 38.75, y: 0, z: -31.999998}
+    - {x: 54.25, y: 0, z: -31.999998}
+    - {x: -54.25, y: 0, z: 0}
+    - {x: -38.75, y: 0, z: 0}
+    - {x: -23.25, y: 0, z: 0}
+    - {x: -7.75, y: 0, z: 0}
+    - {x: 7.75, y: 0, z: 0}
+    - {x: 23.25, y: 0, z: 0}
+    - {x: 38.75, y: 0, z: 0}
+    - {x: 54.25, y: 0, z: 0}
+    - {x: -54.25, y: 0, z: 31.999998}
+    - {x: -38.75, y: 0, z: 31.999998}
+    - {x: -23.25, y: 0, z: 31.999998}
+    - {x: -7.75, y: 0, z: 31.999998}
+    - {x: 7.75, y: 0, z: 31.999998}
+    - {x: 23.25, y: 0, z: 31.999998}
+    - {x: 38.75, y: 0, z: 31.999998}
+    - {x: 54.25, y: 0, z: 31.999998}
+    - {x: -54.25, y: 0, z: 63.999996}
+    - {x: -38.75, y: 0, z: 63.999996}
+    - {x: -23.25, y: 0, z: 63.999996}
+    - {x: -7.75, y: 0, z: 63.999996}
+    - {x: 7.75, y: 0, z: 63.999996}
+    - {x: 23.25, y: 0, z: 63.999996}
+    - {x: 38.75, y: 0, z: 63.999996}
+    - {x: 54.25, y: 0, z: 63.999996}
+  layoutObjectives:
+  - layout: 0
+    objectives:
+    - label: A
+      center: {x: -60, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: B
+      center: {x: 0, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: C
+      center: {x: 60, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+  - layout: 1
+    objectives:
+    - label: A
+      center: {x: -76, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: B
+      center: {x: 0, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: C
+      center: {x: 76, y: -2.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+  - layout: 2
+    objectives:
+    - label: A
+      center: {x: -76, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: B
+      center: {x: 0, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: C
+      center: {x: 76, y: -2.5, z: 0}
+      size: {x: 10, y: 4, z: 10}

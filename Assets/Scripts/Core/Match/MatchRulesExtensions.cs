@@ -62,6 +62,85 @@ namespace FPS.Core.Match
     }
 
     /// <summary>
+    /// Recent death location used by the scored spawn selector to avoid respawning into fresh kill zones.
+    /// </summary>
+    public readonly struct RecentDeathEvent
+    {
+        public CoreVector3 Position { get; }
+        public float TimestampSec { get; }
+
+        public RecentDeathEvent(CoreVector3 position, float timestampSec)
+        {
+            Position = position;
+            TimestampSec = timestampSec;
+        }
+    }
+
+    /// <summary>
+    /// Extended spawn candidate supporting team home zones, flip zones, LOS rejection, and reuse tracking.
+    /// </summary>
+    public readonly struct ScoredSpawnCandidate
+    {
+        public int SpawnIndex { get; }
+        public TeamId PreferredTeam { get; }
+        public bool IsFlipZone { get; }
+        public CoreVector3 Position { get; }
+        public bool HasEnemyLineOfSight { get; }
+        public float SecondsSinceLastUsed { get; }
+
+        public ScoredSpawnCandidate(
+            int spawnIndex,
+            TeamId preferredTeam,
+            CoreVector3 position,
+            bool isFlipZone = false,
+            bool hasEnemyLineOfSight = false,
+            float secondsSinceLastUsed = 10f)
+        {
+            SpawnIndex = spawnIndex;
+            PreferredTeam = preferredTeam;
+            IsFlipZone = isFlipZone;
+            Position = position;
+            HasEnemyLineOfSight = hasEnemyLineOfSight;
+            SecondsSinceLastUsed = Math.Max(0f, secondsSinceLastUsed);
+        }
+    }
+
+    /// <summary>
+    /// Context snapshot passed into <see cref="RespawnRuleEngine.SelectScoredSpawnIndex"/>.
+    /// </summary>
+    public readonly struct SpawnSelectionContext
+    {
+        public GameMode Mode { get; }
+        public TeamId SpawningTeam { get; }
+        public float CurrentTimeSec { get; }
+        public bool SidesFlipped { get; }
+        public IReadOnlyList<CoreVector3> AliveEnemyPositions { get; }
+        public IReadOnlyList<CoreVector3> AliveAllyPositions { get; }
+        public IReadOnlyList<RecentDeathEvent> RecentDeaths { get; }
+        public IReadOnlyList<CoreVector3> OwnedObjectivePositions { get; }
+
+        public SpawnSelectionContext(
+            GameMode mode,
+            TeamId spawningTeam,
+            float currentTimeSec,
+            bool sidesFlipped,
+            IReadOnlyList<CoreVector3> aliveEnemyPositions,
+            IReadOnlyList<CoreVector3> aliveAllyPositions = null,
+            IReadOnlyList<RecentDeathEvent> recentDeaths = null,
+            IReadOnlyList<CoreVector3> ownedObjectivePositions = null)
+        {
+            Mode = mode;
+            SpawningTeam = spawningTeam;
+            CurrentTimeSec = currentTimeSec;
+            SidesFlipped = sidesFlipped;
+            AliveEnemyPositions = aliveEnemyPositions;
+            AliveAllyPositions = aliveAllyPositions;
+            RecentDeaths = recentDeaths;
+            OwnedObjectivePositions = ownedObjectivePositions;
+        }
+    }
+
+    /// <summary>
     /// Deterministic smart-spawn selection and anti-spawn-camp protection calculator.
     /// </summary>
     public static class RespawnRuleEngine
@@ -69,11 +148,166 @@ namespace FPS.Core.Match
         public const float BaseRespawnDelaySec = 3.0f;
         public const float SuddenDeathRespawnDelaySec = 4.0f;
         public const float BaseSpawnShieldSec = 1.5f;
+        public const float SpawnProtectionDurationSec = 1.5f;
         public const float SpawnCampBonusShieldSec = 1.0f;
         public const float SpawnDangerRadiusMeters = 14.0f;
+        public const float RejectionRadiusTeamMeters = 15.0f;
+        public const float RejectionRadiusFfaMeters = 25.0f;
+        public const float RecentDeathWindowSec = 10.0f;
+        public const float RecentDeathRadiusMeters = 12.0f;
+        public const float RecentDeathPenalty = 22.0f;
+        public const int TdmFlipEnemyThreshold = 3;
+        public const float FlipZonePreferredBonus = 10.0f;
+        public const float DominationOwnedObjectiveBonus = 18.0f;
         public const float TeamPreferredBonus = 6.0f;
         public const float EnemyLineOfSightPenalty = 100.0f;
         public const float RecentReusePenalty = 12.0f;
+
+        public static float GetRejectionRadiusMeters(GameMode mode)
+        {
+            return mode == GameMode.FreeForAll ? RejectionRadiusFfaMeters : RejectionRadiusTeamMeters;
+        }
+
+        public static bool ShouldFlipTdmSides(int enemiesInAlphaHome, int enemiesInBravoHome)
+        {
+            return enemiesInAlphaHome >= TdmFlipEnemyThreshold || enemiesInBravoHome >= TdmFlipEnemyThreshold;
+        }
+
+        public static bool IsPointRejected(
+            in ScoredSpawnCandidate candidate,
+            in SpawnSelectionContext context,
+            out float nearestEnemyDist)
+        {
+            nearestEnemyDist = ComputeNearestDistance(candidate.Position, context.AliveEnemyPositions, 60f);
+            float rejectRadius = GetRejectionRadiusMeters(context.Mode);
+
+            if (candidate.HasEnemyLineOfSight)
+            {
+                return true;
+            }
+
+            if (context.AliveEnemyPositions != null && context.AliveEnemyPositions.Count > 0 && nearestEnemyDist < rejectRadius)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public static int SelectScoredSpawnIndex(
+            in SpawnSelectionContext context,
+            IReadOnlyList<ScoredSpawnCandidate> candidates,
+            out bool usedFallback)
+        {
+            if (candidates == null || candidates.Count == 0)
+            {
+                throw new ArgumentException("At least one spawn candidate is required.", nameof(candidates));
+            }
+
+            bool foundValid = false;
+            int bestValidIndex = candidates[0].SpawnIndex;
+            float bestValidScore = float.NegativeInfinity;
+
+            int bestFallbackIndex = candidates[0].SpawnIndex;
+            float bestFallbackScore = float.NegativeInfinity;
+
+            TeamId preferredSide = context.SidesFlipped
+                ? (context.SpawningTeam == TeamId.Alpha ? TeamId.Bravo : TeamId.Alpha)
+                : context.SpawningTeam;
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                ScoredSpawnCandidate candidate = candidates[i];
+                bool rejected = IsPointRejected(in candidate, in context, out float nearestEnemyDist);
+
+                // Base score: further from nearest enemy is safer (capped so objectives/deaths remain meaningful).
+                float score = Math.Min(50f, nearestEnemyDist);
+
+                if (context.Mode != GameMode.FreeForAll)
+                {
+                    if (candidate.PreferredTeam == preferredSide)
+                    {
+                        score += TeamPreferredBonus;
+                        if (context.SidesFlipped && candidate.IsFlipZone)
+                        {
+                            score += FlipZonePreferredBonus;
+                        }
+                    }
+                    else if (context.SidesFlipped && !candidate.IsFlipZone)
+                    {
+                        score -= 4.0f;
+                    }
+                }
+
+                // Penalize recent deaths within 10s inside RecentDeathRadiusMeters.
+                if (context.RecentDeaths != null && context.RecentDeaths.Count > 0)
+                {
+                    int nearbyDeaths = 0;
+                    for (int d = 0; d < context.RecentDeaths.Count; d++)
+                    {
+                        RecentDeathEvent ev = context.RecentDeaths[d];
+                        float age = context.CurrentTimeSec - ev.TimestampSec;
+                        if (age >= 0f && age <= RecentDeathWindowSec)
+                        {
+                            float dist = CoreVector3.Distance(candidate.Position, ev.Position);
+                            if (dist <= RecentDeathRadiusMeters)
+                            {
+                                nearbyDeaths++;
+                            }
+                        }
+                    }
+
+                    if (nearbyDeaths > 0)
+                    {
+                        score -= RecentDeathPenalty * nearbyDeaths;
+                    }
+                }
+
+                // Teammate proximity preference (8-20m sweet spot; avoid stacking within 2.5m).
+                if (context.Mode != GameMode.FreeForAll && context.AliveAllyPositions != null && context.AliveAllyPositions.Count > 0)
+                {
+                    float nearestAllyDist = ComputeNearestDistance(candidate.Position, context.AliveAllyPositions, 15f);
+                    if (nearestAllyDist >= 6f && nearestAllyDist <= 20f)
+                    {
+                        score += 3.0f;
+                    }
+                    else if (nearestAllyDist < 2.5f)
+                    {
+                        score -= 4.0f;
+                    }
+                }
+
+                // Domination: strongly weight spawns toward owned capture points.
+                if (context.Mode == GameMode.Domination && context.OwnedObjectivePositions != null && context.OwnedObjectivePositions.Count > 0)
+                {
+                    float nearestOwnedObjDist = ComputeNearestDistance(candidate.Position, context.OwnedObjectivePositions, 100f);
+                    float objWeight = Math.Max(0f, 1f - (nearestOwnedObjDist / 90f));
+                    score += DominationOwnedObjectiveBonus * objWeight;
+                }
+
+                if (candidate.SecondsSinceLastUsed < 2.5f)
+                {
+                    score -= RecentReusePenalty;
+                }
+
+                float fallbackScore = score - (candidate.HasEnemyLineOfSight ? EnemyLineOfSightPenalty : 0f);
+                if (fallbackScore > bestFallbackScore)
+                {
+                    bestFallbackScore = fallbackScore;
+                    bestFallbackIndex = candidate.SpawnIndex;
+                }
+
+                if (!rejected && score > bestValidScore)
+                {
+                    foundValid = true;
+                    bestValidScore = score;
+                    bestValidIndex = candidate.SpawnIndex;
+                }
+            }
+
+            usedFallback = !foundValid;
+            return foundValid ? bestValidIndex : bestFallbackIndex;
+        }
 
         public static float ComputeRespawnDelay(MatchPhase phase, int trailingDeficit = 0)
         {

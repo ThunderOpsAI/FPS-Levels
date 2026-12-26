@@ -48,12 +48,24 @@ namespace VanguardBreach.View.Integration
             ModSlotType.Signature
         };
 
+        private static readonly string[] SelectableMapIds =
+        {
+            "arena_foundry",
+            "arena_city_centre",
+            "arena_relay",
+            "arena_substation",
+            "arena_citadel"
+        };
+
         private readonly DefaultCatalogRegistry _catalog = new DefaultCatalogRegistry();
+        private readonly SharedArenaCatalog _arenaCatalog = new SharedArenaCatalog();
         private readonly IAdService _adService = new NoOpAdService();
 
         private PlayerProfileRecord _profile;
         private GameMode _mode;
         private GameMode _lastMultiplayerMode = GameMode.TeamDeathmatch;
+        private string _selectedMapId = "arena_foundry";
+        private MapLayout _selectedLayout = MapLayout.Core;
         private int _storyMissionIndex;
 
         private string _selectedOperatorId = string.Empty;
@@ -113,10 +125,21 @@ namespace VanguardBreach.View.Integration
         private TMP_Text _missionButtonLabel;
         private Button _storyButton;
         private Button _multiplayerButton;
+        private GameObject _mapLayoutBar;
+        private Button _mapFoundryButton;
+        private Button _mapCityCentreButton;
+        private Button _layoutCoreButton;
+        private Button _layoutFullButton;
+        private Button _layoutWarfrontButton;
+        private Button _mpModeCycleButton;
+        private TMP_Text _mpModeCycleLabel;
         private Button _deployButton;
         private TMP_Text _deployButtonLabel;
 
         public GameMode SelectedMode => _mode;
+        public string SelectedMapId => _selectedMapId;
+        public MapLayout SelectedLayout => _selectedLayout;
+        public bool IsWarfrontEnabled => _layoutWarfrontButton != null && _layoutWarfrontButton.interactable;
         public string SelectedOperatorId => _selectedOperatorId;
         public bool HasExplicitOperatorSelection => _hasExplicitOperatorSelection;
         public bool IsDeployEnabled => _deployButton != null && _deployButton.interactable;
@@ -147,6 +170,13 @@ namespace VanguardBreach.View.Integration
             }
 
             _storyMissionIndex = Mathf.Clamp(PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0), 0, 1);
+            _selectedMapId = PlayerPrefs.GetString(StudioBootstrap.SelectedMapIdPrefKey, "arena_foundry");
+            if (Array.IndexOf(SelectableMapIds, _selectedMapId) < 0)
+            {
+                _selectedMapId = "arena_foundry";
+            }
+            int savedLayout = PlayerPrefs.GetInt(StudioBootstrap.SelectedMapLayoutPrefKey, (int)MapLayout.Core);
+            _selectedLayout = savedLayout == (int)MapLayout.Full ? MapLayout.Full : MapLayout.Core;
 
             _meleeCatalog = _catalog.GetEquipmentByCategory(EquipmentCategory.Melee);
             _grenadeCatalog = _catalog.GetEquipmentByCategory(EquipmentCategory.Grenade);
@@ -176,17 +206,39 @@ namespace VanguardBreach.View.Integration
                 Vector2.zero, Vector2.one);
             backdrop.raycastTarget = true;
 
-            MakeText("Eyebrow", transform, "VANGUARD BREACH     /     OPERATOR & GUNSMITH", 22,
-                new Vector2(0.06f, 0.90f), new Vector2(0.94f, 0.96f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
-            MakeText("Title", transform, "DEPLOYMENT CONFIGURATION", 44,
-                new Vector2(0.06f, 0.81f), new Vector2(0.94f, 0.90f), Color.white, TextAlignmentOptions.Left);
-            _modeText = MakeText("ModeLabel", transform, "", 20,
-                new Vector2(0.06f, 0.74f), new Vector2(0.53f, 0.80f), Color.white, TextAlignmentOptions.Left);
+            MakeText("Eyebrow", transform, "VANGUARD BREACH     /     OPERATOR & GUNSMITH", 20,
+                new Vector2(0.06f, 0.92f), new Vector2(0.94f, 0.97f), new Color(0.25f, 0.78f, 1f), TextAlignmentOptions.Left);
+            MakeText("Title", transform, "DEPLOYMENT CONFIGURATION", 42,
+                new Vector2(0.06f, 0.85f), new Vector2(0.94f, 0.92f), Color.white, TextAlignmentOptions.Left);
+            _modeText = MakeText("ModeLabel", transform, "", 19,
+                new Vector2(0.06f, 0.79f), new Vector2(0.53f, 0.845f), Color.white, TextAlignmentOptions.Left);
 
-            _missionButton = MakeButton("StoryMissionToggle", transform, "MISSION 01", new Vector2(0.54f, 0.74f), new Vector2(0.65f, 0.80f), ToggleStoryMission);
+            _missionButton = MakeButton("StoryMissionToggle", transform, "MISSION 01", new Vector2(0.54f, 0.79f), new Vector2(0.65f, 0.845f), ToggleStoryMission);
             _missionButtonLabel = _missionButton.GetComponentInChildren<TMP_Text>();
-            _storyButton = MakeButton("StoryMode", transform, "SOLO / STORY", new Vector2(0.66f, 0.74f), new Vector2(0.79f, 0.80f), () => SetMode(GameMode.Story));
-            _multiplayerButton = MakeButton("MultiplayerMode", transform, "MULTIPLAYER", new Vector2(0.80f, 0.74f), new Vector2(0.94f, 0.80f), () => SetMode(_lastMultiplayerMode));
+            _storyButton = MakeButton("StoryMode", transform, "SOLO / STORY", new Vector2(0.66f, 0.79f), new Vector2(0.79f, 0.845f), () => SetMode(GameMode.Story));
+            _multiplayerButton = MakeButton("MultiplayerMode", transform, "MULTIPLAYER", new Vector2(0.80f, 0.79f), new Vector2(0.94f, 0.845f), () => SetMode(_lastMultiplayerMode));
+
+            // B14: Map & Layout picker (visible in Multiplayer modes; Warfront disabled until Phase 6).
+            _mapLayoutBar = new GameObject("MapLayoutBar", typeof(RectTransform));
+            _mapLayoutBar.transform.SetParent(transform, false);
+            RectTransform barRt = _mapLayoutBar.GetComponent<RectTransform>();
+            barRt.anchorMin = Vector2.zero;
+            barRt.anchorMax = Vector2.one;
+            barRt.offsetMin = Vector2.zero;
+            barRt.offsetMax = Vector2.zero;
+
+            _mapFoundryButton = MakeButton("Map_Foundry", _mapLayoutBar.transform, "FOUNDRY (TRAINING)", new Vector2(0.06f, 0.732f), new Vector2(0.225f, 0.782f), () => SelectMap("arena_foundry"));
+            _mapCityCentreButton = MakeButton("Map_CityCentre", _mapLayoutBar.transform, "CITY CENTRE", new Vector2(0.232f, 0.732f), new Vector2(0.375f, 0.782f), () => SelectMap("arena_city_centre"));
+            _layoutCoreButton = MakeButton("Layout_Core", _mapLayoutBar.transform, "CORE (4v4)", new Vector2(0.395f, 0.732f), new Vector2(0.515f, 0.782f), () => SelectLayout(MapLayout.Core));
+            _layoutFullButton = MakeButton("Layout_Full", _mapLayoutBar.transform, "FULL (6v6)", new Vector2(0.522f, 0.732f), new Vector2(0.642f, 0.782f), () => SelectLayout(MapLayout.Full));
+            _layoutWarfrontButton = MakeButton("Layout_Warfront", _mapLayoutBar.transform, "WARFRONT 8v8 (LOCKED)", new Vector2(0.649f, 0.732f), new Vector2(0.792f, 0.782f), () => SelectLayout(MapLayout.Warfront));
+            _layoutWarfrontButton.interactable = false;
+            _mpModeCycleButton = MakeButton("MpModeCycle", _mapLayoutBar.transform, "MODE: TDM", new Vector2(0.802f, 0.732f), new Vector2(0.94f, 0.782f), CycleMultiplayerMode);
+            _mpModeCycleLabel = _mpModeCycleButton.GetComponentInChildren<TMP_Text>();
+            TMP_Text warfrontLbl = _layoutWarfrontButton.GetComponentInChildren<TMP_Text>();
+            if (warfrontLbl != null) warfrontLbl.fontSize = 13;
+            TMP_Text foundryLbl = _mapFoundryButton.GetComponentInChildren<TMP_Text>();
+            if (foundryLbl != null) foundryLbl.fontSize = 13;
 
             // Tab Strip
             _operatorsTabButton = MakeButton("OperatorsTab", transform, "1. OPERATORS (REQUIRED)", new Vector2(0.06f, 0.67f), new Vector2(0.36f, 0.725f), () => SetActiveTab(false));
@@ -433,6 +485,51 @@ namespace VanguardBreach.View.Integration
             UpdateLabels();
         }
 
+        public void SelectMap(string mapId)
+        {
+            if (string.IsNullOrEmpty(mapId) || Array.IndexOf(SelectableMapIds, mapId) < 0)
+            {
+                return;
+            }
+
+            _selectedMapId = mapId;
+            PlayerPrefs.SetString(StudioBootstrap.SelectedMapIdPrefKey, _selectedMapId);
+            PlayerPrefs.Save();
+            UpdateLabels();
+        }
+
+        public void SelectLayout(MapLayout layout)
+        {
+            // Warfront (8v8) data is supported in Core, but disabled in UI until Phase 6.
+            if (layout == MapLayout.Warfront)
+            {
+                return;
+            }
+
+            _selectedLayout = layout;
+            PlayerPrefs.SetInt(StudioBootstrap.SelectedMapLayoutPrefKey, (int)_selectedLayout);
+            PlayerPrefs.Save();
+            UpdateLabels();
+        }
+
+        public void CycleMultiplayerMode()
+        {
+            switch (_lastMultiplayerMode)
+            {
+                case GameMode.TeamDeathmatch:
+                    _lastMultiplayerMode = GameMode.FreeForAll;
+                    break;
+                case GameMode.FreeForAll:
+                    _lastMultiplayerMode = GameMode.Domination;
+                    break;
+                default:
+                    _lastMultiplayerMode = GameMode.TeamDeathmatch;
+                    break;
+            }
+
+            SetMode(_lastMultiplayerMode);
+        }
+
         public void SelectOperator(string operatorId)
         {
             if (string.IsNullOrEmpty(operatorId) || Array.IndexOf(CoreOperatorIds, operatorId) < 0)
@@ -658,7 +755,30 @@ namespace VanguardBreach.View.Integration
         private void UpdateLabels()
         {
             bool story = _mode == GameMode.Story;
-            if (_modeText != null) _modeText.text = FormatModeLabel(_mode, _storyMissionIndex);
+            if (_modeText != null) _modeText.text = FormatModeLabel(_mode, _storyMissionIndex, _selectedLayout);
+
+            if (_mapLayoutBar != null) _mapLayoutBar.SetActive(!story);
+            SetButtonSelected(_mapFoundryButton, string.Equals(_selectedMapId, "arena_foundry", StringComparison.Ordinal));
+            SetButtonSelected(_mapCityCentreButton, string.Equals(_selectedMapId, "arena_city_centre", StringComparison.Ordinal));
+            SetButtonSelected(_layoutCoreButton, _selectedLayout == MapLayout.Core);
+            SetButtonSelected(_layoutFullButton, _selectedLayout == MapLayout.Full);
+            if (_layoutWarfrontButton != null) _layoutWarfrontButton.interactable = false;
+            if (_mpModeCycleLabel != null)
+            {
+                _mpModeCycleLabel.text = _lastMultiplayerMode == GameMode.FreeForAll
+                    ? "MODE: FFA"
+                    : (_lastMultiplayerMode == GameMode.Domination ? "MODE: DOM" : "MODE: TDM");
+            }
+            if (_layoutCoreButton != null)
+            {
+                TMP_Text coreLbl = _layoutCoreButton.GetComponentInChildren<TMP_Text>();
+                if (coreLbl != null) coreLbl.text = _lastMultiplayerMode == GameMode.FreeForAll ? "CORE (FFA 8)" : "CORE (4v4)";
+            }
+            if (_layoutFullButton != null)
+            {
+                TMP_Text fullLbl = _layoutFullButton.GetComponentInChildren<TMP_Text>();
+                if (fullLbl != null) fullLbl.text = _lastMultiplayerMode == GameMode.FreeForAll ? "FULL (FFA 12)" : "FULL (6v6)";
+            }
 
             _catalog.TryGetWeapon(ActivePrimaryWeaponId, out WeaponDefinition primaryDef);
             string primaryName = primaryDef != null ? primaryDef.DisplayName.ToUpperInvariant() : ActivePrimaryWeaponId;
@@ -850,8 +970,10 @@ namespace VanguardBreach.View.Integration
             });
         }
 
-        private static string FormatModeLabel(GameMode mode, int storyMissionIndex)
+        private static string FormatModeLabel(GameMode mode, int storyMissionIndex, MapLayout layout = MapLayout.Core)
         {
+            string layoutTag = layout == MapLayout.Full ? "FULL" : (layout == MapLayout.Warfront ? "WARFRONT" : "CORE");
+            GameModeConfig cfg = GameModeConfig.ForModeAndLayout(mode, layout);
             switch (mode)
             {
                 case GameMode.Story:
@@ -859,11 +981,11 @@ namespace VanguardBreach.View.Integration
                         ? "MODE   /   SOLO STORY — MISSION 02: SIGNAL BLACKOUT"
                         : "MODE   /   SOLO STORY — MISSION 01: BREACH DRILL";
                 case GameMode.FreeForAll:
-                    return "MODE   /   FREE-FOR-ALL";
+                    return $"MODE   /   FFA ({cfg.PlayerCount})  //  {layoutTag}";
                 case GameMode.Domination:
-                    return "MODE   /   4v4 DOMINATION";
+                    return $"MODE   /   {cfg.TeamSize}v{cfg.TeamSize} DOMINATION  //  {layoutTag}";
                 default:
-                    return "MODE   /   4v4 TEAM DEATHMATCH";
+                    return $"MODE   /   {cfg.TeamSize}v{cfg.TeamSize} TEAM DEATHMATCH  //  {layoutTag}";
             }
         }
 
@@ -878,12 +1000,25 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
-            string targetScene = _mode == GameMode.Story && Application.CanStreamedLevelBeLoaded(StoryScene)
-                ? StoryScene
-                : MultiplayerScene;
+            string targetScene;
+            if (_mode == GameMode.Story && Application.CanStreamedLevelBeLoaded(StoryScene))
+            {
+                targetScene = StoryScene;
+            }
+            else if (_arenaCatalog.TryGet(_selectedMapId, out ArenaCatalogEntry selectedEntry)
+                && !string.IsNullOrEmpty(selectedEntry.MultiplayerSceneName))
+            {
+                targetScene = selectedEntry.MultiplayerSceneName;
+            }
+            else
+            {
+                targetScene = MultiplayerScene;
+            }
 
             PlayerPrefs.SetInt(StudioBootstrap.SelectedGameModePrefKey, (int)_mode);
             PlayerPrefs.SetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, _storyMissionIndex);
+            PlayerPrefs.SetString(StudioBootstrap.SelectedMapIdPrefKey, _selectedMapId);
+            PlayerPrefs.SetInt(StudioBootstrap.SelectedMapLayoutPrefKey, (int)_selectedLayout);
             _profile.EquippedOperatorId = _selectedOperatorId;
             SaveLoadoutToProfile();
 
@@ -917,6 +1052,11 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
+            string mapDisplay = _arenaCatalog.TryGet(_selectedMapId, out ArenaCatalogEntry mapEntry)
+                ? mapEntry.DisplayName.ToUpperInvariant()
+                : _selectedMapId.ToUpperInvariant();
+            string layoutLabel = _selectedLayout.ToString().ToUpperInvariant();
+
             MatchmakingQueueOverlay.StartSearch(
                 _mode,
                 targetScene,
@@ -924,8 +1064,8 @@ namespace VanguardBreach.View.Integration
                 ActivePrimaryWeaponId,
                 scene => SceneTransitionDirector.LoadScene(
                     scene,
-                    FormatModeLabel(_mode, _storyMissionIndex),
-                    "FOUNDRY ARENA  //  4V4 TACTICAL GRID",
+                    FormatModeLabel(_mode, _storyMissionIndex, _selectedLayout),
+                    $"{mapDisplay}  //  {layoutLabel} TACTICAL GRID",
                     _selectedOperatorId,
                     ActivePrimaryWeaponId,
                     requireConfirmOnReady: false));

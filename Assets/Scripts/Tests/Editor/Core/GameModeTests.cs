@@ -37,8 +37,12 @@ namespace FPS.Tests.Core
             engine.SetCaptureOwner(0, TeamId.Alpha);
             engine.SetCaptureOwner(1, TeamId.Alpha);
 
+            // B6: +1 point per owned point every 2.0s on a fixed accumulator.
             engine.Tick(1f);
+            Assert.AreEqual(0, engine.AlphaScore);
+            Assert.AreEqual(0, engine.BravoScore);
 
+            engine.Tick(1f);
             Assert.AreEqual(2, engine.AlphaScore);
             Assert.AreEqual(0, engine.BravoScore);
         }
@@ -51,7 +55,7 @@ namespace FPS.Tests.Core
 
             for (int i = 0; i < 300; i++)
             {
-                engine.Tick(1f);
+                engine.Tick(DominationMatchEngine.ScoreTickIntervalSec);
             }
 
             Assert.IsTrue(engine.IsComplete);

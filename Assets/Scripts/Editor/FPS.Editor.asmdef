@@ -2,10 +2,12 @@
     "name": "FPS.Editor",
     "rootNamespace": "VanguardBreach.Editor",
     "references": [
+        "FPS.Core",
         "FPS.View.Integration",
         "FPS.View.UI",
         "FPS.View.Feel",
         "Unity.InputSystem",
+        "Unity.AI.Navigation",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.TextMeshPro",

@@ -159,13 +159,16 @@ namespace FPS.Core.Match
             public float TimestampSec;
         }
 
-        private readonly MatchSlotState[] _slots = new MatchSlotState[TotalSlots];
-        private readonly List<DamageContribution>[] _damageLedgers = new List<DamageContribution>[TotalSlots];
+        private readonly MatchSlotState[] _slots;
+        private readonly List<DamageContribution>[] _damageLedgers;
         private readonly Queue<KillFeedEntry> _killFeedRing = new Queue<KillFeedEntry>(DefaultKillFeedCapacity);
         private readonly List<int> _lastRespawnedSlots = new List<int>();
 
         public string MatchId { get; }
         public string ArenaId { get; }
+        public MapLayout Layout { get; }
+        public int SlotCount => _slots.Length;
+        public int TeamSize => _slots.Length / 2;
         public MatchPhase Phase { get; private set; }
         public int ScoreLimit { get; private set; }
         public int AlphaScore { get; private set; }
@@ -181,16 +184,33 @@ namespace FPS.Core.Match
             string matchId = "match_local",
             string arenaId = "arena_foundry",
             int killFeedCapacity = DefaultKillFeedCapacity)
+            : this(matchId, arenaId, MapLayout.Core, killFeedCapacity)
+        {
+        }
+
+        public TdmMatchEngine(
+            string matchId,
+            string arenaId,
+            MapLayout layout,
+            int killFeedCapacity = DefaultKillFeedCapacity)
         {
             MatchId = matchId ?? "match_local";
             ArenaId = arenaId ?? "arena_foundry";
+            Layout = layout;
             KillFeedCapacity = Math.Max(1, killFeedCapacity);
-            Phase = MatchPhase.WaitingForPlayers;
-            ScoreLimit = DefaultScoreLimit;
+            GameModeConfig cfg = GameModeConfig.ForModeAndLayout(GameMode.TeamDeathmatch, layout);
+            int slotCount = Math.Max(2, cfg.PlayerCount);
+            int teamSize = Math.Max(1, cfg.TeamSize);
 
-            for (int i = 0; i < TotalSlots; i++)
+            _slots = new MatchSlotState[slotCount];
+            _damageLedgers = new List<DamageContribution>[slotCount];
+
+            Phase = MatchPhase.WaitingForPlayers;
+            ScoreLimit = cfg.ScoreLimit;
+
+            for (int i = 0; i < _slots.Length; i++)
             {
-                TeamId team = i < SlotsPerTeam ? TeamId.Alpha : TeamId.Bravo;
+                TeamId team = i < teamSize ? TeamId.Alpha : TeamId.Bravo;
                 _slots[i] = new MatchSlotState(i, team);
                 _damageLedgers[i] = new List<DamageContribution>();
             }
@@ -220,6 +240,11 @@ namespace FPS.Core.Match
             slot.RespawnTimerSec = 0f;
         }
 
+        public void StartMatch(GameModeConfig config)
+        {
+            StartMatch(config.ScoreLimit, config.MatchDurationSec);
+        }
+
         public void StartMatch(
             int scoreLimit = DefaultScoreLimit,
             float matchDurationSec = DefaultMatchDurationSec)
@@ -234,7 +259,7 @@ namespace FPS.Core.Match
             _killFeedRing.Clear();
             _lastRespawnedSlots.Clear();
 
-            for (int i = 0; i < TotalSlots; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
                 MatchSlotState slot = _slots[i];
                 slot.Kills = 0;
@@ -385,7 +410,7 @@ namespace FPS.Core.Match
             ElapsedSeconds += deltaTimeSec;
             RemainingSeconds = Math.Max(0f, RemainingSeconds - deltaTimeSec);
 
-            for (int i = 0; i < TotalSlots; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
                 MatchSlotState slot = _slots[i];
                 if (!slot.IsAlive && slot.RespawnTimerSec > 0f)
@@ -520,7 +545,7 @@ namespace FPS.Core.Match
             float alphaDamage = 0f;
             float bravoDamage = 0f;
 
-            for (int i = 0; i < TotalSlots; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
                 MatchSlotState slot = _slots[i];
                 if (slot.Team == TeamId.Alpha)
@@ -548,14 +573,14 @@ namespace FPS.Core.Match
             return null;
         }
 
-        private static void ValidateSlotIndex(int slotIndex)
+        private void ValidateSlotIndex(int slotIndex)
         {
-            if (slotIndex < 0 || slotIndex >= TotalSlots)
+            if (slotIndex < 0 || slotIndex >= _slots.Length)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(slotIndex),
                     slotIndex,
-                    $"Slot index must be in [0, {TotalSlots - 1}].");
+                    $"Slot index must be in [0, {_slots.Length - 1}].");
             }
         }
     }

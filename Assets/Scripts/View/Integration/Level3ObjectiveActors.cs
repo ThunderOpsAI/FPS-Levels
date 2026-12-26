@@ -109,12 +109,26 @@ namespace VanguardBreach.View.Integration
             _isDestroyed = _health <= 0f;
             if (!_isDestroyed && _destroyedSmokeVfx != null)
             {
-                Destroy(_destroyedSmokeVfx);
+                if (Application.isPlaying)
+                {
+                    Destroy(_destroyedSmokeVfx);
+                }
+                else
+                {
+                    DestroyImmediate(_destroyedSmokeVfx);
+                }
                 _destroyedSmokeVfx = null;
             }
             if (HealthPercent > 0.25f && _criticalSparkVfx != null)
             {
-                Destroy(_criticalSparkVfx);
+                if (Application.isPlaying)
+                {
+                    Destroy(_criticalSparkVfx);
+                }
+                else
+                {
+                    DestroyImmediate(_criticalSparkVfx);
+                }
                 _criticalSparkVfx = null;
             }
             RefreshVisualState();

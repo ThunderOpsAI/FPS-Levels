@@ -166,3 +166,58 @@ Contact sheet: `Assets/Art/Weapons/3D weapon assets/_review/wpn_round3_contact_s
   - `FPS.Tests.FeelAndUi.Editor`: **16 / 16 PASSED**
   - `FPS.Tests.Integration.Editor`: **48 / 48 PASSED** (includes `Phase9Round3Tests` 4/4)
 - **PlayMode / Android Device Perf:** UNVERIFIED.
+
+## Multiplayer Maps — Phase 4A: Shared Kit + City Centre Art Kit (2026-12-27)
+**Status: VERIFIED & CLOSED (Gate 4A Approved).** Observed metrics: **`2,532` Full / `2,124` Core triangles**, **`160` Full / `126` Core active renderers**, **`6` unique shared materials**, all EditMode & PlayMode tests green.
+
+| Group | Asset / Script | Target Path | Stage | Notes |
+|---|---|---|---|---|
+| Builder | `CityCentreKitBuilder.cs` | `Assets/Scripts/Editor/CityCentreKitBuilder.cs` | Verified | Menu `Tools > Vanguard > Maps > Build City Centre Art Kit`. Built Shared (10) + City Centre (12) prefabs using SRP-Batcher URP Lit materials (`M_tex_*` reused + `M_CC_*` accents) and LODGroups on all hero/complex pieces (>500 tris). |
+| Catalog | `MapKitCatalog.asset` | `Assets/Data/Maps/MapKitCatalog.asset` | Verified | Registered 15 reused `env_*`/`bld_*`/`trv_*` + 10 Shared + 12 City Centre = **37 prefabIds**. |
+| Shared Kit (8) | `shared_{stairs_4m,safety_rail_4m,door_frame,window_4m,roof_edge_4m,core_barrier_4m,ladder_4m,jump_pad}` | `Assets/Prefabs/Maps/Shared/*.prefab` | Verified | `shared_door_frame` clear opening `3.0 × 3.2 m` (≥ `2.4 × 2.8 m`). |
+| Shared Hero (2) | `shared_{zipline_pylon,tether_anchor}` | `Assets/Prefabs/Maps/Shared/*.prefab` | Verified | LOD0/LOD1/LOD2 `LODGroup`. |
+| City Centre Kit (9) | `cc_{storefront_4m,monorail_track_8m,metro_stairs_4m,parking_ramp_4m,kiosk,bench,planter,tram_shelter,stalled_bus}` | `Assets/Prefabs/Maps/CityCentre/*.prefab` | Verified | `cc_stalled_bus` has LOD0/LOD1/LOD2 `LODGroup`. |
+| City Centre Hero (3) | `cc_{monorail_car,plaza_obelisk,tram}` | `Assets/Prefabs/Maps/CityCentre/*.prefab` | Verified | All 3 have LOD0/LOD1/LOD2 `LODGroup`. |
+| Blueprint & Gen | `MapBlueprint.cs`, `MapDefinition.cs`, `MapSceneGenerator.cs`, `CityCentreBlueprintBuilder.cs` | `Assets/Scripts/View/Integration/`, `Assets/Scripts/Editor/` | Verified | Wired `prefabId` swaps, `MapPropDef` dressing, `cameraFarClip = 220 m`, and reused `env_*`/`bld_*`/`trv_*`. |
+| Audit & Shots | `CityCentreBudgetAudit.cs` | `Assets/Scripts/Editor/CityCentreBudgetAudit.cs` | Verified | `2,532 / 2,124` tris, `160 / 126` renderers, `6` materials; all Section 7 targets passed. |
+| Tests | `CityCentrePhase4ArtTests.cs` | `Assets/Scripts/Tests/Editor/Integration/CityCentrePhase4ArtTests.cs` | Verified | All EditMode & PlayMode tests green. |
+
+## Multiplayer Maps — Phase 4B: Relay Array, Substation Core & Citadel Kits + L0 Baffles (2026-12-27)
+**Status: VERIFIED & CLOSED (Gate 4B Approved).**
+- `[AllMapsBudgetAudit] ALL 4 MAPS PASSED Section 7 budgets.`
+- `Phase4BMapsArtTests`: **5 / 5 PASSED**
+- `Phase3MapsValidationTests`: **3 / 3 PASSED** (`relay`, `substation`, `citadel` — after fixing X-mirror symmetry & ramp clearances on `MP_RelayArray` L0 baffles).
+- **Overview screenshots:** inspect `Screenshots/MP_{RelayArray,SubstationCore,CitadelNexus}_Phase4_Overview.png` via `Tools > Vanguard > Maps > Capture Phase 4B Overview Screenshots` if not already captured.
+
+| Group | Asset / Script | Target Path | Stage | Notes |
+|---|---|---|---|---|
+| Builder | `Phase4BKitBuilder.cs` | `Assets/Scripts/Editor/Phase4BKitBuilder.cs` | Verified | Menu `Tools > Vanguard > Maps > Build Phase 4B Art Kits`. Preserves all 37 Phase 4A entries + 20 new prefabIds (**57 total**). |
+| Relay Array Kit (4) | `relay_{cliff_slab_8m,catwalk_4m,solar_canopy_8m,server_rack}` | `Assets/Prefabs/Maps/RelayArray/*.prefab` | Verified | Shared SRP-Batcher URP Lit materials. |
+| Relay Array Hero (3) | `relay_{dish_48m,watch_tower,cable_car}` | `Assets/Prefabs/Maps/RelayArray/*.prefab` | Verified | LOD0/LOD1/LOD2 `LODGroup`. |
+| Substation Kit (4) | `sub_{pipe_run_8m,switchgear_cabinet,grating_4m,insulator_stack}` | `Assets/Prefabs/Maps/Substation/*.prefab` | Verified | Shared SRP-Batcher URP Lit materials. |
+| Substation Hero (3) | `sub_{reactor_column,turbine_unit,bridge_crane}` | `Assets/Prefabs/Maps/Substation/*.prefab` | Verified | LOD0/LOD1/LOD2 `LODGroup`. |
+| Citadel Kit (4) | `cit_{colonnade_8m,grand_stairs_8m,command_console,blast_shutter_8m}` | `Assets/Prefabs/Maps/Citadel/*.prefab` | Verified | Shared SRP-Batcher URP Lit materials (+ `M_Cit_PaleStone.mat`). |
+| Citadel Hero (2) | `cit_{spire,holo_pavilion}` | `Assets/Prefabs/Maps/Citadel/*.prefab` | Verified | LOD0/LOD1/LOD2 `LODGroup`. |
+| Blueprints & Baffles | `Phase3MapsBlueprintBuilder.cs` | `Assets/Scripts/Editor/Phase3MapsBlueprintBuilder.cs` | Verified | Symmetric L0 sightline baffles (X-mirrored on Relay), `cameraFarClip = 220 m`, traversal `prefabId` swaps, and hero/kit `bp.props` dressing on all 3 maps. |
+| Audit & Shots | `AllMapsBudgetAudit.cs` | `Assets/Scripts/Editor/AllMapsBudgetAudit.cs` | Verified | All 4 maps passed Section 7 budgets. |
+| Tests | `Phase4BMapsArtTests.cs` | `Assets/Scripts/Tests/Editor/Integration/Phase4BMapsArtTests.cs` | Verified | `Phase4BMapsArtTests` 5/5 & `Phase3MapsValidationTests` 3/3 passed. |
+
+## Multiplayer Maps — Phase 5: Lighting, Sky, Fog, Audio, Timed Events & Minimap (2026-12-27)
+**Status: VERIFIED & CLOSED (Gate 5 Approved).** Applied across all 4 multiplayer maps, comparison screenshots captured, and `Phase5AtmosphereAndEventTests` all green.
+
+| Asset / Script | Target Path | Stage | Notes |
+|---|---|---|---|
+| `MapAtmosphereAndEventController.cs` | `Assets/Scripts/View/Integration/MapAtmosphereAndEventController.cs` | Verified | Distinct mood/sun/Trilight/fog (`220 m` far clip), procedural ambient + warning tone AudioSources, and timed event state machine (`MonorailCrossing` 90 s, `DishRotation` 120 s, `CapacitorDischarge` 90 s, `AtriumShutters` 90 s; all ≥5 s warning). |
+| `MapMinimapOverlay.cs` | `Assets/Scripts/View/Integration/MapMinimapOverlay.cs` | Verified | Lightweight procedural top-left minimap (map bounds, A/B/C dots, live player dot via `SetPlayerTransform`, event countdown pill). |
+| `ArenaRuntimeBootstrap.cs` | `Assets/Scripts/View/Integration/ArenaRuntimeBootstrap.cs` | Verified | Auto-attaches Phase 5 controller + minimap only when `MapDefinition` is present (`MainScene` untouched). |
+| `Phase5AtmosphereBuilder.cs` | `Assets/Scripts/Editor/Phase5AtmosphereBuilder.cs` | Verified | Applied distinct atmosphere to all 4 maps and captured `Screenshots/MP_*_Phase5.png`. |
+| `Phase5AtmosphereAndEventTests.cs` | `Assets/Scripts/Tests/Editor/Integration/Phase5AtmosphereAndEventTests.cs` | Verified | All EditMode tests green. |
+
+## Multiplayer Maps — Phase 6: Occlusion, 5 Hz Distant AI, Character LOD Audit & Warfront Readiness (2026-12-27)
+**Status: VERIFIED & CLOSED (Gate 6 Approved — Full `MAPS_SPEC.md` Roadmap Complete).** Occlusion baked, character LOD & Warfront 8v8 audit executed, and `Phase6OptimizationTests` all green.
+
+| Asset / Script | Target Path | Stage | Notes |
+|---|---|---|---|
+| `BotCombatant.cs` | `Assets/Scripts/View/Integration/BotCombatant.cs` | Verified | Distant bots (`> 45 m` from `_localPlayer`) throttle LOS/target AI to `5 Hz` (`0.20 s` interval) per Section 7. |
+| `Phase6OptimizationBuilder.cs` | `Assets/Scripts/Editor/Phase6OptimizationBuilder.cs` | Verified | Baked `StaticOcclusionCulling` across all 4 MP maps & ran character LOD / Warfront 8v8 audit. |
+| `Phase6OptimizationTests.cs` | `Assets/Scripts/Tests/Editor/Integration/Phase6OptimizationTests.cs` | Verified | All EditMode tests green (`5 Hz` throttle, Warfront 8v8 spawns, static occluders). |

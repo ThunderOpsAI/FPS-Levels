@@ -11,6 +11,18 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/MainScene.unity
     guid: d32c0e3f9e59b53499c22cb406cf76ec
+  - enabled: 1
+    path: Assets/Scenes/MP_CityCentre.unity
+    guid: a6561ddb8d50eea449602b96d42af8da
+  - enabled: 1
+    path: Assets/Scenes/MP_RelayArray.unity
+    guid: 12b541537938bc9419dbec587c910f31
+  - enabled: 1
+    path: Assets/Scenes/MP_SubstationCore.unity
+    guid: d39ec301380c8b84db2651b630e9fae1
+  - enabled: 1
+    path: Assets/Scenes/MP_CitadelNexus.unity
+    guid: 8668161395a141b44abd911ee6011cde
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 05b4aeda8533b704f9be24b556a43d98,
       type: 3}

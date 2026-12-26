@@ -26,6 +26,7 @@ namespace VanguardBreach.View.Integration
         [SerializeField] private MasterySkinTier masterySkinTier = MasterySkinTier.CobaltCircuit;
         [SerializeField] private bool initializeOnStart = true;
         [SerializeField] private GameMode selectedGameMode = GameMode.TeamDeathmatch;
+        [SerializeField] private MapLayout selectedMapLayout = MapLayout.Core;
 
         private DefaultCatalogRegistry _catalog;
         private TdmMatchEngine _matchEngine;
@@ -55,7 +56,8 @@ namespace VanguardBreach.View.Integration
         public Material ActiveBarrierMaterial => _activeBarrierMaterial;
         public Material ActiveSilhouetteMaterial => _activeSilhouetteMaterial;
         public GameMode SelectedGameMode => selectedGameMode;
-        public GameModeConfig SelectedGameModeConfig => GameModeConfig.ForMode(selectedGameMode);
+        public MapLayout SelectedMapLayout => selectedMapLayout;
+        public GameModeConfig SelectedGameModeConfig => GameModeConfig.ForModeAndLayout(selectedGameMode, selectedMapLayout);
         public FreeForAllMatchEngine FreeForAllMatchEngine => _freeForAllMatchEngine;
         public DominationMatchEngine DominationMatchEngine => _dominationMatchEngine;
 
@@ -70,6 +72,16 @@ namespace VanguardBreach.View.Integration
             if (savedMode >= (int)GameMode.TeamDeathmatch && savedMode <= (int)GameMode.Story)
             {
                 selectedGameMode = (GameMode)savedMode;
+            }
+
+            int savedLayout = PlayerPrefs.GetInt(StudioBootstrap.SelectedMapLayoutPrefKey, (int)MapLayout.Core);
+            if (savedLayout >= (int)MapLayout.Core && savedLayout <= (int)MapLayout.Warfront)
+            {
+                selectedMapLayout = (MapLayout)savedLayout;
+            }
+            if (!GameModeConfig.IsLayoutSupportedForMode(selectedGameMode, selectedMapLayout))
+            {
+                selectedMapLayout = MapLayout.Full;
             }
 
             if (initializeOnStart)
@@ -91,10 +103,20 @@ namespace VanguardBreach.View.Integration
             localWeaponId = string.IsNullOrEmpty(primaryWeaponId) ? "wpn_ar9_pulse" : primaryWeaponId;
             masterySkinTier = skinTier;
 
+            string selectedMapId = PlayerPrefs.GetString(StudioBootstrap.SelectedMapIdPrefKey, "arena_foundry");
+            if (!GameModeConfig.IsLayoutSupportedForMode(selectedGameMode, selectedMapLayout))
+            {
+                selectedMapLayout = MapLayout.Full;
+            }
+            GameModeConfig modeConfig = GameModeConfig.ForModeAndLayout(selectedGameMode, selectedMapLayout);
+
             _catalog = new DefaultCatalogRegistry(OperatorCatalogLoader.LoadOrDefault());
-            _matchEngine = new TdmMatchEngine("match_offline_" + selectedGameMode.ToString().ToLowerInvariant(), "arena_foundry");
-            _freeForAllMatchEngine = selectedGameMode == GameMode.FreeForAll ? new FreeForAllMatchEngine() : null;
-            _dominationMatchEngine = selectedGameMode == GameMode.Domination ? new DominationMatchEngine() : null;
+            _matchEngine = new TdmMatchEngine(
+                "match_offline_" + selectedGameMode.ToString().ToLowerInvariant(),
+                selectedMapId,
+                selectedMapLayout);
+            _freeForAllMatchEngine = selectedGameMode == GameMode.FreeForAll ? new FreeForAllMatchEngine(modeConfig) : null;
+            _dominationMatchEngine = selectedGameMode == GameMode.Domination ? new DominationMatchEngine(modeConfig) : null;
             _progression = new PlayerProgressionService();
             _telemetry = new MatchTelemetryBuffer();
 
@@ -113,7 +135,8 @@ namespace VanguardBreach.View.Integration
                     localWeaponId);
             }
 
-            for (int i = 0; i < FPS.Online.Matchmaking.BotBackfillCoordinator.TotalSlots; i++)
+            int assignCount = Math.Min(FPS.Online.Matchmaking.BotBackfillCoordinator.TotalSlots, _matchEngine.SlotCount);
+            for (int i = 0; i < assignCount; i++)
             {
                 FPS.Online.Matchmaking.MatchSlotState onlineSlot = _backfillCoordinator.Slots[i];
                 TeamId team = onlineSlot.Team == 0 ? TeamId.Alpha : TeamId.Bravo;
@@ -138,7 +161,7 @@ namespace VanguardBreach.View.Integration
                     maxHp);
             }
 
-            _matchEngine.StartMatch(TdmMatchEngine.DefaultScoreLimit, TdmMatchEngine.DefaultMatchDurationSec);
+            _matchEngine.StartMatch(GameModeConfig.ForModeAndLayout(GameMode.TeamDeathmatch, selectedMapLayout));
 
             // Resolve weapon stats + signature mod via FPS.Core
             if (_catalog.TryGetWeapon(localWeaponId, out WeaponDefinition weaponDef))

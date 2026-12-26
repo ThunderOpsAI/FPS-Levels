@@ -1,0 +1,2256 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5408a1c0444f8454498e79bef90b0c15, type: 3}
+  m_Name: MP_CityCentre_Blueprint
+  m_EditorClassIdentifier: 
+  mapId: arena_city_centre
+  displayName: City Centre
+  sceneName: MP_CityCentre
+  worldBoundsCenter: {x: 0, y: 4, z: 0}
+  worldBoundsSize: {x: 280, y: 32, z: 228}
+  minWalkableY: -9
+  maxWalkableY: 20
+  walkSpeed: 7
+  sprintSpeed: 9.5
+  cameraFarClip: 220
+  killVolumeY: -10
+  hasSoftBoundary: 1
+  softBoundaryCenter: {x: 0, y: 6, z: 0}
+  softBoundarySize: {x: 288, y: 36, z: 236}
+  softBoundaryReturnTimeoutSec: 5
+  hasExplicitHomeZones: 1
+  alphaHomeZoneMin: {x: -76, y: -1, z: -114}
+  alphaHomeZoneMax: {x: 76, y: 6, z: -86}
+  bravoHomeZoneMin: {x: -76, y: -1, z: 86}
+  bravoHomeZoneMax: {x: 76, y: 6, z: 114}
+  kitCatalog: {fileID: 11400000, guid: 12d872c9b0064944183f3879fed41589, type: 2}
+  zones:
+  - zoneName: SouthBoulevard
+    center: {x: 0, y: 2, z: -100}
+    size: {x: 152, y: 8, z: 28}
+    minTier: 0
+    maxTier: 0
+    isPowerPosition: 0
+  - zoneName: MedHub
+    center: {x: -94, y: 4, z: -62}
+    size: {x: 92, y: 14, z: 48}
+    minTier: 0
+    maxTier: 2
+    isPowerPosition: 0
+  - zoneName: MarketStreet
+    center: {x: 0, y: 2, z: -62}
+    size: {x: 96, y: 10, z: 48}
+    minTier: 0
+    maxTier: 1
+    isPowerPosition: 0
+  - zoneName: FreightYard
+    center: {x: 94, y: 2, z: -62}
+    size: {x: 92, y: 10, z: 48}
+    minTier: 0
+    maxTier: 1
+    isPowerPosition: 0
+  - zoneName: WestArcade
+    center: {x: -94, y: 4, z: 0}
+    size: {x: 92, y: 14, z: 76}
+    minTier: 0
+    maxTier: 2
+    isPowerPosition: 0
+  - zoneName: TransitPlaza
+    center: {x: 0, y: -1, z: 0}
+    size: {x: 96, y: 10, z: 76}
+    minTier: -1
+    maxTier: 0
+    isPowerPosition: 0
+  - zoneName: ConstructionAtrium
+    center: {x: 94, y: 8, z: 0}
+    size: {x: 92, y: 22, z: 76}
+    minTier: 0
+    maxTier: 4
+    isPowerPosition: 0
+  - zoneName: CivicTower
+    center: {x: -94, y: 8, z: 62}
+    size: {x: 92, y: 22, z: 48}
+    minTier: 0
+    maxTier: 4
+    isPowerPosition: 0
+  - zoneName: CivicAvenue
+    center: {x: 0, y: 2, z: 62}
+    size: {x: 96, y: 10, z: 48}
+    minTier: 0
+    maxTier: 1
+    isPowerPosition: 0
+  - zoneName: ParkingDeck
+    center: {x: 94, y: 4, z: 62}
+    size: {x: 92, y: 14, z: 48}
+    minTier: 0
+    maxTier: 2
+    isPowerPosition: 0
+  - zoneName: TramDepot
+    center: {x: 0, y: 2, z: 100}
+    size: {x: 152, y: 8, z: 28}
+    minTier: 0
+    maxTier: 0
+    isPowerPosition: 0
+  - zoneName: MetroConcourse
+    center: {x: 0, y: -6, z: 0}
+    size: {x: 192, y: 6, z: 52}
+    minTier: -2
+    maxTier: -2
+    isPowerPosition: 0
+  - zoneName: CivicTowerRoof
+    center: {x: -88, y: 17, z: 60}
+    size: {x: 44, y: 6, z: 28}
+    minTier: 4
+    maxTier: 4
+    isPowerPosition: 1
+  - zoneName: CranePlatform
+    center: {x: 88, y: 17, z: 0}
+    size: {x: 38, y: 6, z: 38}
+    minTier: 4
+    maxTier: 4
+    isPowerPosition: 1
+  floors:
+  - name: L0_South
+    zoneName: MarketStreet
+    position: {x: 0, y: -0.5, z: -67}
+    size: {x: 280, y: 1, z: 94}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L0_North
+    zoneName: CivicAvenue
+    position: {x: 0, y: -0.5, z: 67}
+    size: {x: 280, y: 1, z: 94}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L0_West
+    zoneName: WestArcade
+    position: {x: -82, y: -0.5, z: 0}
+    size: {x: 116, y: 1, z: 40}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L0_East
+    zoneName: ConstructionAtrium
+    position: {x: 82, y: -0.5, z: 0}
+    size: {x: 116, y: 1, z: 40}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L_M1_TransitPlaza
+    zoneName: TransitPlaza
+    position: {x: 0, y: -4.5, z: 0}
+    size: {x: 48, y: 1, z: 40}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: L_M2_MetroConcourse
+    zoneName: MetroConcourse
+    position: {x: 0, y: -8.5, z: 0}
+    size: {x: 192, y: 1, z: 52}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: MedHub_L1
+    zoneName: MedHub
+    position: {x: -104, y: 3.5, z: -64}
+    size: {x: 24, y: 1, z: 20}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: MedHub_L2
+    zoneName: MedHub
+    position: {x: -104, y: 7.5, z: -64}
+    size: {x: 14, y: 1, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: Monorail_Track_L2
+    zoneName: WestArcade
+    position: {x: 0, y: 7.5, z: 10}
+    size: {x: 204, y: 1, z: 7}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Skybridge_South_L2
+    zoneName: TransitPlaza
+    position: {x: 0, y: 7.5, z: -16}
+    size: {x: 156, y: 1, z: 5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Skybridge_North_L2
+    zoneName: CivicAvenue
+    position: {x: 0, y: 7.5, z: 28}
+    size: {x: 156, y: 1, z: 5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: CivicTower_L1
+    zoneName: CivicTower
+    position: {x: -88, y: 3.5, z: 60}
+    size: {x: 36, y: 1, z: 26}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: CivicTower_L2
+    zoneName: CivicTower
+    position: {x: -88, y: 7.5, z: 60}
+    size: {x: 30, y: 1, z: 22}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: CivicTower_L3
+    zoneName: CivicTower
+    position: {x: -88, y: 11.5, z: 60}
+    size: {x: 24, y: 1, z: 18}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: CivicTower_Roof_L4
+    zoneName: CivicTowerRoof
+    position: {x: -88, y: 15.5, z: 60}
+    size: {x: 20, y: 1, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Atrium_L1
+    zoneName: ConstructionAtrium
+    position: {x: 88, y: 3.5, z: 0}
+    size: {x: 34, y: 1, z: 34}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Atrium_L2
+    zoneName: ConstructionAtrium
+    position: {x: 88, y: 7.5, z: 0}
+    size: {x: 28, y: 1, z: 28}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Atrium_L3
+    zoneName: ConstructionAtrium
+    position: {x: 88, y: 11.5, z: 0}
+    size: {x: 22, y: 1, z: 22}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Crane_Platform_L4
+    zoneName: CranePlatform
+    position: {x: 88, y: 15.5, z: 0}
+    size: {x: 18, y: 1, z: 18}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Parking_L1
+    zoneName: ParkingDeck
+    position: {x: 88, y: 3.5, z: 60}
+    size: {x: 36, y: 1, z: 26}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Parking_L2
+    zoneName: ParkingDeck
+    position: {x: 88, y: 7.5, z: 60}
+    size: {x: 28, y: 1, z: 20}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  walls:
+  - name: Perimeter_North
+    zoneName: TramDepot
+    position: {x: 0, y: 5, z: 114.5}
+    size: {x: 282, y: 10, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Perimeter_South
+    zoneName: SouthBoulevard
+    position: {x: 0, y: 5, z: -114.5}
+    size: {x: 282, y: 10, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Perimeter_West
+    zoneName: WestArcade
+    position: {x: -140.5, y: 5, z: 0}
+    size: {x: 1, y: 10, z: 228}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Perimeter_East
+    zoneName: ConstructionAtrium
+    position: {x: 140.5, y: 5, z: 0}
+    size: {x: 1, y: 10, z: 228}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: AlphaWall_FarW
+    zoneName: SouthBoulevard
+    position: {x: -91, y: 2.4, z: -86}
+    size: {x: 98, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: AlphaWall_MidW
+    zoneName: SouthBoulevard
+    position: {x: -18, y: 2.4, z: -86}
+    size: {x: 20, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: AlphaWall_MidE
+    zoneName: SouthBoulevard
+    position: {x: 18, y: 2.4, z: -86}
+    size: {x: 20, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: AlphaWall_FarE
+    zoneName: SouthBoulevard
+    position: {x: 91, y: 2.4, z: -86}
+    size: {x: 98, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoWall_FarW
+    zoneName: TramDepot
+    position: {x: -91, y: 2.4, z: 86}
+    size: {x: 98, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoWall_MidW
+    zoneName: TramDepot
+    position: {x: -18, y: 2.4, z: 86}
+    size: {x: 20, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoWall_MidE
+    zoneName: TramDepot
+    position: {x: 18, y: 2.4, z: 86}
+    size: {x: 20, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: BravoWall_FarE
+    zoneName: TramDepot
+    position: {x: 91, y: 2.4, z: 86}
+    size: {x: 98, y: 4.8, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: Plaza_Obelisk_W
+    zoneName: TransitPlaza
+    position: {x: -9, y: -1, z: 0}
+    size: {x: 3.2, y: 6, z: 4}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Plaza_Obelisk_E
+    zoneName: TransitPlaza
+    position: {x: 9, y: -1, z: 0}
+    size: {x: 3.2, y: 6, z: 4}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Plaza_Screen_S
+    zoneName: TransitPlaza
+    position: {x: 0, y: 1.8, z: -29}
+    size: {x: 48, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Plaza_Screen_N
+    zoneName: TransitPlaza
+    position: {x: 0, y: 1.8, z: 29}
+    size: {x: 48, y: 3.6, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_0_0
+    zoneName: MedHub
+    position: {x: -112, y: 1.8, z: -64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_0_1
+    zoneName: WestArcade
+    position: {x: -112, y: 1.8, z: -36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_0_2
+    zoneName: WestArcade
+    position: {x: -112, y: 1.8, z: 0}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_0_3
+    zoneName: WestArcade
+    position: {x: -112, y: 1.8, z: 36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_0_4
+    zoneName: CivicTower
+    position: {x: -112, y: 1.8, z: 64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_1_0
+    zoneName: MedHub
+    position: {x: -80, y: 1.8, z: -64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_1_1
+    zoneName: WestArcade
+    position: {x: -80, y: 1.8, z: -36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_1_3
+    zoneName: WestArcade
+    position: {x: -80, y: 1.8, z: 36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_1_4
+    zoneName: CivicTower
+    position: {x: -80, y: 1.8, z: 64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_2_0
+    zoneName: MarketStreet
+    position: {x: -48, y: 1.8, z: -64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_2_1
+    zoneName: TransitPlaza
+    position: {x: -48, y: 1.8, z: -36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_2_2
+    zoneName: TransitPlaza
+    position: {x: -48, y: 1.8, z: 0}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_2_3
+    zoneName: TransitPlaza
+    position: {x: -48, y: 1.8, z: 36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_2_4
+    zoneName: CivicAvenue
+    position: {x: -48, y: 1.8, z: 64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_3_0
+    zoneName: MarketStreet
+    position: {x: -16, y: 1.8, z: -64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_3_1
+    zoneName: TransitPlaza
+    position: {x: -16, y: 1.8, z: -36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_3_3
+    zoneName: TransitPlaza
+    position: {x: -16, y: 1.8, z: 36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_3_4
+    zoneName: CivicAvenue
+    position: {x: -16, y: 1.8, z: 64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_4_0
+    zoneName: MarketStreet
+    position: {x: 16, y: 1.8, z: -64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_4_1
+    zoneName: TransitPlaza
+    position: {x: 16, y: 1.8, z: -36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_4_3
+    zoneName: TransitPlaza
+    position: {x: 16, y: 1.8, z: 36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_4_4
+    zoneName: CivicAvenue
+    position: {x: 16, y: 1.8, z: 64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_5_0
+    zoneName: MarketStreet
+    position: {x: 48, y: 1.8, z: -64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_5_1
+    zoneName: TransitPlaza
+    position: {x: 48, y: 1.8, z: -36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_5_2
+    zoneName: TransitPlaza
+    position: {x: 48, y: 1.8, z: 0}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_5_3
+    zoneName: TransitPlaza
+    position: {x: 48, y: 1.8, z: 36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_5_4
+    zoneName: CivicAvenue
+    position: {x: 48, y: 1.8, z: 64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_6_0
+    zoneName: FreightYard
+    position: {x: 80, y: 1.8, z: -64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_6_1
+    zoneName: ConstructionAtrium
+    position: {x: 80, y: 1.8, z: -36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_6_3
+    zoneName: ConstructionAtrium
+    position: {x: 80, y: 1.8, z: 36}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: UrbanBlock_6_4
+    zoneName: ParkingDeck
+    position: {x: 80, y: 1.8, z: 64}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_7_0
+    zoneName: FreightYard
+    position: {x: 112, y: 1.8, z: -64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_7_1
+    zoneName: ConstructionAtrium
+    position: {x: 112, y: 1.8, z: -36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_7_2
+    zoneName: ConstructionAtrium
+    position: {x: 112, y: 1.8, z: 0}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_7_3
+    zoneName: ConstructionAtrium
+    position: {x: 112, y: 1.8, z: 36}
+    size: {x: 14, y: 3.6, z: 2.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: UrbanBlock_7_4
+    zoneName: ParkingDeck
+    position: {x: 112, y: 1.8, z: 64}
+    size: {x: 2.2, y: 3.6, z: 14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+    isCoreOnly: 0
+  - name: Chicane_0_0
+    zoneName: MedHub
+    position: {x: -96, y: 1.6, z: -50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_0_1
+    zoneName: WestArcade
+    position: {x: -96, y: 1.6, z: -24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_0_2
+    zoneName: WestArcade
+    position: {x: -96, y: 1.6, z: 24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_0_3
+    zoneName: CivicTower
+    position: {x: -96, y: 1.6, z: 50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_1_0
+    zoneName: MedHub
+    position: {x: -64, y: 1.6, z: -50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_1_1
+    zoneName: WestArcade
+    position: {x: -64, y: 1.6, z: -24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_1_2
+    zoneName: WestArcade
+    position: {x: -64, y: 1.6, z: 24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_1_3
+    zoneName: CivicTower
+    position: {x: -64, y: 1.6, z: 50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_2_0
+    zoneName: MarketStreet
+    position: {x: -32, y: 1.6, z: -50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_2_1
+    zoneName: TransitPlaza
+    position: {x: -32, y: 1.6, z: -24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_2_2
+    zoneName: TransitPlaza
+    position: {x: -32, y: 1.6, z: 24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_2_3
+    zoneName: CivicAvenue
+    position: {x: -32, y: 1.6, z: 50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_4_0
+    zoneName: MarketStreet
+    position: {x: 32, y: 1.6, z: -50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_4_1
+    zoneName: TransitPlaza
+    position: {x: 32, y: 1.6, z: -24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_4_2
+    zoneName: TransitPlaza
+    position: {x: 32, y: 1.6, z: 24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_4_3
+    zoneName: CivicAvenue
+    position: {x: 32, y: 1.6, z: 50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_5_0
+    zoneName: FreightYard
+    position: {x: 64, y: 1.6, z: -50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_5_1
+    zoneName: ConstructionAtrium
+    position: {x: 64, y: 1.6, z: -24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_5_2
+    zoneName: ConstructionAtrium
+    position: {x: 64, y: 1.6, z: 24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_5_3
+    zoneName: ParkingDeck
+    position: {x: 64, y: 1.6, z: 50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_6_0
+    zoneName: FreightYard
+    position: {x: 96, y: 1.6, z: -50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_6_1
+    zoneName: ConstructionAtrium
+    position: {x: 96, y: 1.6, z: -24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_6_2
+    zoneName: ConstructionAtrium
+    position: {x: 96, y: 1.6, z: 24}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  - name: Chicane_6_3
+    zoneName: ParkingDeck
+    position: {x: 96, y: 1.6, z: 50}
+    size: {x: 10, y: 3.2, z: 2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 0
+  ramps:
+  - name: PlazaRamp_S
+    zoneName: TransitPlaza
+    start: {x: 0, y: 0, z: -20.5}
+    end: {x: 0, y: -4, z: -10.5}
+    width: 8
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: PlazaRamp_N
+    zoneName: TransitPlaza
+    start: {x: 0, y: 0, z: 20.5}
+    end: {x: 0, y: -4, z: 10.5}
+    width: 8
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: PlazaRamp_W
+    zoneName: TransitPlaza
+    start: {x: -24.5, y: 0, z: 0}
+    end: {x: -14.5, y: -4, z: 0}
+    width: 8
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: PlazaRamp_E
+    zoneName: TransitPlaza
+    start: {x: 24.5, y: 0, z: 0}
+    end: {x: 14.5, y: -4, z: 0}
+    width: 8
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: MetroRamp_W
+    zoneName: MetroConcourse
+    start: {x: -18, y: -4, z: -8}
+    end: {x: -18, y: -8, z: -18}
+    width: 5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: MetroRamp_E
+    zoneName: MetroConcourse
+    start: {x: 18, y: -4, z: 8}
+    end: {x: 18, y: -8, z: 18}
+    width: 5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: MedHub_Ramp01_A
+    zoneName: MedHub
+    start: {x: -104, y: 0, z: -44}
+    end: {x: -104, y: 4, z: -54}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: MedHub_Ramp01_B
+    zoneName: MedHub
+    start: {x: -82, y: 0, z: -64}
+    end: {x: -92, y: 4, z: -64}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: MedHub_Ramp12_A
+    zoneName: MedHub
+    start: {x: -115, y: 4, z: -54}
+    end: {x: -110, y: 8, z: -64}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: MedHub_Ramp12_B
+    zoneName: MedHub
+    start: {x: -93, y: 4, z: -74}
+    end: {x: -98, y: 8, z: -64}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp01_W
+    zoneName: CivicTower
+    start: {x: -116, y: 0, z: 60}
+    end: {x: -106, y: 4, z: 60}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp01_E
+    zoneName: CivicTower
+    start: {x: -60, y: 0, z: 60}
+    end: {x: -70, y: 4, z: 60}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp12_W
+    zoneName: CivicTower
+    start: {x: -104, y: 4, z: 48}
+    end: {x: -100, y: 8, z: 58}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp12_E
+    zoneName: CivicTower
+    start: {x: -72, y: 4, z: 72}
+    end: {x: -76, y: 8, z: 62}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp23_W
+    zoneName: CivicTower
+    start: {x: -102, y: 8, z: 60}
+    end: {x: -92, y: 12, z: 60}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp23_E
+    zoneName: CivicTower
+    start: {x: -74, y: 8, z: 60}
+    end: {x: -84, y: 12, z: 60}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp34_W
+    zoneName: CivicTowerRoof
+    start: {x: -99, y: 12, z: 54}
+    end: {x: -90, y: 16, z: 60}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicTower_Ramp34_E
+    zoneName: CivicTowerRoof
+    start: {x: -77, y: 12, z: 66}
+    end: {x: -86, y: 16, z: 60}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp01_S
+    zoneName: ConstructionAtrium
+    start: {x: 88, y: 0, z: -27}
+    end: {x: 88, y: 4, z: -17}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp01_N
+    zoneName: ConstructionAtrium
+    start: {x: 88, y: 0, z: 27}
+    end: {x: 88, y: 4, z: 17}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp12_S
+    zoneName: ConstructionAtrium
+    start: {x: 74, y: 4, z: -15}
+    end: {x: 82, y: 8, z: -5}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp12_N
+    zoneName: ConstructionAtrium
+    start: {x: 102, y: 4, z: 15}
+    end: {x: 94, y: 8, z: 5}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp23_W
+    zoneName: ConstructionAtrium
+    start: {x: 75, y: 8, z: 0}
+    end: {x: 85, y: 12, z: 0}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp23_E
+    zoneName: ConstructionAtrium
+    start: {x: 101, y: 8, z: 0}
+    end: {x: 91, y: 12, z: 0}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp34_S
+    zoneName: CranePlatform
+    start: {x: 88, y: 12, z: -10}
+    end: {x: 88, y: 16, z: -2}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Atrium_Ramp34_N
+    zoneName: CranePlatform
+    start: {x: 88, y: 12, z: 10}
+    end: {x: 88, y: 16, z: 2}
+    width: 3.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Parking_Ramp01_W
+    zoneName: ParkingDeck
+    start: {x: 60, y: 0, z: 60}
+    end: {x: 70, y: 4, z: 60}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Parking_Ramp01_E
+    zoneName: ParkingDeck
+    start: {x: 116, y: 0, z: 60}
+    end: {x: 106, y: 4, z: 60}
+    width: 4.5
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Parking_Ramp12_W
+    zoneName: ParkingDeck
+    start: {x: 72, y: 4, z: 52}
+    end: {x: 80, y: 8, z: 60}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Parking_Ramp12_E
+    zoneName: ParkingDeck
+    start: {x: 104, y: 4, z: 68}
+    end: {x: 96, y: 8, z: 60}
+    width: 4
+    thickness: 0.6
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  covers:
+  - name: Metro_DeadTrain_W
+    zoneName: MetroConcourse
+    position: {x: -48, y: -6.9, z: 0}
+    size: {x: 22, y: 2.2, z: 3.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Metro_DeadTrain_E
+    zoneName: MetroConcourse
+    position: {x: 48, y: -6.9, z: 0}
+    size: {x: 22, y: 2.2, z: 3.2}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Alpha_Bus_W
+    zoneName: SouthBoulevard
+    position: {x: -20, y: 1.1, z: -96}
+    size: {x: 12, y: 2.2, z: 3}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: cc_stalled_bus
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+  - name: Alpha_Bus_E
+    zoneName: SouthBoulevard
+    position: {x: 20, y: 1.1, z: -96}
+    size: {x: 12, y: 2.2, z: 3}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: cc_stalled_bus
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+  - name: Alpha_Bus_MidBaffle
+    zoneName: SouthBoulevard
+    position: {x: 0, y: 1.6, z: -79}
+    size: {x: 10, y: 3.2, z: 2.4}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+  - name: Bravo_Tram_W
+    zoneName: TramDepot
+    position: {x: -20, y: 1.1, z: 96}
+    size: {x: 12, y: 2.2, z: 3}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: cc_tram
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+  - name: Bravo_Tram_E
+    zoneName: TramDepot
+    position: {x: 20, y: 1.1, z: 96}
+    size: {x: 12, y: 2.2, z: 3}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: cc_tram
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+  - name: Bravo_Tram_MidBaffle
+    zoneName: TramDepot
+    position: {x: 0, y: 1.6, z: 79}
+    size: {x: 10, y: 3.2, z: 2.4}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 1
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 1
+  - name: Plaza_Planter_SW
+    zoneName: TransitPlaza
+    position: {x: -12, y: -3.5, z: -10}
+    size: {x: 4, y: 1, z: 2.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_planter
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Plaza_Planter_NE
+    zoneName: TransitPlaza
+    position: {x: 12, y: -3.5, z: 10}
+    size: {x: 4, y: 1, z: 2.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_planter
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Plaza_Planter_SE
+    zoneName: TransitPlaza
+    position: {x: 12, y: -3.5, z: -10}
+    size: {x: 4, y: 1, z: 2.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_planter
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Plaza_Planter_NW
+    zoneName: TransitPlaza
+    position: {x: -12, y: -3.5, z: 10}
+    size: {x: 4, y: 1, z: 2.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_planter
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Market_Stall_W
+    zoneName: MarketStreet
+    position: {x: -18, y: 0.5, z: -44}
+    size: {x: 5, y: 1, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_kiosk
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: Market_Stall_E
+    zoneName: MarketStreet
+    position: {x: 18, y: 0.5, z: -44}
+    size: {x: 5, y: 1, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_kiosk
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicAve_Kiosk_W
+    zoneName: CivicAvenue
+    position: {x: -18, y: 0.5, z: 44}
+    size: {x: 5, y: 1, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_kiosk
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  - name: CivicAve_Kiosk_E
+    zoneName: CivicAvenue
+    position: {x: 18, y: 0.5, z: 44}
+    size: {x: 5, y: 1, z: 1.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    isFullCover: 0
+    prefabId: cc_kiosk
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+  doorways: []
+  coreSectorBarriers:
+  - name: CoreBarrier_North
+    zoneName: CivicAvenue
+    position: {x: 0, y: 3, z: 60.5}
+    size: {x: 194, y: 6, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  - name: CoreBarrier_South
+    zoneName: MarketStreet
+    position: {x: 0, y: 3, z: -60.5}
+    size: {x: 194, y: 6, z: 1}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  - name: CoreBarrier_West
+    zoneName: WestArcade
+    position: {x: -96.5, y: 3, z: 0}
+    size: {x: 1, y: 6, z: 122}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  - name: CoreBarrier_East
+    zoneName: ConstructionAtrium
+    position: {x: 96.5, y: 3, z: 0}
+    size: {x: 1, y: 6, z: 122}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    prefabId: 
+    colorTint: {r: 0, g: 0, b: 0, a: 0}
+    isHiddenInCore: 0
+    isCoreOnly: 1
+  props:
+  - name: Hero_PlazaObelisk_W
+    zoneName: TransitPlaza
+    position: {x: -9, y: -4, z: 0}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_plaza_obelisk
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Hero_PlazaObelisk_E
+    zoneName: TransitPlaza
+    position: {x: 9, y: -4, z: 0}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_plaza_obelisk
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_-80
+    zoneName: TransitPlaza
+    position: {x: -80, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_-64
+    zoneName: TransitPlaza
+    position: {x: -64, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailPier_-64
+    zoneName: TransitPlaza
+    position: {x: -64, y: 0, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_pillar_structural
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_-48
+    zoneName: TransitPlaza
+    position: {x: -48, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_-32
+    zoneName: TransitPlaza
+    position: {x: -32, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailPier_-32
+    zoneName: TransitPlaza
+    position: {x: -32, y: 0, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_pillar_structural
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_-16
+    zoneName: TransitPlaza
+    position: {x: -16, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_0
+    zoneName: TransitPlaza
+    position: {x: 0, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailPier_0
+    zoneName: TransitPlaza
+    position: {x: 0, y: 0, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_pillar_structural
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_16
+    zoneName: TransitPlaza
+    position: {x: 16, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_32
+    zoneName: TransitPlaza
+    position: {x: 32, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailPier_32
+    zoneName: TransitPlaza
+    position: {x: 32, y: 0, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_pillar_structural
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_48
+    zoneName: TransitPlaza
+    position: {x: 48, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_64
+    zoneName: TransitPlaza
+    position: {x: 64, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailPier_64
+    zoneName: TransitPlaza
+    position: {x: 64, y: 0, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_pillar_structural
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MonorailTrack_Seg_80
+    zoneName: TransitPlaza
+    position: {x: 80, y: 8, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 2, y: 1, z: 1}
+    prefabId: cc_monorail_track_8m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Hero_MonorailCar
+    zoneName: TransitPlaza
+    position: {x: -18, y: 8.15, z: 10}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_monorail_car
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MetroStairs_W
+    zoneName: MetroConcourse
+    position: {x: -18, y: -4, z: -8}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_metro_stairs_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: MetroStairs_E
+    zoneName: MetroConcourse
+    position: {x: 18, y: -4, z: 8}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_metro_stairs_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Market_Storefront_-2
+    zoneName: MarketStreet
+    position: {x: -16, y: 0, z: -30.5}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Civic_Storefront_-2
+    zoneName: CivicAvenue
+    position: {x: -16, y: 0, z: 30.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Market_Storefront_-1
+    zoneName: MarketStreet
+    position: {x: -8, y: 0, z: -30.5}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Civic_Storefront_-1
+    zoneName: CivicAvenue
+    position: {x: -8, y: 0, z: 30.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Market_Storefront_1
+    zoneName: MarketStreet
+    position: {x: 8, y: 0, z: -30.5}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Civic_Storefront_1
+    zoneName: CivicAvenue
+    position: {x: 8, y: 0, z: 30.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Market_Storefront_2
+    zoneName: MarketStreet
+    position: {x: 16, y: 0, z: -30.5}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Civic_Storefront_2
+    zoneName: CivicAvenue
+    position: {x: 16, y: 0, z: 30.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_storefront_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_TramShelter_S
+    zoneName: MarketStreet
+    position: {x: -28, y: 0, z: -38}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_tram_shelter
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_TramShelter_N
+    zoneName: CivicAvenue
+    position: {x: 28, y: 0, z: 38}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_tram_shelter
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_Bench_SW
+    zoneName: TransitPlaza
+    position: {x: -14, y: -4, z: -15}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_bench
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_Bench_SE
+    zoneName: TransitPlaza
+    position: {x: 14, y: -4, z: -15}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_bench
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_Bench_NW
+    zoneName: TransitPlaza
+    position: {x: -14, y: -4, z: 15}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_bench
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_Bench_NE
+    zoneName: TransitPlaza
+    position: {x: 14, y: -4, z: 15}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_bench
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_Rail_W
+    zoneName: TransitPlaza
+    position: {x: -24.2, y: 0, z: -10}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_safety_rail_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Plaza_Rail_E
+    zoneName: TransitPlaza
+    position: {x: 24.2, y: 0, z: 10}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_safety_rail_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Freight_Container_1
+    zoneName: FreightYard
+    position: {x: 106, y: 0, z: -64}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_cargo_container
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: Freight_Container_2
+    zoneName: FreightYard
+    position: {x: 114, y: 0, z: -54}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_cargo_container
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: MedHub_Bunker
+    zoneName: MedHub
+    position: {x: -118, y: 0, z: -68}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: bld_med_bay_bunker
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: Alpha_Guardhouse
+    zoneName: SouthBoulevard
+    position: {x: -48, y: 0, z: -96}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: bld_guardhouse_checkpoint
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: Bravo_Guardhouse
+    zoneName: TramDepot
+    position: {x: 48, y: 0, z: 96}
+    rotationEuler: {x: 0, y: 180, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: bld_guardhouse_checkpoint
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: Atrium_MaintShed
+    zoneName: ConstructionAtrium
+    position: {x: 118, y: 0, z: 0}
+    rotationEuler: {x: 0, y: -90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: bld_maintenance_shed
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: Atrium_Catwalk_1
+    zoneName: ConstructionAtrium
+    position: {x: 76, y: 4, z: -12}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_catwalk_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Parking_Parapet_1
+    zoneName: ParkingDeck
+    position: {x: 88, y: 8, z: 70}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_railing_parapet
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: Tower_RoofEdge_1
+    zoneName: CivicTowerRoof
+    position: {x: -88, y: 16, z: 53}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_roof_edge_4m
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: Atrium_CoverBarrier_1
+    zoneName: ConstructionAtrium
+    position: {x: 68, y: 0, z: -14}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: env_cover_barrier
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Arcade_Window_1
+    zoneName: WestArcade
+    position: {x: -68, y: 0, z: -20}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_window_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Arcade_DoorFrame_1
+    zoneName: WestArcade
+    position: {x: -68, y: 0, z: 20}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_door_frame
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Atrium_Ladder_1
+    zoneName: ConstructionAtrium
+    position: {x: 71, y: 0, z: 6}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_ladder_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: Parking_RampVisual_1
+    zoneName: ParkingDeck
+    position: {x: 65, y: 2, z: 60}
+    rotationEuler: {x: 0, y: 90, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: cc_parking_ramp_4m
+    isHiddenInCore: 1
+    keepColliders: 0
+  - name: CoreBarrier_Trim_S
+    zoneName: MarketStreet
+    position: {x: 0, y: 0, z: -60.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_core_barrier_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  - name: CoreBarrier_Trim_N
+    zoneName: CivicAvenue
+    position: {x: 0, y: 0, z: 60.5}
+    rotationEuler: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    prefabId: shared_core_barrier_4m
+    isHiddenInCore: 0
+    keepColliders: 0
+  traversalLinks:
+  - name: JumpPad_MetroWell_W
+    type: 1
+    start: {x: -36, y: -8, z: 0}
+    end: {x: -36, y: 0, z: 0}
+    width: 3
+    liftVelocity: 9
+    bidirectional: 0
+    prefabId: shared_jump_pad
+  - name: JumpPad_MetroWell_E
+    type: 1
+    start: {x: 36, y: -8, z: 0}
+    end: {x: 36, y: 0, z: 0}
+    width: 3
+    liftVelocity: 9
+    bidirectional: 0
+    prefabId: shared_jump_pad
+  - name: JumpPad_AlphaFast
+    type: 1
+    start: {x: 0, y: 0, z: -92}
+    end: {x: 0, y: 0, z: -72}
+    width: 3
+    liftVelocity: 9
+    bidirectional: 0
+    prefabId: shared_jump_pad
+  - name: JumpPad_BravoFast
+    type: 1
+    start: {x: 0, y: 0, z: 92}
+    end: {x: 0, y: 0, z: 72}
+    width: 3
+    liftVelocity: 9
+    bidirectional: 0
+    prefabId: shared_jump_pad
+  - name: Zipline_ParkingToTower
+    type: 3
+    start: {x: 74, y: 8, z: 60}
+    end: {x: -78, y: 16, z: 60}
+    width: 2
+    liftVelocity: 0
+    bidirectional: 1
+    prefabId: shared_zipline_pylon
+  - name: Zipline_TowerToMonorail
+    type: 3
+    start: {x: -88, y: 16, z: 53}
+    end: {x: -88, y: 8, z: 10}
+    width: 2
+    liftVelocity: 0
+    bidirectional: 1
+    prefabId: shared_zipline_pylon
+  - name: Tether_AtriumPier_S
+    type: 4
+    start: {x: 74, y: 0, z: -18}
+    end: {x: 74, y: 12, z: -10}
+    width: 1.5
+    liftVelocity: 0
+    bidirectional: 1
+    prefabId: shared_tether_anchor
+  - name: Tether_TowerPier_N
+    type: 4
+    start: {x: -74, y: 0, z: 44}
+    end: {x: -74, y: 12, z: 52}
+    width: 1.5
+    liftVelocity: 0
+    bidirectional: 1
+    prefabId: shared_tether_anchor
+  layoutSpawns:
+  - layout: 0
+    alphaHome:
+    - {x: -22, y: 0, z: -57.5}
+    - {x: -13.2, y: 0, z: -57.5}
+    - {x: -4.3999996, y: 0, z: -57.5}
+    - {x: 4.400001, y: 0, z: -57.5}
+    - {x: 13.200001, y: 0, z: -57.5}
+    - {x: 22, y: 0, z: -57.5}
+    - {x: -22, y: 0, z: -53.5}
+    - {x: -13.2, y: 0, z: -53.5}
+    - {x: -4.3999996, y: 0, z: -53.5}
+    - {x: 4.400001, y: 0, z: -53.5}
+    - {x: 13.200001, y: 0, z: -53.5}
+    - {x: 22, y: 0, z: -53.5}
+    bravoHome:
+    - {x: -22, y: 0, z: 53.5}
+    - {x: -13.2, y: 0, z: 53.5}
+    - {x: -4.3999996, y: 0, z: 53.5}
+    - {x: 4.400001, y: 0, z: 53.5}
+    - {x: 13.200001, y: 0, z: 53.5}
+    - {x: 22, y: 0, z: 53.5}
+    - {x: -22, y: 0, z: 57.5}
+    - {x: -13.2, y: 0, z: 57.5}
+    - {x: -4.3999996, y: 0, z: 57.5}
+    - {x: 4.400001, y: 0, z: 57.5}
+    - {x: 13.200001, y: 0, z: 57.5}
+    - {x: 22, y: 0, z: 57.5}
+    alphaFlip:
+    - {x: -68, y: 0, z: 52}
+    - {x: -61.6, y: 0, z: 52}
+    - {x: -55.2, y: 0, z: 52}
+    - {x: -48.8, y: 0, z: 52}
+    - {x: -42.4, y: 0, z: 52}
+    - {x: -36, y: 0, z: 52}
+    - {x: -68, y: 0, z: 57}
+    - {x: -61.6, y: 0, z: 57}
+    - {x: -55.2, y: 0, z: 57}
+    - {x: -48.8, y: 0, z: 57}
+    - {x: -42.4, y: 0, z: 57}
+    - {x: -36, y: 0, z: 57}
+    bravoFlip:
+    - {x: 36, y: 0, z: -57}
+    - {x: 42.4, y: 0, z: -57}
+    - {x: 48.8, y: 0, z: -57}
+    - {x: 55.2, y: 0, z: -57}
+    - {x: 61.6, y: 0, z: -57}
+    - {x: 68, y: 0, z: -57}
+    - {x: 36, y: 0, z: -52}
+    - {x: 42.4, y: 0, z: -52}
+    - {x: 48.8, y: 0, z: -52}
+    - {x: 55.2, y: 0, z: -52}
+    - {x: 61.6, y: 0, z: -52}
+    - {x: 68, y: 0, z: -52}
+    ffa:
+    - {x: -77, y: 0, z: -43.2}
+    - {x: -55, y: 0, z: -43.2}
+    - {x: -33, y: 0, z: -43.2}
+    - {x: -11, y: 0, z: -43.2}
+    - {x: 11, y: 0, z: -43.2}
+    - {x: 33, y: 0, z: -43.2}
+    - {x: 55, y: 0, z: -43.2}
+    - {x: 77, y: 0, z: -43.2}
+    - {x: -77, y: 0, z: -21.599998}
+    - {x: -55, y: 0, z: -21.599998}
+    - {x: -33, y: 0, z: -21.599998}
+    - {x: -11, y: 0, z: -21.599998}
+    - {x: 11, y: 0, z: -21.599998}
+    - {x: 33, y: 0, z: -21.599998}
+    - {x: 55, y: 0, z: -21.599998}
+    - {x: 77, y: 0, z: -21.599998}
+    - {x: -77, y: 0, z: 0}
+    - {x: -55, y: 0, z: 0}
+    - {x: -33, y: 0, z: 0}
+    - {x: -11, y: -4, z: 0}
+    - {x: 11, y: -4, z: 0}
+    - {x: 33, y: 0, z: 0}
+    - {x: 55, y: 0, z: 0}
+    - {x: 77, y: 0, z: 0}
+    - {x: -77, y: 0, z: 21.599998}
+    - {x: -55, y: 0, z: 21.599998}
+    - {x: -33, y: 0, z: 21.599998}
+    - {x: -11, y: 0, z: 21.599998}
+    - {x: 11, y: 0, z: 21.599998}
+    - {x: 33, y: 0, z: 21.599998}
+    - {x: 55, y: 0, z: 21.599998}
+    - {x: 77, y: 0, z: 21.599998}
+    - {x: -77, y: 0, z: 43.199997}
+    - {x: -55, y: 0, z: 43.199997}
+    - {x: -33, y: 0, z: 43.199997}
+    - {x: -11, y: 0, z: 43.199997}
+    - {x: 11, y: 0, z: 43.199997}
+    - {x: 33, y: 0, z: 43.199997}
+    - {x: 55, y: 0, z: 43.199997}
+    - {x: 77, y: 0, z: 43.199997}
+  - layout: 1
+    alphaHome:
+    - {x: -30, y: 0, z: -106}
+    - {x: -18, y: 0, z: -106}
+    - {x: -5.9999995, y: 0, z: -106}
+    - {x: 6.0000014, y: 0, z: -106}
+    - {x: 18, y: 0, z: -106}
+    - {x: 30, y: 0, z: -106}
+    - {x: -30, y: 0, z: -94}
+    - {x: -18, y: 0, z: -94}
+    - {x: -5.9999995, y: 0, z: -94}
+    - {x: 6.0000014, y: 0, z: -94}
+    - {x: 18, y: 0, z: -94}
+    - {x: 30, y: 0, z: -94}
+    bravoHome:
+    - {x: -30, y: 0, z: 94}
+    - {x: -18, y: 0, z: 94}
+    - {x: -5.9999995, y: 0, z: 94}
+    - {x: 6.0000014, y: 0, z: 94}
+    - {x: 18, y: 0, z: 94}
+    - {x: 30, y: 0, z: 94}
+    - {x: -30, y: 0, z: 106}
+    - {x: -18, y: 0, z: 106}
+    - {x: -5.9999995, y: 0, z: 106}
+    - {x: 6.0000014, y: 0, z: 106}
+    - {x: 18, y: 0, z: 106}
+    - {x: 30, y: 0, z: 106}
+    alphaFlip:
+    - {x: -68, y: 0, z: 94}
+    - {x: -62.8, y: 0, z: 94}
+    - {x: -57.6, y: 0, z: 94}
+    - {x: -52.399998, y: 0, z: 94}
+    - {x: -47.2, y: 0, z: 94}
+    - {x: -42, y: 0, z: 94}
+    - {x: -68, y: 0, z: 106}
+    - {x: -62.8, y: 0, z: 106}
+    - {x: -57.6, y: 0, z: 106}
+    - {x: -52.399998, y: 0, z: 106}
+    - {x: -47.2, y: 0, z: 106}
+    - {x: -42, y: 0, z: 106}
+    bravoFlip:
+    - {x: 42, y: 0, z: -106}
+    - {x: 47.2, y: 0, z: -106}
+    - {x: 52.4, y: 0, z: -106}
+    - {x: 57.600002, y: 0, z: -106}
+    - {x: 62.8, y: 0, z: -106}
+    - {x: 68, y: 0, z: -106}
+    - {x: 42, y: 0, z: -94}
+    - {x: 47.2, y: 0, z: -94}
+    - {x: 52.4, y: 0, z: -94}
+    - {x: 57.600002, y: 0, z: -94}
+    - {x: 62.8, y: 0, z: -94}
+    - {x: 68, y: 0, z: -94}
+    ffa:
+    - {x: -108.5, y: 0, z: -80}
+    - {x: -77.5, y: 0, z: -80}
+    - {x: -46.5, y: 0, z: -80}
+    - {x: -15.5, y: 0, z: -80}
+    - {x: 15.5, y: 0, z: -80}
+    - {x: 46.5, y: 0, z: -80}
+    - {x: 77.5, y: 0, z: -80}
+    - {x: 108.5, y: 0, z: -80}
+    - {x: -108.5, y: 0, z: -39.999996}
+    - {x: -77.5, y: 0, z: -39.999996}
+    - {x: -46.5, y: 0, z: -39.999996}
+    - {x: -15.5, y: 0, z: -39.999996}
+    - {x: 15.5, y: 0, z: -39.999996}
+    - {x: 46.5, y: 0, z: -39.999996}
+    - {x: 77.5, y: 0, z: -39.999996}
+    - {x: 108.5, y: 0, z: -39.999996}
+    - {x: -108.5, y: 0, z: 0}
+    - {x: -77.5, y: 0, z: 0}
+    - {x: -46.5, y: 0, z: 0}
+    - {x: -15.5, y: -4, z: 0}
+    - {x: 15.5, y: -4, z: 0}
+    - {x: 46.5, y: 0, z: 0}
+    - {x: 77.5, y: 0, z: 0}
+    - {x: 108.5, y: 0, z: 0}
+    - {x: -108.5, y: 0, z: 39.999996}
+    - {x: -77.5, y: 0, z: 39.999996}
+    - {x: -46.5, y: 0, z: 39.999996}
+    - {x: -15.5, y: 0, z: 39.999996}
+    - {x: 15.5, y: 0, z: 39.999996}
+    - {x: 46.5, y: 0, z: 39.999996}
+    - {x: 77.5, y: 0, z: 39.999996}
+    - {x: 108.5, y: 0, z: 39.999996}
+    - {x: -108.5, y: 0, z: 79.99999}
+    - {x: -77.5, y: 0, z: 79.99999}
+    - {x: -46.5, y: 0, z: 79.99999}
+    - {x: -15.5, y: 0, z: 79.99999}
+    - {x: 15.5, y: 0, z: 79.99999}
+    - {x: 46.5, y: 0, z: 79.99999}
+    - {x: 77.5, y: 0, z: 79.99999}
+    - {x: 108.5, y: 0, z: 79.99999}
+  - layout: 2
+    alphaHome:
+    - {x: -30, y: 0, z: -106}
+    - {x: -18, y: 0, z: -106}
+    - {x: -5.9999995, y: 0, z: -106}
+    - {x: 6.0000014, y: 0, z: -106}
+    - {x: 18, y: 0, z: -106}
+    - {x: 30, y: 0, z: -106}
+    - {x: -30, y: 0, z: -94}
+    - {x: -18, y: 0, z: -94}
+    - {x: -5.9999995, y: 0, z: -94}
+    - {x: 6.0000014, y: 0, z: -94}
+    - {x: 18, y: 0, z: -94}
+    - {x: 30, y: 0, z: -94}
+    bravoHome:
+    - {x: -30, y: 0, z: 94}
+    - {x: -18, y: 0, z: 94}
+    - {x: -5.9999995, y: 0, z: 94}
+    - {x: 6.0000014, y: 0, z: 94}
+    - {x: 18, y: 0, z: 94}
+    - {x: 30, y: 0, z: 94}
+    - {x: -30, y: 0, z: 106}
+    - {x: -18, y: 0, z: 106}
+    - {x: -5.9999995, y: 0, z: 106}
+    - {x: 6.0000014, y: 0, z: 106}
+    - {x: 18, y: 0, z: 106}
+    - {x: 30, y: 0, z: 106}
+    alphaFlip:
+    - {x: -68, y: 0, z: 94}
+    - {x: -62.8, y: 0, z: 94}
+    - {x: -57.6, y: 0, z: 94}
+    - {x: -52.399998, y: 0, z: 94}
+    - {x: -47.2, y: 0, z: 94}
+    - {x: -42, y: 0, z: 94}
+    - {x: -68, y: 0, z: 106}
+    - {x: -62.8, y: 0, z: 106}
+    - {x: -57.6, y: 0, z: 106}
+    - {x: -52.399998, y: 0, z: 106}
+    - {x: -47.2, y: 0, z: 106}
+    - {x: -42, y: 0, z: 106}
+    bravoFlip:
+    - {x: 42, y: 0, z: -106}
+    - {x: 47.2, y: 0, z: -106}
+    - {x: 52.4, y: 0, z: -106}
+    - {x: 57.600002, y: 0, z: -106}
+    - {x: 62.8, y: 0, z: -106}
+    - {x: 68, y: 0, z: -106}
+    - {x: 42, y: 0, z: -94}
+    - {x: 47.2, y: 0, z: -94}
+    - {x: 52.4, y: 0, z: -94}
+    - {x: 57.600002, y: 0, z: -94}
+    - {x: 62.8, y: 0, z: -94}
+    - {x: 68, y: 0, z: -94}
+    ffa:
+    - {x: -108.5, y: 0, z: -80}
+    - {x: -77.5, y: 0, z: -80}
+    - {x: -46.5, y: 0, z: -80}
+    - {x: -15.5, y: 0, z: -80}
+    - {x: 15.5, y: 0, z: -80}
+    - {x: 46.5, y: 0, z: -80}
+    - {x: 77.5, y: 0, z: -80}
+    - {x: 108.5, y: 0, z: -80}
+    - {x: -108.5, y: 0, z: -39.999996}
+    - {x: -77.5, y: 0, z: -39.999996}
+    - {x: -46.5, y: 0, z: -39.999996}
+    - {x: -15.5, y: 0, z: -39.999996}
+    - {x: 15.5, y: 0, z: -39.999996}
+    - {x: 46.5, y: 0, z: -39.999996}
+    - {x: 77.5, y: 0, z: -39.999996}
+    - {x: 108.5, y: 0, z: -39.999996}
+    - {x: -108.5, y: 0, z: 0}
+    - {x: -77.5, y: 0, z: 0}
+    - {x: -46.5, y: 0, z: 0}
+    - {x: -15.5, y: -4, z: 0}
+    - {x: 15.5, y: -4, z: 0}
+    - {x: 46.5, y: 0, z: 0}
+    - {x: 77.5, y: 0, z: 0}
+    - {x: 108.5, y: 0, z: 0}
+    - {x: -108.5, y: 0, z: 39.999996}
+    - {x: -77.5, y: 0, z: 39.999996}
+    - {x: -46.5, y: 0, z: 39.999996}
+    - {x: -15.5, y: 0, z: 39.999996}
+    - {x: 15.5, y: 0, z: 39.999996}
+    - {x: 46.5, y: 0, z: 39.999996}
+    - {x: 77.5, y: 0, z: 39.999996}
+    - {x: 108.5, y: 0, z: 39.999996}
+    - {x: -108.5, y: 0, z: 79.99999}
+    - {x: -77.5, y: 0, z: 79.99999}
+    - {x: -46.5, y: 0, z: 79.99999}
+    - {x: -15.5, y: 0, z: 79.99999}
+    - {x: 15.5, y: 0, z: 79.99999}
+    - {x: 46.5, y: 0, z: 79.99999}
+    - {x: 77.5, y: 0, z: 79.99999}
+    - {x: 108.5, y: 0, z: 79.99999}
+  layoutObjectives:
+  - layout: 0
+    objectives:
+    - label: A
+      center: {x: -76, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: B
+      center: {x: 0, y: -2.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: C
+      center: {x: 76, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+  - layout: 1
+    objectives:
+    - label: A
+      center: {x: -92, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: B
+      center: {x: 0, y: -2.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: C
+      center: {x: 92, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+  - layout: 2
+    objectives:
+    - label: A
+      center: {x: -92, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: B
+      center: {x: 0, y: -2.5, z: 0}
+      size: {x: 10, y: 4, z: 10}
+    - label: C
+      center: {x: 92, y: 1.5, z: 0}
+      size: {x: 10, y: 4, z: 10}

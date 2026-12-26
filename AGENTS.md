@@ -2,6 +2,8 @@
 
 **Current focus:** make the game look dramatically better on Android (Unity 6, URP) and bring the new near-future art set into it: firearms, melee, grenades, tactical gear, enemy robots and operators. Gameplay, netcode and monetisation are out of scope unless a visual change breaks them.
 
+> **Multiplayer maps workstream.** For tasks under `docs/MAPS_SPEC.md`, gameplay changes in `FPS.Core.Match`, `FPS.View.Integration` and `FPS.View.UI` are approved, limited to items B1 to B12 and B14 and the systems in that spec. Weapon stats, operator abilities, Story mode, `MainScene` and netcode stay out of scope.
+
 **Working title:** not decided yet (setting is near-future, around 2046). Code identifiers keep `Vanguard` / `VanguardBreach` until a rename pass is explicitly approved. Do not rename namespaces, shaders or prefabs on your own.
 
 ## Read first, in this order

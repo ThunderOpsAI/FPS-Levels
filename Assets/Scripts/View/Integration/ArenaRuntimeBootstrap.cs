@@ -3,6 +3,7 @@ using FPS.Core.Catalog;
 using FPS.Core.Match;
 using FPS.Core.Story;
 using UnityEngine;
+using UnityEngine.AI;
 using VanguardBreach.View.Art;
 
 namespace VanguardBreach.View.Integration
@@ -23,6 +24,9 @@ namespace VanguardBreach.View.Integration
         private readonly List<BotNavState> _botNav = new List<BotNavState>();
         private readonly List<Vector3> _alphaSpawns = new List<Vector3>();
         private readonly List<Vector3> _bravoSpawns = new List<Vector3>();
+        private readonly List<Vector3> _alphaFlipSpawns = new List<Vector3>();
+        private readonly List<Vector3> _bravoFlipSpawns = new List<Vector3>();
+        private readonly List<Vector3> _ffaSpawns = new List<Vector3>();
         private readonly List<Vector3> _capturePoints = new List<Vector3>();
         private readonly List<Vector3> _storyCheckpoints = new List<Vector3>();
         private readonly List<Renderer> _storyCheckpointRenderers = new List<Renderer>();
@@ -52,16 +56,33 @@ namespace VanguardBreach.View.Integration
         private Level1ExtractionDropshipProp _dropshipProp;
         private OperatorRegistry _operators;
         private GameMode _mode;
+        private MapLayout _layout = MapLayout.Core;
+        private GameModeConfig _modeConfig;
+        private MapDefinition _mapDefinition;
         private int _storyMissionIndex;
         private float _effectiveArenaHalfSize = 36f;
         private float _effectiveArenaHalfSizeZ = 36f;
+        private bool _hasExplicitMapBounds;
+        private Bounds _activeMapBounds;
         private Material _reachedCheckpointMaterial;
         private int _totalBotSpawnSerial;
+        private int _nextSlotId = 1;
+        private bool _usedProceduralBuilder;
 
         public IReadOnlyList<BotRuntime> Bots => _bots;
         public IReadOnlyList<Vector3> AlphaSpawns => _alphaSpawns;
         public IReadOnlyList<Vector3> BravoSpawns => _bravoSpawns;
+        public IReadOnlyList<Vector3> AlphaFlipSpawns => _alphaFlipSpawns;
+        public IReadOnlyList<Vector3> BravoFlipSpawns => _bravoFlipSpawns;
+        public IReadOnlyList<Vector3> FfaSpawns => _ffaSpawns;
         public IReadOnlyList<Vector3> CapturePoints => _capturePoints;
+        public MapDefinition ActiveMapDefinition => _mapDefinition;
+        public MapLayout ActiveLayout => _layout;
+        public GameModeConfig ActiveModeConfig => _modeConfig;
+        public bool UsedProceduralBuilder => _usedProceduralBuilder;
+        public float MaxWalkableY => _mapDefinition != null ? _mapDefinition.MaxWalkableY : MaxWalkableSurfaceY;
+        public float MinWalkableY => _mapDefinition != null ? _mapDefinition.MinWalkableY : DefaultMinWalkableSurfaceY;
+        public float ActiveBotStepHeight => _mapDefinition != null ? _mapDefinition.MaxBotStepHeight : MaxBotStepHeight;
         public IReadOnlyList<Vector3> StoryCheckpoints => _storyCheckpoints;
         public IReadOnlyList<ArenaDoor> ArmouryDoors => _armouryDoors;
         public IReadOnlyList<Level2DestructibleCoreActor> Level2PowerCores => _level2PowerCores;
@@ -96,8 +117,72 @@ namespace VanguardBreach.View.Integration
             UpdateBots();
         }
 
+        public void InitializeLayoutForTest(GameMode mode, MapLayout layout)
+        {
+            _mode = mode;
+            _layout = GameModeConfig.IsLayoutSupportedForMode(mode, layout) ? layout : MapLayout.Full;
+            _modeConfig = GameModeConfig.ForModeAndLayout(_mode, _layout);
+            BuildArenaLayout();
+        }
+
         private void BuildArenaLayout()
         {
+            int savedLayout = PlayerPrefs.GetInt(StudioBootstrap.SelectedMapLayoutPrefKey, (int)MapLayout.Core);
+            _layout = (MapLayout)Mathf.Clamp(savedLayout, (int)MapLayout.Core, (int)MapLayout.Warfront);
+            if (!GameModeConfig.IsLayoutSupportedForMode(_mode, _layout))
+            {
+                _layout = MapLayout.Full;
+            }
+            _modeConfig = GameModeConfig.ForModeAndLayout(_mode, _layout);
+
+            _alphaSpawns.Clear();
+            _bravoSpawns.Clear();
+            _alphaFlipSpawns.Clear();
+            _bravoFlipSpawns.Clear();
+            _ffaSpawns.Clear();
+            _capturePoints.Clear();
+            _patrolWaypoints.Clear();
+
+            // B1: When a scene contains MapDefinition, read geometry bounds, spawns, and objectives from it
+            // and skip ArenaLevelBuilder.Build completely.
+            _mapDefinition = FindFirstObjectByType<MapDefinition>();
+            if (_mapDefinition != null)
+            {
+                _usedProceduralBuilder = false;
+                _hasExplicitMapBounds = true;
+                _activeMapBounds = _mapDefinition.WorldBounds;
+                _effectiveArenaHalfSize = Mathf.Max(1f, _activeMapBounds.extents.x);
+                _effectiveArenaHalfSizeZ = Mathf.Max(1f, _activeMapBounds.extents.z);
+
+                _mapDefinition.ApplyLayoutVisibility(_layout);
+                _mapDefinition.CopyAlphaHomeSpawns(_layout, _alphaSpawns);
+                _mapDefinition.CopyBravoHomeSpawns(_layout, _bravoSpawns);
+                _mapDefinition.CopyAlphaFlipSpawns(_layout, _alphaFlipSpawns);
+                _mapDefinition.CopyBravoFlipSpawns(_layout, _bravoFlipSpawns);
+                _mapDefinition.CopyFfaSpawns(_layout, _ffaSpawns);
+                _mapDefinition.CopyCapturePoints(_layout, _capturePoints);
+                _mapDefinition.CopyPatrolWaypoints(_patrolWaypoints);
+                _atmosphereTransitioner = Object.FindFirstObjectByType<Level1AtmosphereTransitioner>();
+
+                // Phase 5: wire map atmosphere, timed event controller & minimap (multiplayer maps only; MainScene untouched).
+                MapAtmosphereAndEventController eventCtrl = FindFirstObjectByType<MapAtmosphereAndEventController>();
+                if (eventCtrl == null)
+                {
+                    var envHost = new GameObject("MapAtmosphereAndEvents");
+                    eventCtrl = envHost.AddComponent<MapAtmosphereAndEventController>();
+                    eventCtrl.Initialize(_mapDefinition.MapId, applySceneAtmosphere: true);
+                }
+                if (FindFirstObjectByType<MapMinimapOverlay>() == null)
+                {
+                    var miniGo = new GameObject("MapMinimapOverlay");
+                    var mini = miniGo.AddComponent<MapMinimapOverlay>();
+                    mini.Initialize(_mapDefinition, eventCtrl, null);
+                }
+                return;
+            }
+
+            _usedProceduralBuilder = true;
+            _hasExplicitMapBounds = false;
             _storyMissionIndex = PlayerPrefs.GetInt(StudioBootstrap.SelectedStoryMissionIndexPrefKey, 0);
             _effectiveArenaHalfSize = (_mode == GameMode.Story && _storyMissionIndex == 0)
                 ? LevelOneLayoutBlueprint.HalfSizeMeters
@@ -109,6 +194,9 @@ namespace VanguardBreach.View.Integration
             _effectiveArenaHalfSizeZ = (_mode == GameMode.Story && _storyMissionIndex == 2)
                 ? Level3WorldBuilder.HalfDepthZ
                 : _effectiveArenaHalfSize;
+            _activeMapBounds = new Bounds(
+                Vector3.zero,
+                new Vector3(_effectiveArenaHalfSize * 2f, MaxWalkableY - MinWalkableY, _effectiveArenaHalfSizeZ * 2f));
             ArenaLevelBuilder.BuildOutput built = ArenaLevelBuilder.Build(_effectiveArenaHalfSize, _mode, _storyMissionIndex);
             _alphaSpawns.AddRange(built.AlphaSpawns);
             _bravoSpawns.AddRange(built.BravoSpawns);
@@ -193,9 +281,21 @@ namespace VanguardBreach.View.Integration
             }
         }
 
+        public Bounds GetCapturePointBounds(int index)
+        {
+            if (_mapDefinition != null && _mapDefinition.TryGetCapturePointBounds(_layout, index, out Bounds mapBounds))
+            {
+                return mapBounds;
+            }
+
+            Vector3 center = (index >= 0 && index < _capturePoints.Count) ? _capturePoints[index] : Vector3.zero;
+            return new Bounds(center, new Vector3(8f, 4f, 8f));
+        }
+
         private void SpawnParticipants()
         {
             DemoteExistingSceneCameras();
+            _nextSlotId = 1;
 
             if (_mode == GameMode.Story && _storyMissionIndex == 0)
             {
@@ -206,20 +306,32 @@ namespace VanguardBreach.View.Integration
             {
                 for (int i = 0; i < _storyAmbushPositions.Count; i++)
                 {
-                    AddBot("BOT_" + (i + 1), _storyAmbushPositions[i], TeamId.Bravo, i);
+                    AddBot("BOT_" + (i + 1), _storyAmbushPositions[i], TeamId.Bravo, i, slotId: _nextSlotId++);
                 }
             }
             else
             {
-                for (int i = 0; i < 7; i++)
+                // B10: Spawn loop driven by layout PlayerCount / TeamSize (Core 8/4, Full 12/6, Warfront 16/8).
+                GameModeConfig cfg = _modeConfig.PlayerCount > 0 ? _modeConfig : GameModeConfig.ForModeAndLayout(_mode, _layout);
+                int botCount = Mathf.Max(0, cfg.PlayerCount - 1);
+                int alphaBots = _mode == GameMode.FreeForAll ? 0 : Mathf.Max(0, cfg.TeamSize - 1);
+
+                for (int i = 0; i < botCount; i++)
                 {
-                    TeamId team = i < 3 ? TeamId.Alpha : TeamId.Bravo;
-                    List<Vector3> spawns = team == TeamId.Alpha ? _alphaSpawns : _bravoSpawns;
-                    Vector3 position = spawns[i % spawns.Count];
+                    int slotId = i + 1;
+                    TeamId team = (_mode == GameMode.FreeForAll)
+                        ? TeamId.Bravo
+                        : (i < alphaBots ? TeamId.Alpha : TeamId.Bravo);
+
+                    List<Vector3> spawns = _mode == GameMode.FreeForAll && _ffaSpawns.Count > 0
+                        ? _ffaSpawns
+                        : (team == TeamId.Alpha ? _alphaSpawns : _bravoSpawns);
+                    Vector3 position = spawns.Count > 0 ? spawns[i % spawns.Count] : Vector3.zero;
                     position.z += team == TeamId.Alpha ? 2.5f : -2.5f;
 
-                    AddBot("BOT_" + (i + 1), position, team, i);
+                    AddBot("BOT_" + slotId, position, team, i, slotId: slotId);
                 }
+                _nextSlotId = cfg.PlayerCount;
             }
 
             Vector3 playerSpawn = _alphaSpawns.Count > 0 ? _alphaSpawns[0] : new Vector3(-24f, 0.5f, -24f);
@@ -241,6 +353,12 @@ namespace VanguardBreach.View.Integration
             localAvatar.transform.localRotation = Quaternion.identity;
             SetLayerRecursively(localAvatar.gameObject, 8);
             ArenaFirstPersonController controller = localPlayer.GetComponent<ArenaFirstPersonController>();
+            MapMinimapOverlay minimap = FindFirstObjectByType<MapMinimapOverlay>();
+            if (minimap != null)
+            {
+                minimap.SetPlayerTransform(localPlayer.transform);
+            }
+            controller.SlotId = 0;
             if (controller.ViewCamera != null)
             {
                 controller.ViewCamera.cullingMask &= ~(1 << 8);
@@ -478,23 +596,58 @@ namespace VanguardBreach.View.Integration
             }
         }
 
-        private void AddBot(string name, Vector3 position, TeamId team, int botIndex, string operatorIdOverride = null, string weaponIdOverride = null)
+        private void AddBot(
+            string name,
+            Vector3 position,
+            TeamId team,
+            int botIndex,
+            string operatorIdOverride = null,
+            string weaponIdOverride = null,
+            int slotId = -1)
         {
-            GameObject botObj = CreateBot(name, position, team, botIndex, operatorIdOverride, weaponIdOverride);
-            var runtime = new BotRuntime(botObj, team);
+            int assignedSlotId = slotId >= 0 ? slotId : _nextSlotId++;
+            GameObject botObj = CreateBot(name, position, team, botIndex, operatorIdOverride, weaponIdOverride, assignedSlotId);
+            var runtime = new BotRuntime(botObj, team, assignedSlotId);
+
+            NavMeshAgent agent = null;
+            if (NavMesh.SamplePosition(botObj.transform.position, out NavMeshHit navHit, 2.5f, NavMesh.AllAreas))
+            {
+                if (!botObj.TryGetComponent(out agent))
+                {
+                    agent = botObj.AddComponent<NavMeshAgent>();
+                }
+                agent.speed = botMoveSpeed;
+                agent.angularSpeed = 360f;
+                agent.acceleration = 16f;
+                agent.stoppingDistance = 1.5f;
+                agent.radius = 0.34f;
+                agent.height = 1.8f;
+                agent.Warp(navHit.position);
+            }
+
             _bots.Add(runtime);
             _botNav.Add(new BotNavState
             {
                 Combatant = botObj.GetComponent<BotCombatant>(),
+                Agent = agent,
                 WaypointIndex = botIndex % Mathf.Max(1, _patrolWaypoints.Count),
                 RetargetAt = Time.time + Random.Range(1.5f, 4.0f),
-                SectorAnchor = botObj.transform.position
+                SectorAnchor = botObj.transform.position,
+                LastStuckCheckPos = botObj.transform.position,
+                StuckTimer = 0f
             });
         }
 
-        private GameObject CreateBot(string name, Vector3 position, TeamId team, int botIndex, string operatorIdOverride = null, string weaponIdOverride = null)
+        private GameObject CreateBot(
+            string name,
+            Vector3 position,
+            TeamId team,
+            int botIndex,
+            string operatorIdOverride = null,
+            string weaponIdOverride = null,
+            int slotId = -1)
         {
-            Vector3 groundedPosition = ResolveSafeSpawnPosition(position);
+            Vector3 groundedPosition = ResolveSafeSpawnPosition(position, MaxWalkableY, MinWalkableY);
             TeamAffiliation affiliation = team == TeamId.Alpha ? TeamAffiliation.Alpha : TeamAffiliation.Bravo;
             string requestedOp = !string.IsNullOrEmpty(operatorIdOverride)
                 ? operatorIdOverride
@@ -528,40 +681,52 @@ namespace VanguardBreach.View.Integration
             hitbox.radius = 0.34f / scaleXZ;
             hitbox.center = new Vector3(0f, 0.9f / scaleY, 0f);
 
-            BotCombatant combatant = bot.AddComponent<BotCombatant>();
-            combatant.Initialize(team, groundedPosition);
-
             string weaponId = !string.IsNullOrEmpty(weaponIdOverride)
                 ? weaponIdOverride
                 : BotWeaponIds[botIndex % BotWeaponIds.Length];
+
+            BotCombatant combatant = bot.AddComponent<BotCombatant>();
+            combatant.Initialize(slotId, team, groundedPosition, weaponId);
+
             Transform muzzle = AttachBotWeapon(bot, weaponId);
             combatant.SetMuzzleTransform(muzzle);
             return bot;
         }
 
         public const float MaxWalkableSurfaceY = 13.5f;
+        public const float DefaultMinWalkableSurfaceY = -5.5f;
         public const float MaxBotStepHeight = 1.25f;
 
         public static Vector3 GroundBotPosition(Vector3 position)
         {
-            return GroundBotPosition(position, out _);
+            return GroundBotPosition(position, MaxWalkableSurfaceY, DefaultMinWalkableSurfaceY, out _);
         }
 
         public static Vector3 GroundBotPosition(Vector3 position, out bool hasSurface)
         {
+            return GroundBotPosition(position, MaxWalkableSurfaceY, DefaultMinWalkableSurfaceY, out hasSurface);
+        }
+
+        public static Vector3 GroundBotPosition(
+            Vector3 position,
+            float maxWalkableY,
+            float minWalkableY,
+            out bool hasSurface)
+        {
             Vector3 rayOrigin = position + Vector3.up * 2.5f;
-            if (rayOrigin.y > MaxWalkableSurfaceY)
+            if (rayOrigin.y > maxWalkableY)
             {
-                rayOrigin.y = MaxWalkableSurfaceY;
+                rayOrigin.y = maxWalkableY;
             }
 
-            RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 8.0f, ~0, QueryTriggerInteraction.Ignore);
+            float rayLength = Mathf.Max(8.0f, (rayOrigin.y - minWalkableY) + 2.0f);
+            RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, rayLength, ~0, QueryTriggerInteraction.Ignore);
             if (hits != null && hits.Length > 0)
             {
                 System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
                 for (int i = 0; i < hits.Length; i++)
                 {
-                    if (IsValidWalkableHit(hits[i]))
+                    if (IsValidWalkableHit(hits[i], maxWalkableY, minWalkableY))
                     {
                         hasSurface = true;
                         return new Vector3(position.x, hits[i].point.y, position.z);
@@ -575,28 +740,41 @@ namespace VanguardBreach.View.Integration
 
         public static Vector3 ResolveSafeSpawnPosition(Vector3 requestedPosition)
         {
-            Vector3 grounded = GroundBotPosition(requestedPosition, out bool hasSurface);
-            if (hasSurface && Mathf.Abs(grounded.y - requestedPosition.y) <= 2.5f && grounded.y < MaxWalkableSurfaceY)
+            return ResolveSafeSpawnPosition(requestedPosition, MaxWalkableSurfaceY, DefaultMinWalkableSurfaceY);
+        }
+
+        public static Vector3 ResolveSafeSpawnPosition(
+            Vector3 requestedPosition,
+            float maxWalkableY,
+            float minWalkableY)
+        {
+            Vector3 grounded = GroundBotPosition(requestedPosition, maxWalkableY, minWalkableY, out bool hasSurface);
+            if (hasSurface
+                && Mathf.Abs(grounded.y - requestedPosition.y) <= 2.5f
+                && grounded.y < maxWalkableY
+                && grounded.y >= minWalkableY)
             {
                 return grounded;
             }
 
-            // Fallback: cast down from mid-ceiling height to land on the nearest real floor/deck below.
-            Vector3 highOrigin = new Vector3(requestedPosition.x, 12.5f, requestedPosition.z);
-            RaycastHit[] hits = Physics.RaycastAll(highOrigin, Vector3.down, 18.0f, ~0, QueryTriggerInteraction.Ignore);
+            // B3: Dynamic ceiling-to-floor ray derived from MapDefinition bounds instead of hard-coded 12.5m / 18m.
+            float highOriginY = maxWalkableY - 1.0f;
+            float fallbackRayLength = Mathf.Max(1.0f, (highOriginY - minWalkableY) + 1.0f);
+            Vector3 highOrigin = new Vector3(requestedPosition.x, highOriginY, requestedPosition.z);
+            RaycastHit[] hits = Physics.RaycastAll(highOrigin, Vector3.down, fallbackRayLength, ~0, QueryTriggerInteraction.Ignore);
             if (hits != null && hits.Length > 0)
             {
                 System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
                 for (int i = 0; i < hits.Length; i++)
                 {
-                    if (IsValidWalkableHit(hits[i]))
+                    if (IsValidWalkableHit(hits[i], maxWalkableY, minWalkableY))
                     {
                         return new Vector3(requestedPosition.x, hits[i].point.y, requestedPosition.z);
                     }
                 }
             }
 
-            return new Vector3(requestedPosition.x, 0f, requestedPosition.z);
+            return new Vector3(requestedPosition.x, Mathf.Clamp(0f, minWalkableY, maxWalkableY), requestedPosition.z);
         }
 
         public static bool TryStepBotOnSurface(
@@ -605,10 +783,30 @@ namespace VanguardBreach.View.Integration
             float maxStepHeight,
             out Vector3 resolvedPos)
         {
-            Vector3 grounded = GroundBotPosition(candidateNextPos, out bool hasSurface);
-            if (!hasSurface || grounded.y >= MaxWalkableSurfaceY || Mathf.Abs(grounded.y - currentPos.y) > maxStepHeight)
+            return TryStepBotOnSurface(
+                currentPos,
+                candidateNextPos,
+                maxStepHeight,
+                MaxWalkableSurfaceY,
+                DefaultMinWalkableSurfaceY,
+                out resolvedPos);
+        }
+
+        public static bool TryStepBotOnSurface(
+            Vector3 currentPos,
+            Vector3 candidateNextPos,
+            float maxStepHeight,
+            float maxWalkableY,
+            float minWalkableY,
+            out Vector3 resolvedPos)
+        {
+            Vector3 grounded = GroundBotPosition(candidateNextPos, maxWalkableY, minWalkableY, out bool hasSurface);
+            if (!hasSurface
+                || grounded.y >= maxWalkableY
+                || grounded.y < minWalkableY
+                || (maxStepHeight > 0f && Mathf.Abs(grounded.y - currentPos.y) > maxStepHeight))
             {
-                Vector3 currentGrounded = GroundBotPosition(currentPos, out bool currentHasSurface);
+                Vector3 currentGrounded = GroundBotPosition(currentPos, maxWalkableY, minWalkableY, out bool currentHasSurface);
                 resolvedPos = currentHasSurface ? currentGrounded : currentPos;
                 return false;
             }
@@ -617,7 +815,7 @@ namespace VanguardBreach.View.Integration
             return true;
         }
 
-        private static bool IsValidWalkableHit(in RaycastHit hit)
+        private static bool IsValidWalkableHit(in RaycastHit hit, float maxWalkableY, float minWalkableY)
         {
             Collider col = hit.collider;
             if (col == null || col.isTrigger)
@@ -625,7 +823,7 @@ namespace VanguardBreach.View.Integration
                 return false;
             }
 
-            if (hit.point.y >= MaxWalkableSurfaceY)
+            if (hit.point.y >= maxWalkableY || hit.point.y < minWalkableY)
             {
                 return false;
             }
@@ -822,6 +1020,15 @@ namespace VanguardBreach.View.Integration
                     continue;
                 }
 
+                if (_mapDefinition != null && _mapDefinition.IsBelowKillVolume(bot.Instance.transform.position))
+                {
+                    if (nav != null && nav.Combatant != null && nav.Combatant.IsAlive)
+                    {
+                        nav.Combatant.ApplyDamageFromAttacker(9999f, -1);
+                    }
+                    continue;
+                }
+
                 Vector3 target = ResolveBotTarget(bot, nav, i);
                 Vector3 toTarget = target - bot.Instance.transform.position;
                 toTarget.y = 0f;
@@ -837,6 +1044,83 @@ namespace VanguardBreach.View.Integration
                 }
 
                 bool moving = toTarget.sqrMagnitude > 0.5f;
+                if (nav != null && nav.Agent != null && nav.Agent.isActiveAndEnabled && nav.Agent.isOnNavMesh)
+                {
+                    // B2: Traverse NavMeshLinks (drops, jump pads, ladders, ziplines) smoothly.
+                    if (nav.Agent.isOnOffMeshLink)
+                    {
+                        if (!nav.TraversingLink)
+                        {
+                            nav.TraversingLink = true;
+                            nav.LinkStart = bot.Instance.transform.position;
+                            nav.LinkEnd = nav.Agent.currentOffMeshLinkData.endPos;
+                            nav.LinkElapsed = 0f;
+                            nav.LinkDuration = Mathf.Clamp(Vector3.Distance(nav.LinkStart, nav.LinkEnd) / Mathf.Max(3f, botMoveSpeed * 1.6f), 0.25f, 1.25f);
+                        }
+
+                        nav.LinkElapsed += Time.deltaTime;
+                        float t = Mathf.Clamp01(nav.LinkElapsed / nav.LinkDuration);
+                        Vector3 pos = Vector3.Lerp(nav.LinkStart, nav.LinkEnd, t);
+                        float arcHeight = Mathf.Max(0f, nav.LinkEnd.y - nav.LinkStart.y) * 0.35f + 0.6f;
+                        pos.y += Mathf.Sin(t * Mathf.PI) * arcHeight;
+                        bot.Instance.transform.position = pos;
+
+                        if (t >= 1f)
+                        {
+                            nav.TraversingLink = false;
+                            nav.Agent.CompleteOffMeshLink();
+                            nav.Agent.Warp(nav.LinkEnd);
+                            nav.LastStuckCheckPos = nav.LinkEnd;
+                            nav.StuckTimer = 0f;
+                        }
+                        continue;
+                    }
+
+                    // Stuck guard: if displacement < 0.5m for >= 2.0s, repath to next waypoint so bots never stall > 5s.
+                    if (moving)
+                    {
+                        float movedSq = (bot.Instance.transform.position - nav.LastStuckCheckPos).sqrMagnitude;
+                        if (movedSq >= 0.25f)
+                        {
+                            nav.LastStuckCheckPos = bot.Instance.transform.position;
+                            nav.StuckTimer = 0f;
+                        }
+                        else
+                        {
+                            nav.StuckTimer += Time.deltaTime;
+                            if (nav.StuckTimer >= 2.0f)
+                            {
+                                nav.StuckTimer = 0f;
+                                nav.LastStuckCheckPos = bot.Instance.transform.position;
+                                if (_patrolWaypoints.Count > 0)
+                                {
+                                    nav.WaypointIndex = (nav.WaypointIndex + 1) % _patrolWaypoints.Count;
+                                    target = _patrolWaypoints[nav.WaypointIndex];
+                                }
+                                nav.RetargetAt = Time.time + 3.0f;
+                                if (NavMesh.SamplePosition(bot.Instance.transform.position, out NavMeshHit recoverHit, 4.0f, NavMesh.AllAreas))
+                                {
+                                    nav.Agent.Warp(recoverHit.position);
+                                }
+                                nav.Agent.ResetPath();
+                            }
+                        }
+                    }
+
+                    nav.Agent.speed = botMoveSpeed;
+                    nav.Agent.isStopped = !moving;
+                    if (moving)
+                    {
+                        nav.Agent.SetDestination(target);
+                    }
+
+                    if (bot.Animator != null && bot.HasSpeedParameter)
+                    {
+                        bot.Animator.SetFloat("Speed", nav.Agent.velocity.magnitude);
+                    }
+                    continue;
+                }
+
                 if (moving)
                 {
                     Vector3 currentPos = bot.Instance.transform.position;
@@ -844,12 +1128,25 @@ namespace VanguardBreach.View.Integration
                     Vector3 steerDir = SteerAroundObstacles(currentPos, desiredDir, nav);
                     Vector3 nextPos = currentPos + steerDir * (botMoveSpeed * Time.deltaTime);
 
-                    float clampedX = _effectiveArenaHalfSize - 1.5f;
-                    float clampedZ = _effectiveArenaHalfSizeZ - 1.5f;
-                    nextPos.x = Mathf.Clamp(nextPos.x, -clampedX, clampedX);
-                    nextPos.z = Mathf.Clamp(nextPos.z, -clampedZ, clampedZ);
+                    // B2 / B3: Clamp only to explicit MapDefinition bounds or procedural arena extents (no hard-coded 34.5m).
+                    if (_hasExplicitMapBounds)
+                    {
+                        Bounds b = _activeMapBounds;
+                        nextPos.x = Mathf.Clamp(nextPos.x, b.min.x + 1.0f, b.max.x - 1.0f);
+                        nextPos.z = Mathf.Clamp(nextPos.z, b.min.z + 1.0f, b.max.z - 1.0f);
+                    }
+                    else
+                    {
+                        float halfX = Mathf.Max(1.0f, _effectiveArenaHalfSize - 1.5f);
+                        float halfZ = Mathf.Max(1.0f, _effectiveArenaHalfSizeZ - 1.5f);
+                        nextPos.x = Mathf.Clamp(nextPos.x, -halfX, halfX);
+                        nextPos.z = Mathf.Clamp(nextPos.z, -halfZ, halfZ);
+                    }
 
-                    if (TryStepBotOnSurface(currentPos, nextPos, MaxBotStepHeight, out Vector3 resolvedPos))
+                    float maxY = MaxWalkableY;
+                    float minY = MinWalkableY;
+                    float stepLimit = _mapDefinition != null ? _mapDefinition.MaxBotStepHeight : 0f;
+                    if (TryStepBotOnSurface(currentPos, nextPos, stepLimit, maxY, minY, out Vector3 resolvedPos))
                     {
                         bot.Instance.transform.position = resolvedPos;
                         bot.Instance.transform.rotation = Quaternion.Slerp(
@@ -969,9 +1266,17 @@ namespace VanguardBreach.View.Integration
         private sealed class BotNavState
         {
             public BotCombatant Combatant;
+            public NavMeshAgent Agent;
             public int WaypointIndex;
             public float RetargetAt;
             public Vector3 SectorAnchor;
+            public Vector3 LastStuckCheckPos;
+            public float StuckTimer;
+            public bool TraversingLink;
+            public Vector3 LinkStart;
+            public Vector3 LinkEnd;
+            public float LinkElapsed;
+            public float LinkDuration;
         }
 
         public static bool AnimatorHasFloatParameter(Animator animator, string parameterName)
@@ -998,13 +1303,15 @@ namespace VanguardBreach.View.Integration
         {
             public GameObject Instance { get; }
             public TeamId Team { get; }
+            public int SlotId { get; }
             public Animator Animator { get; }
             public bool HasSpeedParameter { get; }
 
-            public BotRuntime(GameObject instance, TeamId team)
+            public BotRuntime(GameObject instance, TeamId team, int slotId = -1)
             {
                 Instance = instance;
                 Team = team;
+                SlotId = slotId;
                 Animator = instance != null ? instance.GetComponentInChildren<Animator>() : null;
                 HasSpeedParameter = AnimatorHasFloatParameter(Animator, "Speed");
             }

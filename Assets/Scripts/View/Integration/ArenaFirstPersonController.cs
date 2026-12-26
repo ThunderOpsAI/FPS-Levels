@@ -22,7 +22,12 @@ namespace VanguardBreach.View.Integration
         public const float AutoFireAcquireDelaySec = 0.14f;
         public const float AutoFireCrosshairConeDegrees = 2.6f;
 
-        [SerializeField] private float moveSpeed = 7.0f;
+        public const float WalkSpeedMetersPerSec = 7.0f;
+        public const float SprintSpeedMetersPerSec = 9.5f;
+        public const float SprintForwardInputThreshold = 0.92f;
+
+        [SerializeField] private float moveSpeed = WalkSpeedMetersPerSec;
+        [SerializeField] private float sprintSpeed = SprintSpeedMetersPerSec;
         [SerializeField] private float airControlFactor = 0.72f;
         [SerializeField] private float mouseSensitivity = 2.0f;
         [SerializeField] private float jumpSpeed = 6.5f;
@@ -54,8 +59,11 @@ namespace VanguardBreach.View.Integration
         private Vector3 _externalVelocity;
         private float _verticalVelocity;
         private bool _isMoving;
+        private bool _isSprinting;
         private bool _isAimingDownSights;
+        private bool _firedThisFrame;
         private float _autoFireAcquireTimer;
+        private int _slotId;
 
         private int[] _weaponAmmo;
         private float _nextShotTime;
@@ -109,6 +117,9 @@ namespace VanguardBreach.View.Integration
         public FirstPersonWeaponViewmodel WeaponViewmodel => _weaponViewmodel;
         public ResolvedWeaponStats ActiveWeaponStats => _activeWeaponStats;
         public bool IsAimingDownSights => _isAimingDownSights;
+        public bool IsSprinting => _isSprinting;
+        public float CurrentMoveSpeed => _isSprinting ? sprintSpeed : moveSpeed;
+        public int SlotId { get => _slotId; set => _slotId = value; }
         public bool AutoFireEnabled { get; set; } = true;
         public bool AimAssistEnabled { get; set; } = true;
         public float AutoFireAcquireProgress => _autoFireAcquireTimer;
@@ -430,10 +441,25 @@ namespace VanguardBreach.View.Integration
                 isMoving: _isMoving);
         }
 
+        public void UpdateSprintState(float forwardInput, bool isAiming, bool firedThisFrame)
+        {
+            if (isAiming || firedThisFrame || forwardInput < SprintForwardInputThreshold)
+            {
+                _isSprinting = false;
+                return;
+            }
+
+            _isSprinting = true;
+        }
+
         public void StepAdsForTest(bool aiming, float deltaTime)
         {
             EnsureInitialized();
             _isAimingDownSights = aiming;
+            if (_isAimingDownSights)
+            {
+                _isSprinting = false;
+            }
             ApplyAdsFovAndViewmodel(deltaTime);
         }
 
@@ -443,6 +469,10 @@ namespace VanguardBreach.View.Integration
             bool desktopAds = mouseLocked && mouse.rightButton.isPressed;
             bool touchAds = _touchControls != null && _touchControls.IsAdsHeld;
             _isAimingDownSights = desktopAds || touchAds;
+            if (_isAimingDownSights)
+            {
+                _isSprinting = false;
+            }
             ApplyAdsFovAndViewmodel(deltaTime);
         }
 
@@ -903,6 +933,8 @@ namespace VanguardBreach.View.Integration
             }
 
             _isMoving = planar.sqrMagnitude > 0.01f;
+            UpdateSprintState(vertical, _isAimingDownSights, _firedThisFrame);
+            _firedThisFrame = false;
 
             if (_bodyAnimator == null)
             {
@@ -911,12 +943,12 @@ namespace VanguardBreach.View.Integration
             }
             if (_bodyAnimator != null && _bodyHasSpeedParam)
             {
-                _bodyAnimator.SetFloat("Speed", new Vector2(horizontal, vertical).magnitude);
+                _bodyAnimator.SetFloat("Speed", _isSprinting ? 1.35f : new Vector2(horizontal, vertical).magnitude);
             }
 
             float control = _characterController.isGrounded ? 1f : airControlFactor;
             float weaponMoveMult = _activeWeaponStats != null ? _activeWeaponStats.MoveSpeedMultiplier : 1f;
-            Vector3 motion = planar * (moveSpeed * weaponMoveMult * control) + _externalVelocity;
+            Vector3 motion = planar * (CurrentMoveSpeed * weaponMoveMult * control) + _externalVelocity;
 
             if (_characterController.isGrounded && _verticalVelocity <= 0f)
             {
@@ -972,12 +1004,15 @@ namespace VanguardBreach.View.Integration
             int pellets = _activeWeaponStats != null ? Mathf.Max(1, _activeWeaponStats.BulletsPerShot) : 1;
             float spreadAngle = ignoreSpread ? 0f : GetCurrentDynamicSpread();
 
+            _isSprinting = false;
+            _firedThisFrame = true;
             _nextShotTime = Time.time + delay;
             _weaponAmmo[_currentWeaponIndex]--;
             if (_matchRuntime == null)
             {
                 _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();
             }
+            _matchRuntime?.CancelLocalSpawnProtection();
             _matchRuntime?.RecordShotFired(pellets);
 
             Vector3 primaryTarget = _camera.transform.position + _camera.transform.forward * 120f;
@@ -1028,7 +1063,8 @@ namespace VanguardBreach.View.Integration
                         if (damageable != null)
                         {
                             bool isHeadshot = closestHit.point.y >= damageable.transform.position.y + 1.45f;
-                            damageable.ApplyDamage(isHeadshot ? headDamage : bodyDamage, true, isHeadshot);
+                            string weaponId = ActiveWeaponId;
+                            damageable.ApplyDamageFromAttacker(isHeadshot ? headDamage : bodyDamage, _slotId, weaponId, isHeadshot);
                             if (_matchRuntime == null)
                             {
                                 _matchRuntime = FindFirstObjectByType<ArenaMatchRuntime>();

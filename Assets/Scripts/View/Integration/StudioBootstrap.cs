@@ -65,6 +65,8 @@ namespace VanguardBreach.View.Integration
 
         public const string SelectedGameModePrefKey = "vanguard_selected_game_mode";
         public const string SelectedStoryMissionIndexPrefKey = "vanguard_selected_story_mission";
+        public const string SelectedMapIdPrefKey = "vanguard_selected_map_id";
+        public const string SelectedMapLayoutPrefKey = "vanguard_selected_map_layout";
         public const string SelectedOperatorPrefKey = "vanguard_selected_operator";
         public const string SelectedPrimaryWeaponPrefKey = "vanguard_selected_primary_weapon";
         public const string SelectedSidearmPrefKey = "vanguard_selected_sidearm";
