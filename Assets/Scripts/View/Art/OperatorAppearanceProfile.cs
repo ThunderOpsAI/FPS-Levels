@@ -435,7 +435,14 @@ namespace VanguardBreach.View.Art
             float r = Mathf.Clamp(baseColor.r + valueJitter + warmthJitter, 0.08f, 0.78f);
             float g = Mathf.Clamp(baseColor.g + valueJitter, 0.08f, 0.78f);
             float b = Mathf.Clamp(baseColor.b + valueJitter - warmthJitter, 0.08f, 0.78f);
-            return new Color(r, g, b, 1.0f);
+            Color shifted = new Color(r, g, b, 1.0f);
+            Color.RGBToHSV(shifted, out float h, out float s, out float v);
+            if (s > 0.40f)
+            {
+                shifted = Color.HSVToRGB(h, 0.40f, v);
+                shifted.a = 1.0f;
+            }
+            return shifted;
         }
 
         private static Color ApplyGroundedColorShift(
