@@ -29,6 +29,10 @@ namespace VanguardBreach.View.UI
 
         private static readonly Color DimIconColor = new Color(0.65f, 0.72f, 0.80f, 0.65f);
 
+        private const int MaxCachedSeconds = 120;
+        private static readonly string[] s_secondStrings = BuildSecondStrings();
+        private static readonly string[] s_percentStrings = BuildPercentStrings();
+
         private static Sprite s_radialRingSprite;
 
         private OperatorRuntimeState _runtimeState;
@@ -42,9 +46,76 @@ namespace VanguardBreach.View.UI
 
         private int _lastTacticalSeconds = -1;
         private int _lastUltimatePercent = -1;
+        private bool _lastTacticalTextVisible;
+        private bool _lastUltimateTextVisible;
 
         public AbilitySlotVisualState TacticalState { get; private set; } = AbilitySlotVisualState.Ready;
         public AbilitySlotVisualState UltimateState { get; private set; } = AbilitySlotVisualState.CooldownOrCharging;
+
+        /// <summary>
+        /// Safely clamps a HUD radial fill value into [0, 1], treating NaN/Infinity as 0.
+        /// </summary>
+        public static float ClampFillAmount(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return 0f;
+            }
+
+            return Mathf.Clamp01(value);
+        }
+
+        /// <summary>
+        /// Converts a remaining cooldown duration into a stable whole-second integer countdown
+        /// (rounds up via CeilToInt so timers never show 0 while still cooling down).
+        /// </summary>
+        public static int FormatCooldownSeconds(float remainingSeconds)
+        {
+            if (float.IsNaN(remainingSeconds) || float.IsInfinity(remainingSeconds) || remainingSeconds <= 0.05f)
+            {
+                return 0;
+            }
+
+            return Mathf.CeilToInt(remainingSeconds);
+        }
+
+        /// <summary>
+        /// Returns a cached string for integer seconds in [0, 120] to avoid per-frame allocations.
+        /// </summary>
+        public static string GetCachedSecondsString(int seconds)
+        {
+            if (seconds < 0) seconds = 0;
+            return seconds <= MaxCachedSeconds ? s_secondStrings[seconds] : seconds.ToString();
+        }
+
+        /// <summary>
+        /// Returns a cached percentage string in ["0%", "100%"] to avoid per-frame allocations.
+        /// </summary>
+        public static string GetCachedPercentString(int percent)
+        {
+            int clamped = Mathf.Clamp(percent, 0, 100);
+            return s_percentStrings[clamped];
+        }
+
+        private static string[] BuildSecondStrings()
+        {
+            var values = new string[MaxCachedSeconds + 1];
+            for (int i = 0; i <= MaxCachedSeconds; i++)
+            {
+                values[i] = i.ToString();
+            }
+            return values;
+        }
+
+        private static string[] BuildPercentStrings()
+        {
+            var values = new string[101];
+            for (int i = 0; i <= 100; i++)
+            {
+                values[i] = i.ToString() + "%";
+            }
+            return values;
+        }
 
         public void ConfigureWidgets(
             Image tacticalRing,
@@ -134,7 +205,7 @@ namespace VanguardBreach.View.UI
 
             if (_tacticalRing != null)
             {
-                _tacticalRing.fillAmount = fillAmount;
+                _tacticalRing.fillAmount = ClampFillAmount(fillAmount);
                 Color ringColor = state == AbilitySlotVisualState.Active
                     ? ActiveTacticalColor
                     : (state == AbilitySlotVisualState.Ready ? ReadyTacticalColor : CooldownColor);
@@ -151,20 +222,27 @@ namespace VanguardBreach.View.UI
 
             if (_tacticalValueText != null)
             {
-                if (state == AbilitySlotVisualState.CooldownOrCharging && cooldownRemaining > 0.05f)
+                int secs = state == AbilitySlotVisualState.CooldownOrCharging
+                    ? FormatCooldownSeconds(cooldownRemaining)
+                    : 0;
+                bool showText = secs > 0;
+                if (showText)
                 {
-                    int secs = Mathf.CeilToInt(cooldownRemaining);
                     if (secs != _lastTacticalSeconds)
                     {
                         _lastTacticalSeconds = secs;
-                        _tacticalValueText.text = secs.ToString();
+                        _tacticalValueText.text = GetCachedSecondsString(secs);
                     }
-                    _tacticalValueText.enabled = true;
                 }
                 else
                 {
                     _lastTacticalSeconds = 0;
-                    _tacticalValueText.enabled = false;
+                }
+
+                if (_lastTacticalTextVisible != showText || _tacticalValueText.enabled != showText)
+                {
+                    _lastTacticalTextVisible = showText;
+                    _tacticalValueText.enabled = showText;
                 }
             }
         }
@@ -178,7 +256,7 @@ namespace VanguardBreach.View.UI
 
             if (_ultimateRing != null)
             {
-                _ultimateRing.fillAmount = fillAmount;
+                _ultimateRing.fillAmount = ClampFillAmount(fillAmount);
                 Color ringColor = state == AbilitySlotVisualState.Active
                     ? ActiveUltimateColor
                     : (state == AbilitySlotVisualState.Ready ? ReadyUltimateColor : ChargingUltimateColor);
@@ -195,20 +273,27 @@ namespace VanguardBreach.View.UI
 
             if (_ultimateValueText != null)
             {
-                if (state == AbilitySlotVisualState.CooldownOrCharging)
+                bool showText = state == AbilitySlotVisualState.CooldownOrCharging;
+                if (showText)
                 {
-                    int pct = Mathf.Clamp(Mathf.FloorToInt(chargePercent), 0, 99);
+                    int pct = float.IsNaN(chargePercent) || float.IsInfinity(chargePercent)
+                        ? 0
+                        : Mathf.Clamp(Mathf.FloorToInt(chargePercent), 0, 99);
                     if (pct != _lastUltimatePercent)
                     {
                         _lastUltimatePercent = pct;
-                        _ultimateValueText.text = pct.ToString() + "%";
+                        _ultimateValueText.text = GetCachedPercentString(pct);
                     }
-                    _ultimateValueText.enabled = true;
                 }
                 else
                 {
                     _lastUltimatePercent = 100;
-                    _ultimateValueText.enabled = false;
+                }
+
+                if (_lastUltimateTextVisible != showText || _ultimateValueText.enabled != showText)
+                {
+                    _lastUltimateTextVisible = showText;
+                    _ultimateValueText.enabled = showText;
                 }
             }
         }
