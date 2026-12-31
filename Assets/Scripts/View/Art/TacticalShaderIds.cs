@@ -54,6 +54,23 @@ namespace VanguardBreach.View.Art
         public static readonly int TrimIntensity = Shader.PropertyToID("_TrimIntensity");
         public static readonly int GridScale = Shader.PropertyToID("_GridScale");
 
+        // Shared URP Lit / Environment Surface Properties
+        public static readonly int BaseMapST = Shader.PropertyToID("_BaseMap_ST");
+        public static readonly int MetallicGlossMap = Shader.PropertyToID("_MetallicGlossMap");
+        public static readonly int OcclusionMap = Shader.PropertyToID("_OcclusionMap");
+        public static readonly int OcclusionStrength = Shader.PropertyToID("_OcclusionStrength");
+        public static readonly int SpecColor = Shader.PropertyToID("_SpecColor");
+        public static readonly int SmoothnessTextureChannel = Shader.PropertyToID("_SmoothnessTextureChannel");
+        public static readonly int Cutoff = Shader.PropertyToID("_Cutoff");
+        public static readonly int Surface = Shader.PropertyToID("_Surface");
+        public static readonly int Blend = Shader.PropertyToID("_Blend");
+        public static readonly int Cull = Shader.PropertyToID("_Cull");
+        public static readonly int ZWrite = Shader.PropertyToID("_ZWrite");
+        public static readonly int EnvironmentReflections = Shader.PropertyToID("_EnvironmentReflections");
+        public static readonly int ReceiveShadows = Shader.PropertyToID("_ReceiveShadows");
+        public static readonly int FogColor = Shader.PropertyToID("_FogColor");
+        public static readonly int FogDensity = Shader.PropertyToID("_FogDensity");
+
         public static Shader FindWeaponSurfaceShader()
         {
             return FindUrpShaderOrFallback(WeaponSurfaceShaderName, useUnlitFallback: false);
