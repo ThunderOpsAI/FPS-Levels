@@ -16,21 +16,37 @@ namespace VanguardBreach.View.Art
         /// <summary>Bravo team Crimson Amber (#E8502C).</summary>
         public static readonly Color BravoCrimsonAmber = new Color(0.910f, 0.314f, 0.173f, 1.0f);
 
+        private static readonly MaterialPropertyBlock SharedPropertyBlock = new MaterialPropertyBlock();
+
         public static Color GetTeamTrimColor(TeamAffiliation team)
         {
             return team == TeamAffiliation.Alpha ? AlphaCobaltBlue : BravoCrimsonAmber;
         }
 
+        public static Color GetTeamTrimColor(bool isFriendly)
+        {
+            return isFriendly ? AlphaCobaltBlue : BravoCrimsonAmber;
+        }
+
         /// <summary>
-        /// Applies the team trim color to a specific material slot on a renderer via MaterialPropertyBlock.
-        /// Safely clamps out-of-range slot indices to 0 so single-material meshes and multi-material Tripo models both work.
+        /// Safely checks whether a renderer is eligible for character trim MaterialPropertyBlock updates.
+        /// Skips null renderers, particle/trail effects, and 3D TextMeshPro nameplates.
         /// </summary>
-        public static int ApplyToRenderer(
-            Renderer renderer,
-            TeamAffiliation team,
-            int materialSlotIndex = 1,
-            string propertyName = "_TeamAccent",
-            bool tintBaseColorIfUrpLit = true)
+        public static bool IsEligibleTrimRenderer(Renderer renderer)
+        {
+            if (renderer == null || renderer is ParticleSystemRenderer || renderer is TrailRenderer)
+            {
+                return false;
+            }
+
+            return renderer.GetComponent("TMP_Text") == null;
+        }
+
+        /// <summary>
+        /// Resolves a safe material slot index for a renderer, clamping out-of-range indices to 0.
+        /// Returns -1 if the renderer has no material slots.
+        /// </summary>
+        public static int ResolveMaterialSlotIndex(Renderer renderer, int materialSlotIndex)
         {
             if (renderer == null)
             {
@@ -44,22 +60,65 @@ namespace VanguardBreach.View.Art
                 return -1;
             }
 
-            int resolvedSlot = (materialSlotIndex >= 0 && materialSlotIndex < matCount)
+            return (materialSlotIndex >= 0 && materialSlotIndex < matCount)
                 ? materialSlotIndex
                 : 0;
+        }
 
-            Color trimColor = GetTeamTrimColor(team);
+        /// <summary>
+        /// Applies the team trim color to a specific material slot on a renderer via MaterialPropertyBlock.
+        /// Safely clamps out-of-range slot indices to 0 so single-material meshes and multi-material Tripo models both work.
+        /// </summary>
+        public static int ApplyToRenderer(
+            Renderer renderer,
+            TeamAffiliation team,
+            int materialSlotIndex = 1,
+            string propertyName = "_TeamAccent",
+            bool tintBaseColorIfUrpLit = true)
+        {
+            return ApplyToRenderer(
+                renderer,
+                GetTeamTrimColor(team),
+                materialSlotIndex,
+                propertyName,
+                tintBaseColorIfUrpLit);
+        }
+
+        /// <summary>
+        /// Applies an explicit team/accent trim color to a specific material slot on a renderer via
+        /// a reused MaterialPropertyBlock (zero per-call GC allocations, SRP-Batcher friendly).
+        /// </summary>
+        public static int ApplyToRenderer(
+            Renderer renderer,
+            Color trimColor,
+            int materialSlotIndex = 1,
+            string propertyName = "_TeamAccent",
+            bool tintBaseColorIfUrpLit = true)
+        {
+            int resolvedSlot = ResolveMaterialSlotIndex(renderer, materialSlotIndex);
+            if (resolvedSlot < 0)
+            {
+                return -1;
+            }
+
+            Material[] sharedMaterials = renderer.sharedMaterials;
             int customPropId = !string.IsNullOrEmpty(propertyName)
                 ? Shader.PropertyToID(propertyName)
                 : TacticalShaderIds.TeamAccent;
 
-            var block = new MaterialPropertyBlock();
-            renderer.GetPropertyBlock(block, resolvedSlot);
+            Color opaqueTrim = new Color(
+                Mathf.Clamp01(trimColor.r),
+                Mathf.Clamp01(trimColor.g),
+                Mathf.Clamp01(trimColor.b),
+                1.0f);
 
-            block.SetColor(customPropId, trimColor);
-            block.SetColor(TacticalShaderIds.TeamAccent, trimColor);
-            block.SetColor(TacticalShaderIds.TeamColor, trimColor);
-            block.SetColor(TacticalShaderIds.AccentColor, trimColor);
+            SharedPropertyBlock.Clear();
+            renderer.GetPropertyBlock(SharedPropertyBlock, resolvedSlot);
+
+            SharedPropertyBlock.SetColor(customPropId, opaqueTrim);
+            SharedPropertyBlock.SetColor(TacticalShaderIds.TeamAccent, opaqueTrim);
+            SharedPropertyBlock.SetColor(TacticalShaderIds.TeamColor, opaqueTrim);
+            SharedPropertyBlock.SetColor(TacticalShaderIds.AccentColor, opaqueTrim);
 
             Material targetMat = sharedMaterials[resolvedSlot];
             if (tintBaseColorIfUrpLit && targetMat != null)
@@ -71,13 +130,47 @@ namespace VanguardBreach.View.Art
 
                 if (isStandardUrpShader)
                 {
-                    block.SetColor(TacticalShaderIds.BaseColor, trimColor);
-                    block.SetColor(TacticalShaderIds.EmissionColor, trimColor * 0.45f);
+                    SharedPropertyBlock.SetColor(TacticalShaderIds.BaseColor, opaqueTrim);
+                    SharedPropertyBlock.SetColor(TacticalShaderIds.EmissionColor, opaqueTrim * 0.45f);
                 }
             }
 
-            renderer.SetPropertyBlock(block, resolvedSlot);
+            renderer.SetPropertyBlock(SharedPropertyBlock, resolvedSlot);
             return resolvedSlot;
+        }
+
+        /// <summary>
+        /// Clears any MaterialPropertyBlock overrides from all eligible renderers under a root object.
+        /// </summary>
+        public static int ClearFromHierarchy(GameObject root, int materialSlotIndex = 1)
+        {
+            if (root == null)
+            {
+                return 0;
+            }
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(includeInactive: true);
+            int clearedCount = 0;
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (!IsEligibleTrimRenderer(r))
+                {
+                    continue;
+                }
+
+                int resolvedSlot = ResolveMaterialSlotIndex(r, materialSlotIndex);
+                if (resolvedSlot < 0)
+                {
+                    continue;
+                }
+
+                r.SetPropertyBlock(null, resolvedSlot);
+                clearedCount++;
+            }
+
+            return clearedCount;
         }
 
         /// <summary>
@@ -95,24 +188,19 @@ namespace VanguardBreach.View.Art
                 return 0;
             }
 
+            Color trimColor = GetTeamTrimColor(team);
             Renderer[] renderers = root.GetComponentsInChildren<Renderer>(includeInactive: true);
             int updatedCount = 0;
 
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
-                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer)
+                if (!IsEligibleTrimRenderer(r))
                 {
                     continue;
                 }
 
-                // Skip 3D TextMeshPro nameplate mesh renderers so text retains its own font material.
-                if (r.GetComponent("TMP_Text") != null)
-                {
-                    continue;
-                }
-
-                if (ApplyToRenderer(r, team, materialSlotIndex, propertyName, tintBaseColorIfUrpLit) >= 0)
+                if (ApplyToRenderer(r, trimColor, materialSlotIndex, propertyName, tintBaseColorIfUrpLit) >= 0)
                 {
                     updatedCount++;
                 }
