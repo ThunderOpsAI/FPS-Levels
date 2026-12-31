@@ -209,8 +209,11 @@ namespace VanguardBreach.View.Integration
         private void OnEnable()
         {
             ActivePlayerTransform = transform;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            if (!Application.isMobilePlatform)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
 
         private void OnDisable()
@@ -886,6 +889,16 @@ namespace VanguardBreach.View.Integration
 
         private void UpdateLook()
         {
+            if (Application.isMobilePlatform)
+            {
+                return;
+            }
+
+            if (_touchControls != null && _touchControls.HasActiveTouch)
+            {
+                return;
+            }
+
             if (Cursor.lockState != CursorLockMode.Locked)
             {
                 if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
@@ -897,6 +910,9 @@ namespace VanguardBreach.View.Integration
             }
 
             Vector2 pointerDelta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+            // Guard against WebGL/Chrome PointerLock delta spikes on scene load or lock transitions.
+            pointerDelta.x = Mathf.Clamp(pointerDelta.x, -250f, 250f);
+            pointerDelta.y = Mathf.Clamp(pointerDelta.y, -250f, 250f);
             float sensScale = GetAdsSensitivityScale();
             float yaw = pointerDelta.x * mouseSensitivity * 0.02f * sensScale;
             float pitch = pointerDelta.y * mouseSensitivity * 0.02f * sensScale;

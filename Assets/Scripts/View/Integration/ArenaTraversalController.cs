@@ -122,12 +122,16 @@ namespace VanguardBreach.View.Integration
             _jetFuel = maxJetFuel;
             _blinkCharges = blinkMaxCharges;
             _traversalJuice = UnityEngine.Object.FindFirstObjectByType<TraversalJuiceFeedback>();
-            _sectorHud = UnityEngine.Object.FindFirstObjectByType<Level1SectorHudController>();
+            BindSectorHud(UnityEngine.Object.FindFirstObjectByType<Level1SectorHudController>());
             _matchRuntime = UnityEngine.Object.FindFirstObjectByType<ArenaMatchRuntime>();
         }
 
         private void OnDestroy()
         {
+            if (_sectorHud != null)
+            {
+                _sectorHud.OnPromptTapped -= HandlePromptBannerTapped;
+            }
             if (_grappleLine != null)
             {
                 Destroy(_grappleLine.gameObject);
@@ -309,12 +313,37 @@ namespace VanguardBreach.View.Integration
             }
             if (_sectorHud == null)
             {
-                _sectorHud = UnityEngine.Object.FindFirstObjectByType<Level1SectorHudController>();
+                BindSectorHud(UnityEngine.Object.FindFirstObjectByType<Level1SectorHudController>());
             }
             if (_matchRuntime == null)
             {
                 _matchRuntime = UnityEngine.Object.FindFirstObjectByType<ArenaMatchRuntime>();
             }
+        }
+
+        private void BindSectorHud(Level1SectorHudController hud)
+        {
+            if (_sectorHud == hud)
+            {
+                return;
+            }
+
+            if (_sectorHud != null)
+            {
+                _sectorHud.OnPromptTapped -= HandlePromptBannerTapped;
+            }
+
+            _sectorHud = hud;
+            if (_sectorHud != null)
+            {
+                _sectorHud.OnPromptTapped += HandlePromptBannerTapped;
+            }
+        }
+
+        private void HandlePromptBannerTapped()
+        {
+            ArenaTouchControls.NotifyInteractFromUi();
+            HandleInteract();
         }
 
         private void UpdateBlinkTrailAndFov()
@@ -368,10 +397,13 @@ namespace VanguardBreach.View.Integration
                 return;
             }
 
+            bool useTapHint = ArenaTouchControls.IsTouchMobileActive;
+            string interactTag = useTapHint ? "[TAP]" : "[F]";
+
             ArenaLadder ladder = ArenaLadder.FindNearest(transform.position + Vector3.up * 0.9f, 2.5f);
             if (ladder != null)
             {
-                _interactPrompt = Level1SectorHudController.PromptClimbLadder;
+                _interactPrompt = useTapHint ? "[TAP] CLIMB LADDER" : Level1SectorHudController.PromptClimbLadder;
                 _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
                 return;
             }
@@ -393,7 +425,7 @@ namespace VanguardBreach.View.Integration
             Vector3 eyePos = _fps.ViewCamera != null ? _fps.ViewCamera.transform.position : transform.position + Vector3.up * 1.4f;
             if (ArenaZipline.FindNearestEntry(eyePos, 3.6f, out _, out _, out _))
             {
-                _interactPrompt = "[F] RIDE ZIPLINE";
+                _interactPrompt = $"{interactTag} RIDE ZIPLINE";
                 _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
                 return;
             }
@@ -401,7 +433,18 @@ namespace VanguardBreach.View.Integration
             ArenaDoor door = ArenaDoor.FindNearest(transform.position, 5.2f);
             if (door != null)
             {
-                _interactPrompt = door.IsOpen ? "[F] CLOSE BLAST DOOR" : "[F] OPEN BLAST DOOR";
+                if (door.IsSealed)
+                {
+                    _interactPrompt = "BLAST DOOR SEALED";
+                }
+                else if (door.CanBeSealed)
+                {
+                    _interactPrompt = $"{interactTag} SEAL BLAST DOOR";
+                }
+                else
+                {
+                    _interactPrompt = door.IsOpen ? $"{interactTag} CLOSE BLAST DOOR" : $"{interactTag} OPEN BLAST DOOR";
+                }
                 _sectorHud?.ShowTraversalPrompt(_interactPrompt, isHazardWarning: false);
                 return;
             }

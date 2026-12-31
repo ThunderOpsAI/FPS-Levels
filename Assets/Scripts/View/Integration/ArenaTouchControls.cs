@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using InputTouchPhase = UnityEngine.InputSystem.TouchPhase;
@@ -7,8 +8,12 @@ namespace VanguardBreach.View.Integration
 {
     public sealed class ArenaTouchControls : MonoBehaviour
     {
+        public const float MaxTouchLookDeltaPx = 120f;
+
         [SerializeField] private Rect leftZone = new Rect(0f, 0f, 0.48f, 0.75f);
         [SerializeField] private Rect rightZone = new Rect(0.52f, 0f, 0.48f, 0.75f);
+
+        private static int s_lastInteractFrame = -1;
 
         private ArenaFirstPersonController _controller;
         private int _moveTouchId = -1;
@@ -16,6 +21,7 @@ namespace VanguardBreach.View.Integration
         private Vector2 _moveOrigin;
         private Vector2 _lookOrigin;
         private Vector2 _lookDelta;
+        private Rect _guiButtonsBoundsGuiSpace;
 
         private bool _meleePressed;
         private bool _grenadePressed;
@@ -27,18 +33,54 @@ namespace VanguardBreach.View.Integration
         private bool _blinkPressed;
         private bool _interactPressed;
 
+        public static bool IsTouchMobileActive => Application.isMobilePlatform || Touchscreen.current != null;
+        public static bool WasInteractTriggeredThisFrame => s_lastInteractFrame == Time.frameCount;
+
         public Vector2 MoveInput { get; private set; }
         public bool IsJetpackHeld => _jetpackHeld;
         public bool IsAdsHeld => _adsHeld;
+        public bool HasActiveTouch => _moveTouchId >= 0 || _lookTouchId >= 0;
+
+        public static void NotifyInteractFromUi()
+        {
+            s_lastInteractFrame = Time.frameCount;
+        }
+
+        public void TriggerInteract()
+        {
+            _interactPressed = true;
+            s_lastInteractFrame = Time.frameCount;
+        }
 
         public void SetAdsHeldForTest(bool held)
         {
             _adsHeld = held;
         }
 
+        public void ResetTouches()
+        {
+            _moveTouchId = -1;
+            _lookTouchId = -1;
+            MoveInput = Vector2.zero;
+            _lookDelta = Vector2.zero;
+        }
+
         private void Awake()
         {
             _controller = GetComponent<ArenaFirstPersonController>();
+        }
+
+        private void OnDisable()
+        {
+            ResetTouches();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                ResetTouches();
+            }
         }
 
         private void Update()
@@ -48,13 +90,20 @@ namespace VanguardBreach.View.Integration
             {
                 ProcessTouches(touchscreen);
             }
+            else if (HasActiveTouch)
+            {
+                ResetTouches();
+            }
         }
 
         private void ProcessTouches(Touchscreen touchscreen)
         {
             MoveInput = Vector2.zero;
+            _lookDelta = Vector2.zero;
             float screenWidth = Mathf.Max(1f, Screen.width);
             float screenHeight = Mathf.Max(1f, Screen.height);
+            bool sawMoveTouch = false;
+            bool sawLookTouch = false;
 
             var touches = touchscreen.touches;
             for (int i = 0; i < touches.Count; i++)
@@ -72,6 +121,11 @@ namespace VanguardBreach.View.Integration
 
                 if (phase == InputTouchPhase.Began)
                 {
+                    if (IsTouchOverUiOrActionButtons(fingerId, position))
+                    {
+                        continue;
+                    }
+
                     if (leftZone.Contains(normalized) && _moveTouchId < 0)
                     {
                         _moveTouchId = fingerId;
@@ -86,6 +140,7 @@ namespace VanguardBreach.View.Integration
 
                 if (fingerId == _moveTouchId)
                 {
+                    sawMoveTouch = true;
                     Vector2 delta = position - _moveOrigin;
                     MoveInput = Vector2.ClampMagnitude(delta / 120f, 1f);
                     if (phase == InputTouchPhase.Ended || phase == InputTouchPhase.Canceled)
@@ -97,7 +152,12 @@ namespace VanguardBreach.View.Integration
 
                 if (fingerId == _lookTouchId)
                 {
-                    _lookDelta = position - _lookOrigin;
+                    sawLookTouch = true;
+                    if (phase == InputTouchPhase.Moved)
+                    {
+                        Vector2 rawDelta = position - _lookOrigin;
+                        _lookDelta += Vector2.ClampMagnitude(rawDelta, MaxTouchLookDeltaPx);
+                    }
                     _lookOrigin = position;
                     if (phase == InputTouchPhase.Ended || phase == InputTouchPhase.Canceled)
                     {
@@ -107,11 +167,43 @@ namespace VanguardBreach.View.Integration
                 }
             }
 
+            // Guard against missed Ended/Canceled frames (scene loads, overlays, WebGL focus loss).
+            if (_moveTouchId >= 0 && !sawMoveTouch)
+            {
+                _moveTouchId = -1;
+                MoveInput = Vector2.zero;
+            }
+            if (_lookTouchId >= 0 && !sawLookTouch)
+            {
+                _lookTouchId = -1;
+                _lookDelta = Vector2.zero;
+            }
+
             if (_controller != null && _lookDelta.sqrMagnitude > 0f)
             {
                 _controller.ApplyTouchLook(_lookDelta * 0.18f);
                 _lookDelta = Vector2.zero;
             }
+        }
+
+        private bool IsTouchOverUiOrActionButtons(int fingerId, Vector2 screenPos)
+        {
+            EventSystem eventSystem = EventSystem.current;
+            if (eventSystem != null && eventSystem.IsPointerOverGameObject(fingerId))
+            {
+                return true;
+            }
+
+            if (_guiButtonsBoundsGuiSpace.width > 0f && _guiButtonsBoundsGuiSpace.height > 0f)
+            {
+                Vector2 guiPos = new Vector2(screenPos.x, Screen.height - screenPos.y);
+                if (_guiButtonsBoundsGuiSpace.Contains(guiPos))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public bool TryConsumeFire()
@@ -130,7 +222,13 @@ namespace VanguardBreach.View.Integration
                 TouchControl touch = touches[i];
                 if (touch.phase.ReadValue() == InputTouchPhase.Began)
                 {
+                    int fingerId = touch.touchId.ReadValue();
                     Vector2 position = touch.position.ReadValue();
+                    if (IsTouchOverUiOrActionButtons(fingerId, position))
+                    {
+                        continue;
+                    }
+
                     Vector2 normalized = new Vector2(position.x / screenWidth, position.y / screenHeight);
                     if (rightZone.Contains(normalized))
                     {
@@ -161,31 +259,43 @@ namespace VanguardBreach.View.Integration
 
         private void OnGUI()
         {
-            if (Touchscreen.current == null && Application.platform != RuntimePlatform.Android)
+            if (!IsTouchMobileActive)
             {
+                _guiButtonsBoundsGuiSpace = Rect.zero;
                 return;
             }
 
-            float w = 96f;
-            float h = 44f;
-            float rightX = Screen.width - w - 16f;
-            float row1Y = Screen.height - 170f;
-            float row2Y = row1Y - (h + 10f);
+            float scale = Mathf.Clamp(Screen.height / 720f, 0.85f, 2.2f);
+            float w = 104f * scale;
+            float h = 50f * scale;
+            float gap = 10f * scale;
+            float margin = 16f * scale;
+
+            float rightX = Screen.width - w - margin;
+            float row1Y = Screen.height - 170f * scale;
+            float row2Y = row1Y - (h + gap);
+
+            float minX = rightX - 3f * (w + gap);
+            _guiButtonsBoundsGuiSpace = new Rect(
+                minX - gap,
+                row2Y - gap,
+                (Screen.width - margin) - minX + gap * 2f,
+                (row1Y + h) - row2Y + gap * 2f);
 
             // Combat actions (bottom row)
             if (GUI.Button(new Rect(rightX, row1Y, w, h), "MELEE"))
             {
                 _meleePressed = true;
             }
-            if (GUI.Button(new Rect(rightX - (w + 10f), row1Y, w, h), "GRENADE"))
+            if (GUI.Button(new Rect(rightX - (w + gap), row1Y, w, h), "GRENADE"))
             {
                 _grenadePressed = true;
             }
-            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), row1Y, w, h), "TACTICAL"))
+            if (GUI.Button(new Rect(rightX - 2f * (w + gap), row1Y, w, h), "TACTICAL"))
             {
                 _tacticalPressed = true;
             }
-            _adsHeld = GUI.RepeatButton(new Rect(rightX - 3f * (w + 10f), row1Y, w, h), "ADS");
+            _adsHeld = GUI.RepeatButton(new Rect(rightX - 3f * (w + gap), row1Y, w, h), "ADS");
 
             // Traversal actions (upper row)
             bool prevJetHeld = _jetpackHeld;
@@ -195,17 +305,17 @@ namespace VanguardBreach.View.Integration
                 _jumpPressed = true;
             }
 
-            if (GUI.Button(new Rect(rightX - (w + 10f), row2Y, w, h), "TETHER DRONE"))
+            if (GUI.Button(new Rect(rightX - (w + gap), row2Y, w, h), "TETHER"))
             {
                 _grapplePressed = true;
             }
-            if (GUI.Button(new Rect(rightX - 2f * (w + 10f), row2Y, w, h), "VECTOR DASH"))
+            if (GUI.Button(new Rect(rightX - 2f * (w + gap), row2Y, w, h), "DASH"))
             {
                 _blinkPressed = true;
             }
-            if (GUI.Button(new Rect(rightX - 3f * (w + 10f), row2Y, w, h), "USE"))
+            if (GUI.Button(new Rect(rightX - 3f * (w + gap), row2Y, w, h), "USE / OPEN"))
             {
-                _interactPressed = true;
+                TriggerInteract();
             }
         }
     }

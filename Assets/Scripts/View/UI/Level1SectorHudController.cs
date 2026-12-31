@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -23,12 +24,15 @@ namespace VanguardBreach.View.UI
 
         private GameObject _promptRoot;
         private Image _promptBackground;
+        private Button _promptButton;
         private TMP_Text _promptText;
 
         private GameObject _sectorRoot;
         private TMP_Text _sectorProgressText;
         private TMP_Text _sectorHintText;
         private TMP_Text _objectiveBeatText;
+
+        public event Action OnPromptTapped;
 
         public int CurrentSector { get; private set; } = 1;
         public int SectorCount { get; private set; } = TotalSectors;
@@ -58,6 +62,11 @@ namespace VanguardBreach.View.UI
             TMP_Text sectorHintText,
             TMP_Text objectiveBeatText = null)
         {
+            if (_promptButton != null)
+            {
+                _promptButton.onClick.RemoveListener(HandlePromptButtonClicked);
+            }
+
             _promptRoot = promptRoot;
             _promptBackground = promptBackground;
             _promptText = promptText;
@@ -66,8 +75,44 @@ namespace VanguardBreach.View.UI
             _sectorHintText = sectorHintText;
             _objectiveBeatText = objectiveBeatText;
 
+            if (_promptRoot != null)
+            {
+                _promptButton = _promptRoot.GetComponent<Button>();
+                if (_promptButton == null)
+                {
+                    _promptButton = _promptRoot.AddComponent<Button>();
+                    _promptButton.transition = Selectable.Transition.ColorTint;
+                }
+                if (_promptBackground != null)
+                {
+                    _promptButton.targetGraphic = _promptBackground;
+                }
+                _promptButton.onClick.AddListener(HandlePromptButtonClicked);
+            }
+
             HideTraversalPrompt();
             SetSectorProgress(1, TotalSectors, "CLEAR BREACH ENTRY");
+        }
+
+        private void OnDestroy()
+        {
+            if (_promptButton != null)
+            {
+                _promptButton.onClick.RemoveListener(HandlePromptButtonClicked);
+            }
+        }
+
+        private void HandlePromptButtonClicked()
+        {
+            if (!IsHazardPromptActive)
+            {
+                OnPromptTapped?.Invoke();
+            }
+        }
+
+        public void TriggerPromptTapForTest()
+        {
+            HandlePromptButtonClicked();
         }
 
         public void SetObjectiveAndBeat(string objective, string storyBeat)
@@ -130,6 +175,12 @@ namespace VanguardBreach.View.UI
             if (_promptBackground != null)
             {
                 _promptBackground.color = isHazardWarning ? HazardPromptBgColor : NormalPromptBgColor;
+                _promptBackground.raycastTarget = !isHazardWarning;
+            }
+
+            if (_promptButton != null)
+            {
+                _promptButton.interactable = !isHazardWarning;
             }
 
             if (_promptRoot != null)
@@ -142,6 +193,16 @@ namespace VanguardBreach.View.UI
         {
             ActivePromptText = string.Empty;
             IsHazardPromptActive = false;
+
+            if (_promptBackground != null)
+            {
+                _promptBackground.raycastTarget = false;
+            }
+
+            if (_promptButton != null)
+            {
+                _promptButton.interactable = false;
+            }
 
             if (_promptRoot != null)
             {

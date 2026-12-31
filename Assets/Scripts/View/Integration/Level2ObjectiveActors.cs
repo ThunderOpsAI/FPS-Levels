@@ -246,7 +246,9 @@ namespace VanguardBreach.View.Integration
 
         private void Update()
         {
-            if (!IsInteractable || Keyboard.current == null || !Keyboard.current.fKey.wasPressedThisFrame)
+            bool interactTriggered = (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+                || ArenaTouchControls.WasInteractTriggeredThisFrame;
+            if (!IsInteractable || !interactTriggered)
             {
                 return;
             }
@@ -369,7 +371,9 @@ namespace VanguardBreach.View.Integration
 
         private void Update()
         {
-            if (!_isUnlocked || Keyboard.current == null || !Keyboard.current.fKey.wasPressedThisFrame)
+            bool interactTriggered = (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+                || ArenaTouchControls.WasInteractTriggeredThisFrame;
+            if (!_isUnlocked || !interactTriggered)
             {
                 return;
             }

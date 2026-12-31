@@ -380,5 +380,21 @@ namespace VanguardBreach.Tests.FeelAndUi
             refs.SectorHudController.HideTraversalPrompt();
             Assert.IsFalse(refs.SectorHudController.IsPromptVisible);
         }
+
+        [Test]
+        public void SectorHud_TraversalPrompt_IsTappableWhenInteractive_AndIgnoredForHazardWarnings()
+        {
+            TdmHudRefs refs = TdmHudBuilder.BuildHud();
+            int tapCount = 0;
+            refs.SectorHudController.OnPromptTapped += () => tapCount++;
+
+            refs.SectorHudController.ShowTraversalPrompt("[TAP] OPEN BLAST DOOR", isHazardWarning: false);
+            refs.SectorHudController.TriggerPromptTapForTest();
+            Assert.AreEqual(1, tapCount, "Tapping an interactive prompt banner must fire OnPromptTapped.");
+
+            refs.SectorHudController.ShowTraversalPrompt(Level1SectorHudController.PromptHazardZone, isHazardWarning: true);
+            refs.SectorHudController.TriggerPromptTapForTest();
+            Assert.AreEqual(1, tapCount, "Tapping a hazard warning banner must not fire OnPromptTapped.");
+        }
     }
 }

@@ -47,5 +47,20 @@ namespace FPS.Tests.Art.Editor
             Assert.IsNotNull(GameObject.Find("L1_EntryBunker_BackWall"), "Entry bunker back wall missing.");
             Assert.IsNotNull(GameObject.Find("L1_EntryBunker_OuterWall"), "Entry bunker outer wall missing.");
         }
+
+        [Test]
+        public void ArenaTouchControls_TriggerInteract_SetsConsumeFlagAndFrameMarker()
+        {
+            var go = new GameObject("TestTouchPlayer");
+            var touch = go.AddComponent<ArenaTouchControls>();
+
+            Assert.IsFalse(touch.TryConsumeInteract(), "Interact should start unpressed.");
+
+            touch.TriggerInteract();
+
+            Assert.IsTrue(ArenaTouchControls.WasInteractTriggeredThisFrame, "Frame-level mobile interact flag must be set.");
+            Assert.IsTrue(touch.TryConsumeInteract(), "TriggerInteract must queue one interact press.");
+            Assert.IsFalse(touch.TryConsumeInteract(), "TryConsumeInteract must clear the flag after consumption.");
+        }
     }
 }
