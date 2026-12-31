@@ -112,22 +112,79 @@ namespace VanguardBreach.View.UI
         }
     }
 
+    public enum HudWarningLevel
+    {
+        Normal = 0,
+        Warning = 1,
+        Critical = 2
+    }
+
     /// <summary>
     /// Pure formatting helpers for the upgraded Combat HUD (HP, Armour, Ammo/Reload, Equipment/Ability Cooldowns).
     /// </summary>
     public static class CombatHudFormatter
     {
+        public const float HealthWarningRatio = 0.50f;
+        public const float HealthCriticalRatio = 0.30f;
+        public const float AmmoLowRatio = 0.25f;
+
+        /// <summary>
+        /// Safely normalizes current/max into [0, 1], returning 0 for non-positive max or non-finite values.
+        /// </summary>
+        public static float ClampRatio(float current, float max)
+        {
+            if (float.IsNaN(current) || float.IsInfinity(current) ||
+                float.IsNaN(max) || float.IsInfinity(max) || max <= 0.01f)
+            {
+                return 0f;
+            }
+
+            return Mathf.Clamp01(current / max);
+        }
+
+        public static HudWarningLevel EvaluateHealthWarning(float current, float max)
+        {
+            float ratio = ClampRatio(current, max);
+            if (ratio <= HealthCriticalRatio)
+            {
+                return HudWarningLevel.Critical;
+            }
+
+            return ratio <= HealthWarningRatio ? HudWarningLevel.Warning : HudWarningLevel.Normal;
+        }
+
+        public static HudWarningLevel EvaluateAmmoWarning(int currentAmmo, int clipSize, bool isReloading)
+        {
+            if (isReloading)
+            {
+                return HudWarningLevel.Normal;
+            }
+
+            int clampedAmmo = Mathf.Max(0, currentAmmo);
+            if (clampedAmmo == 0)
+            {
+                return HudWarningLevel.Critical;
+            }
+
+            float ratio = ClampRatio(clampedAmmo, Mathf.Max(1, clipSize));
+            return ratio <= AmmoLowRatio ? HudWarningLevel.Warning : HudWarningLevel.Normal;
+        }
+
         public static string FormatHealth(float current, float max)
         {
-            int cur = Mathf.CeilToInt(Mathf.Clamp(current, 0f, Mathf.Max(0f, max)));
-            int cap = Mathf.CeilToInt(Mathf.Max(1f, max));
+            float safeMax = IsFinite(max) ? Mathf.Max(0f, max) : 0f;
+            float safeCur = IsFinite(current) ? Mathf.Clamp(current, 0f, safeMax) : 0f;
+            int cur = Mathf.CeilToInt(safeCur);
+            int cap = Mathf.CeilToInt(Mathf.Max(1f, safeMax));
             return $"HP {cur:000}/{cap:000}";
         }
 
         public static string FormatArmour(float current, float max)
         {
-            int cur = Mathf.CeilToInt(Mathf.Clamp(current, 0f, Mathf.Max(0f, max)));
-            int cap = Mathf.CeilToInt(Mathf.Max(1f, max));
+            float safeMax = IsFinite(max) ? Mathf.Max(0f, max) : 0f;
+            float safeCur = IsFinite(current) ? Mathf.Clamp(current, 0f, safeMax) : 0f;
+            int cur = Mathf.CeilToInt(safeCur);
+            int cap = Mathf.CeilToInt(Mathf.Max(1f, safeMax));
             return $"ARMOUR {cur:00}/{cap:00}";
         }
 
@@ -136,17 +193,25 @@ namespace VanguardBreach.View.UI
             string name = string.IsNullOrWhiteSpace(weaponName) ? "WEAPON" : weaponName.ToUpperInvariant();
             if (isReloading)
             {
-                return reloadRemainingSec > 0.05f
-                    ? $"{name}  |  RELOADING {reloadRemainingSec:0.0}s"
+                float safeRemain = IsFinite(reloadRemainingSec) ? reloadRemainingSec : 0f;
+                return safeRemain > 0.05f
+                    ? $"{name}  |  RELOADING {safeRemain:0.0}s"
                     : $"{name}  |  RELOADING...";
             }
 
-            return $"{name}  |  {Mathf.Max(0, currentAmmo)}/{Mathf.Max(1, clipSize)}";
+            int safeClip = Mathf.Max(1, clipSize);
+            int safeAmmo = Mathf.Clamp(currentAmmo, 0, safeClip);
+            return $"{name}  |  {safeAmmo}/{safeClip}";
         }
 
         public static string FormatCooldown(float remainingSec)
         {
-            return remainingSec > 0.05f ? $"{remainingSec:0.0}s" : "READY";
+            if (!IsFinite(remainingSec) || remainingSec <= 0.05f)
+            {
+                return "READY";
+            }
+
+            return $"{remainingSec:0.0}s";
         }
 
         public static string FormatEquipmentSlot(
@@ -166,6 +231,11 @@ namespace VanguardBreach.View.UI
 
             return $"[{keyLabel}] {name}  [{status}]";
         }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
     }
 
     /// <summary>
@@ -178,7 +248,10 @@ namespace VanguardBreach.View.UI
         public static bool HasActiveInstance => _activeInstance != null;
 
         private static readonly Color HealthNormalColor = new Color(0.18f, 0.90f, 0.72f, 0.95f);
+        private static readonly Color HealthWarningColor = new Color(0.98f, 0.78f, 0.22f, 0.95f);
         private static readonly Color HealthLowColor = new Color(0.96f, 0.24f, 0.24f, 0.95f);
+        private static readonly Color AmmoLowColor = new Color(0.98f, 0.72f, 0.18f, 0.98f);
+        private static readonly Color AmmoEmptyColor = new Color(0.96f, 0.28f, 0.28f, 0.98f);
         private static readonly Color ArmourColor = new Color(0.98f, 0.72f, 0.18f, 0.95f);
         private static readonly Color ReloadColor = new Color(0.24f, 0.86f, 1.00f, 0.95f);
         private static readonly Color ReadyBarColor = new Color(0.22f, 0.92f, 0.56f, 0.92f);
@@ -201,10 +274,30 @@ namespace VanguardBreach.View.UI
         private SlotWidget _blinkSlot;
         private SlotWidget _jetSlot;
 
+        // Zero-alloc UI text caches
+        private int _lastHpCur = -1;
+        private int _lastHpMax = -1;
+        private int _lastArmourCur = -1;
+        private int _lastArmourMax = -1;
+        private string _lastWeaponName;
+        private int _lastAmmo = -1;
+        private int _lastClip = -1;
+        private bool _lastReloading;
+        private int _lastReloadTenths = -1;
+        private int _lastJetPct = -1;
+        private int _lastBlinkCharges = -1;
+        private int _lastBlinkMaxCharges = -1;
+        private int _lastBlinkTenths = -1;
+        private int _lastGrappleTenths = -1;
+
         private sealed class SlotWidget
         {
             public TMP_Text Label;
             public Image Fill;
+            public string LastName;
+            public int LastCharges = -1;
+            public int LastMaxCharges = -1;
+            public int LastCooldownTenths = -1;
         }
 
         public void Build(Transform canvasTransform)
@@ -246,66 +339,121 @@ namespace VanguardBreach.View.UI
 
         public void Apply(in CombatHudSnapshot snap)
         {
-            // HP
+            // HP (cached text updates + warning/critical thresholds)
+            float hpRatio = CombatHudFormatter.ClampRatio(snap.Health, snap.MaxHealth);
+            HudWarningLevel hpWarning = CombatHudFormatter.EvaluateHealthWarning(snap.Health, snap.MaxHealth);
+            Color hpColor = hpWarning == HudWarningLevel.Critical
+                ? HealthLowColor
+                : (hpWarning == HudWarningLevel.Warning ? HealthWarningColor : HealthNormalColor);
+
+            int hpCur = Mathf.CeilToInt(float.IsNaN(snap.Health) || float.IsInfinity(snap.Health) ? 0f : Mathf.Clamp(snap.Health, 0f, Mathf.Max(0f, snap.MaxHealth)));
+            int hpMax = Mathf.CeilToInt(float.IsNaN(snap.MaxHealth) || float.IsInfinity(snap.MaxHealth) ? 1f : Mathf.Max(1f, snap.MaxHealth));
             if (_healthLabel != null)
             {
-                _healthLabel.text = CombatHudFormatter.FormatHealth(snap.Health, snap.MaxHealth);
+                if (hpCur != _lastHpCur || hpMax != _lastHpMax)
+                {
+                    _lastHpCur = hpCur;
+                    _lastHpMax = hpMax;
+                    _healthLabel.text = CombatHudFormatter.FormatHealth(snap.Health, snap.MaxHealth);
+                }
+                _healthLabel.color = hpColor;
             }
             if (_healthFill != null)
             {
-                float hpRatio = snap.MaxHealth > 0.01f ? Mathf.Clamp01(snap.Health / snap.MaxHealth) : 0f;
                 _healthFill.rectTransform.anchorMax = new Vector2(hpRatio, 1f);
-                _healthFill.color = hpRatio > 0.35f ? HealthNormalColor : HealthLowColor;
+                _healthFill.color = hpColor;
             }
 
-            // Armour / Ablative
-            if (_armourLabel != null)
+            // Armour / Ablative (cached text updates)
+            float arRatio = CombatHudFormatter.ClampRatio(snap.Armour, snap.MaxArmour);
+            int arCur = Mathf.CeilToInt(float.IsNaN(snap.Armour) || float.IsInfinity(snap.Armour) ? 0f : Mathf.Clamp(snap.Armour, 0f, Mathf.Max(0f, snap.MaxArmour)));
+            int arMax = Mathf.CeilToInt(float.IsNaN(snap.MaxArmour) || float.IsInfinity(snap.MaxArmour) ? 1f : Mathf.Max(1f, snap.MaxArmour));
+            if (_armourLabel != null && (arCur != _lastArmourCur || arMax != _lastArmourMax))
             {
+                _lastArmourCur = arCur;
+                _lastArmourMax = arMax;
                 _armourLabel.text = CombatHudFormatter.FormatArmour(snap.Armour, snap.MaxArmour);
             }
             if (_armourFill != null)
             {
-                float arRatio = snap.MaxArmour > 0.01f ? Mathf.Clamp01(snap.Armour / snap.MaxArmour) : 0f;
                 _armourFill.rectTransform.anchorMax = new Vector2(arRatio, 1f);
             }
 
-            // Weapon & Ammo / Reload
+            // Weapon & Ammo / Reload (cached text updates + low-ammo warning color)
+            int reloadTenths = ToCooldownTenths(snap.ReloadRemainingSec);
             if (_weaponAmmoLabel != null)
             {
-                _weaponAmmoLabel.text = CombatHudFormatter.FormatWeaponAmmo(
-                    snap.WeaponName, snap.CurrentAmmo, snap.ClipSize, snap.IsReloading, snap.ReloadRemainingSec);
+                if (_lastWeaponName != snap.WeaponName ||
+                    _lastAmmo != snap.CurrentAmmo ||
+                    _lastClip != snap.ClipSize ||
+                    _lastReloading != snap.IsReloading ||
+                    (snap.IsReloading && _lastReloadTenths != reloadTenths))
+                {
+                    _lastWeaponName = snap.WeaponName;
+                    _lastAmmo = snap.CurrentAmmo;
+                    _lastClip = snap.ClipSize;
+                    _lastReloading = snap.IsReloading;
+                    _lastReloadTenths = reloadTenths;
+                    _weaponAmmoLabel.text = CombatHudFormatter.FormatWeaponAmmo(
+                        snap.WeaponName, snap.CurrentAmmo, snap.ClipSize, snap.IsReloading, snap.ReloadRemainingSec);
+                }
+
+                HudWarningLevel ammoWarning = CombatHudFormatter.EvaluateAmmoWarning(snap.CurrentAmmo, snap.ClipSize, snap.IsReloading);
+                _weaponAmmoLabel.color = ammoWarning == HudWarningLevel.Critical
+                    ? AmmoEmptyColor
+                    : (ammoWarning == HudWarningLevel.Warning ? AmmoLowColor : Color.white);
             }
             if (_reloadBarBg != null && _reloadBarFill != null)
             {
                 _reloadBarBg.SetActive(snap.IsReloading);
                 if (snap.IsReloading)
                 {
-                    _reloadBarFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(snap.ReloadProgress), 1f);
+                    float progress = float.IsNaN(snap.ReloadProgress) || float.IsInfinity(snap.ReloadProgress)
+                        ? 0f
+                        : Mathf.Clamp01(snap.ReloadProgress);
+                    _reloadBarFill.rectTransform.anchorMax = new Vector2(progress, 1f);
                 }
             }
 
-            // Equipment cooldowns
-            UpdateSlot(_meleeSlot,
-                CombatHudFormatter.FormatEquipmentSlot("V", snap.MeleeName, 1, 1, snap.MeleeCooldownRemaining, showCharges: false),
-                snap.MeleeCooldownRemaining, snap.MeleeMaxCooldown);
-            UpdateSlot(_grenadeSlot,
-                CombatHudFormatter.FormatEquipmentSlot("G", snap.GrenadeName, snap.GrenadeCharges, snap.GrenadeMaxCharges, snap.GrenadeCooldownRemaining),
-                snap.GrenadeCooldownRemaining, snap.GrenadeMaxCooldown);
-            UpdateSlot(_tacticalSlot,
-                CombatHudFormatter.FormatEquipmentSlot("E", snap.TacticalName, snap.TacticalCharges, snap.TacticalMaxCharges, snap.TacticalCooldownRemaining),
-                snap.TacticalCooldownRemaining, snap.TacticalMaxCooldown);
+            // Equipment cooldowns (cached text updates)
+            UpdateEquipmentSlot(_meleeSlot, "V", snap.MeleeName, 1, 1, snap.MeleeCooldownRemaining, snap.MeleeMaxCooldown, showCharges: false);
+            UpdateEquipmentSlot(_grenadeSlot, "G", snap.GrenadeName, snap.GrenadeCharges, snap.GrenadeMaxCharges, snap.GrenadeCooldownRemaining, snap.GrenadeMaxCooldown, showCharges: true);
+            UpdateEquipmentSlot(_tacticalSlot, "E", snap.TacticalName, snap.TacticalCharges, snap.TacticalMaxCharges, snap.TacticalCooldownRemaining, snap.TacticalMaxCooldown, showCharges: true);
 
-            // Traversal abilities
-            UpdateSlot(_grappleSlot,
-                $"[C] GRAPPLE [{CombatHudFormatter.FormatCooldown(snap.GrappleCooldownRemaining)}]",
-                snap.GrappleCooldownRemaining, snap.GrappleMaxCooldown);
-            UpdateSlot(_blinkSlot,
-                $"[X] BLINK x{snap.BlinkCharges}/{snap.BlinkMaxCharges} [{CombatHudFormatter.FormatCooldown(snap.BlinkRechargeRemaining)}]",
-                snap.BlinkRechargeRemaining, snap.BlinkRechargeDuration);
-            float jetRatio = snap.MaxJetFuel > 0.01f ? Mathf.Clamp01(snap.JetFuel / snap.MaxJetFuel) : 0f;
+            // Traversal abilities (cached text updates)
+            int grappleTenths = ToCooldownTenths(snap.GrappleCooldownRemaining);
+            if (_grappleSlot != null && grappleTenths != _lastGrappleTenths)
+            {
+                _lastGrappleTenths = grappleTenths;
+                if (_grappleSlot.Label != null)
+                {
+                    _grappleSlot.Label.text = $"[C] GRAPPLE [{CombatHudFormatter.FormatCooldown(snap.GrappleCooldownRemaining)}]";
+                }
+            }
+            UpdateSlotBar(_grappleSlot, snap.GrappleCooldownRemaining, snap.GrappleMaxCooldown);
+
+            int blinkTenths = ToCooldownTenths(snap.BlinkRechargeRemaining);
+            if (_blinkSlot != null && (blinkTenths != _lastBlinkTenths || snap.BlinkCharges != _lastBlinkCharges || snap.BlinkMaxCharges != _lastBlinkMaxCharges))
+            {
+                _lastBlinkTenths = blinkTenths;
+                _lastBlinkCharges = snap.BlinkCharges;
+                _lastBlinkMaxCharges = snap.BlinkMaxCharges;
+                if (_blinkSlot.Label != null)
+                {
+                    _blinkSlot.Label.text = $"[X] BLINK x{Mathf.Max(0, snap.BlinkCharges)}/{Mathf.Max(0, snap.BlinkMaxCharges)} [{CombatHudFormatter.FormatCooldown(snap.BlinkRechargeRemaining)}]";
+                }
+            }
+            UpdateSlotBar(_blinkSlot, snap.BlinkRechargeRemaining, snap.BlinkRechargeDuration);
+
+            float jetRatio = CombatHudFormatter.ClampRatio(snap.JetFuel, snap.MaxJetFuel);
+            int jetPct = Mathf.RoundToInt(jetRatio * 100f);
             if (_jetSlot != null)
             {
-                if (_jetSlot.Label != null) _jetSlot.Label.text = $"[SPACE] JETPACK {Mathf.RoundToInt(jetRatio * 100f)}%";
+                if (_jetSlot.Label != null && jetPct != _lastJetPct)
+                {
+                    _lastJetPct = jetPct;
+                    _jetSlot.Label.text = $"[SPACE] JETPACK {jetPct}%";
+                }
                 if (_jetSlot.Fill != null)
                 {
                     _jetSlot.Fill.rectTransform.anchorMax = new Vector2(jetRatio, 1f);
@@ -314,19 +462,54 @@ namespace VanguardBreach.View.UI
             }
         }
 
-        private static void UpdateSlot(SlotWidget slot, string text, float cooldownRemaining, float maxCooldown)
+        private static int ToCooldownTenths(float remainingSec)
+        {
+            if (float.IsNaN(remainingSec) || float.IsInfinity(remainingSec) || remainingSec <= 0.05f)
+            {
+                return 0;
+            }
+
+            return Mathf.CeilToInt(remainingSec * 10f);
+        }
+
+        private static void UpdateEquipmentSlot(
+            SlotWidget slot,
+            string keyLabel,
+            string displayName,
+            int remainingCharges,
+            int maxCharges,
+            float cooldownRemaining,
+            float maxCooldown,
+            bool showCharges)
         {
             if (slot == null) return;
-            if (slot.Label != null) slot.Label.text = text;
-            if (slot.Fill != null)
+            int tenths = ToCooldownTenths(cooldownRemaining);
+            if (slot.Label != null &&
+                (slot.LastName != displayName ||
+                 slot.LastCharges != remainingCharges ||
+                 slot.LastMaxCharges != maxCharges ||
+                 slot.LastCooldownTenths != tenths))
             {
-                bool onCooldown = cooldownRemaining > 0.05f;
-                float fill = onCooldown
-                    ? Mathf.Clamp01(1f - (cooldownRemaining / Mathf.Max(0.01f, maxCooldown)))
-                    : 1f;
-                slot.Fill.rectTransform.anchorMax = new Vector2(fill, 1f);
-                slot.Fill.color = onCooldown ? CooldownBarColor : ReadyBarColor;
+                slot.LastName = displayName;
+                slot.LastCharges = remainingCharges;
+                slot.LastMaxCharges = maxCharges;
+                slot.LastCooldownTenths = tenths;
+                slot.Label.text = CombatHudFormatter.FormatEquipmentSlot(
+                    keyLabel, displayName, remainingCharges, maxCharges, cooldownRemaining, showCharges);
             }
+
+            UpdateSlotBar(slot, cooldownRemaining, maxCooldown);
+        }
+
+        private static void UpdateSlotBar(SlotWidget slot, float cooldownRemaining, float maxCooldown)
+        {
+            if (slot == null || slot.Fill == null) return;
+            bool onCooldown = !float.IsNaN(cooldownRemaining) && !float.IsInfinity(cooldownRemaining) && cooldownRemaining > 0.05f;
+            float fill = onCooldown
+                ? Mathf.Clamp01(1f - (cooldownRemaining / Mathf.Max(0.01f, maxCooldown)))
+                : 1f;
+            slot.Fill.rectTransform.anchorMax = new Vector2(fill, 1f);
+            slot.Fill.color = onCooldown ? CooldownBarColor : ReadyBarColor;
         }
 
         private static RectTransform CreatePanel(Transform parent, string name, Vector2 anchor, Vector2 size, Vector2? pivot = null)
