@@ -10,6 +10,8 @@ namespace VanguardBreach.View.Art
     public sealed class ProceduralTacticalTextures : IDisposable
     {
         public const int DefaultResolution = 256;
+        public const int MinResolution = 32;
+        public const int MaxResolution = 1024;
 
         public Texture2D HexGridTexture { get; private set; }
         public Texture2D BrushedGunmetalNormalMap { get; private set; }
@@ -31,9 +33,14 @@ namespace VanguardBreach.View.Art
             HazardStripeTexture = GenerateHazardStripeTexture(DefaultResolution);
         }
 
+        public static int ClampResolution(int size)
+        {
+            return Mathf.Clamp(size, MinResolution, MaxResolution);
+        }
+
         public static Texture2D GenerateHexGridTexture(int size = DefaultResolution)
         {
-            int resolution = Mathf.Clamp(size, 32, 1024);
+            int resolution = ClampResolution(size);
             var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
             {
                 name = "Proc_TacticalHexGrid",
@@ -101,7 +108,7 @@ namespace VanguardBreach.View.Art
 
         public static Texture2D GenerateBrushedGunmetalNormalMap(int size = DefaultResolution, int seed = 2026)
         {
-            int resolution = Mathf.Clamp(size, 32, 1024);
+            int resolution = ClampResolution(size);
             float[] heights = BuildBrushedMetalHeightField(resolution, seed);
 
             var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
@@ -143,7 +150,7 @@ namespace VanguardBreach.View.Art
 
         public static Texture2D GenerateBrushedGunmetalSmoothnessMap(int size = DefaultResolution, int seed = 2026)
         {
-            int resolution = Mathf.Clamp(size, 32, 1024);
+            int resolution = ClampResolution(size);
             float[] heights = BuildBrushedMetalHeightField(resolution, seed);
 
             var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
@@ -168,7 +175,7 @@ namespace VanguardBreach.View.Art
 
         public static Texture2D GenerateCircuitCamoTexture(int size = DefaultResolution, int seed = 2026)
         {
-            int resolution = Mathf.Clamp(size, 32, 1024);
+            int resolution = ClampResolution(size);
             var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: true)
             {
                 name = "Proc_TacticalCircuitCamo",
@@ -197,7 +204,8 @@ namespace VanguardBreach.View.Art
                                    (ly - cellSize / 2) * (ly - cellSize / 2) <= 9;
 
                     float circuit = (hasHTrace || hasVTrace || hasNode) ? 1.0f : 0.0f;
-                    float panelShade = ((cellHash >> 3) & 3u) / 3.0f;
+                    bool isPanelBorder = lx == 0 || ly == 0;
+                    float panelShade = isPanelBorder ? 0.12f : (((cellHash >> 3) & 3u) / 3.0f);
 
                     // Heat-vent louver bands along lower-third of UV space
                     bool inVentZone = y >= resolution / 8 && y <= (resolution * 3) / 8;
@@ -218,7 +226,7 @@ namespace VanguardBreach.View.Art
 
         public static Texture2D GenerateLadderRungGripTexture(int size = DefaultResolution)
         {
-            int resolution = Mathf.Clamp(size, 32, 1024);
+            int resolution = ClampResolution(size);
             var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: false)
             {
                 name = "Proc_LadderRungGrip",
@@ -227,10 +235,13 @@ namespace VanguardBreach.View.Art
             };
 
             var pixels = new Color32[resolution * resolution];
-            var steelDark = new Color32(30, 36, 43, 255);
-            var railEdge = new Color32(58, 68, 79, 255);
-            var safetyYellow = new Color32(242, 183, 5, 255);
-            var cyanGrip = new Color32(24, 216, 240, 255);
+            var steelDark = new Color32(28, 34, 42, 255);
+            var railEdge = new Color32(72, 84, 98, 255);
+            var railGroove = new Color32(16, 20, 26, 255);
+            var safetyYellow = new Color32(244, 186, 8, 255);
+            var rungWearHighlight = new Color32(255, 224, 112, 255);
+            var rungUnderShadow = new Color32(158, 116, 12, 255);
+            var cyanGrip = new Color32(24, 220, 244, 255);
 
             const float rungBands = 4.0f;
 
@@ -239,7 +250,9 @@ namespace VanguardBreach.View.Art
                 float v = (float)y / resolution;
                 float bandV = PositiveMod(v * rungBands, 1.0f);
                 bool inRung = bandV >= 0.28f && bandV <= 0.72f;
-                bool isRungBorder = inRung && (bandV < 0.34f || bandV > 0.66f);
+                bool isRungTopWear = inRung && bandV > 0.67f;
+                bool isRungBottomShadow = inRung && bandV < 0.33f;
+                bool isRungBorder = isRungTopWear || isRungBottomShadow;
 
                 for (int x = 0; x < resolution; x++)
                 {
@@ -248,7 +261,18 @@ namespace VanguardBreach.View.Art
 
                     if (isSideRail)
                     {
-                        pixels[y * resolution + x] = (u < 0.04f || u > 0.96f) ? railEdge : steelDark;
+                        if (u < 0.035f || u > 0.965f)
+                        {
+                            pixels[y * resolution + x] = railEdge;
+                        }
+                        else if (u > 0.095f && u < 0.12f || u < 0.905f && u > 0.88f)
+                        {
+                            pixels[y * resolution + x] = railGroove;
+                        }
+                        else
+                        {
+                            pixels[y * resolution + x] = steelDark;
+                        }
                         continue;
                     }
 
@@ -265,6 +289,14 @@ namespace VanguardBreach.View.Art
                     {
                         pixels[y * resolution + x] = cyanGrip;
                     }
+                    else if (isRungTopWear)
+                    {
+                        pixels[y * resolution + x] = rungWearHighlight;
+                    }
+                    else if (isRungBottomShadow)
+                    {
+                        pixels[y * resolution + x] = rungUnderShadow;
+                    }
                     else
                     {
                         pixels[y * resolution + x] = safetyYellow;
@@ -279,7 +311,7 @@ namespace VanguardBreach.View.Art
 
         public static Texture2D GenerateVaultBarricadeChevronTexture(int size = DefaultResolution, int seed = 2026)
         {
-            int resolution = Mathf.Clamp(size, 32, 1024);
+            int resolution = ClampResolution(size);
             var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: false)
             {
                 name = "Proc_VaultBarricadeChevron",
@@ -288,18 +320,22 @@ namespace VanguardBreach.View.Art
             };
 
             var pixels = new Color32[resolution * resolution];
-            var chevronGold = new Color32(232, 155, 37, 255);
-            var chevronDark = new Color32(28, 32, 38, 255);
+            var chevronGold = new Color32(236, 160, 38, 255);
+            var chevronDark = new Color32(24, 28, 34, 255);
+            var wearHighlight = new Color32(138, 150, 166, 255);
 
             for (int y = 0; y < resolution; y++)
             {
                 float v = (float)y / resolution;
                 bool inTopTrim = v >= 0.74f && v <= 0.94f;
-                bool isSeam = Mathf.Abs(v - 0.72f) < 0.015f || Mathf.Abs(v - 0.35f) < 0.01f;
+                bool isSeam = Mathf.Abs(v - 0.72f) < 0.015f || Mathf.Abs(v - 0.35f) < 0.012f;
+                bool isEdgeWearBand = Mathf.Abs(v - 0.695f) < 0.010f || v > 0.955f;
+                float baseGrime = 1.0f - SmoothStep(0.0f, 0.28f, 0.28f - v) * 0.24f;
 
                 for (int x = 0; x < resolution; x++)
                 {
                     float u = (float)x / resolution;
+                    bool isVerticalSeam = Mathf.Abs(PositiveMod(u * 2.0f, 1.0f) - 0.5f) < 0.012f;
 
                     if (inTopTrim)
                     {
@@ -311,12 +347,27 @@ namespace VanguardBreach.View.Art
                     }
 
                     uint h = Hash2D(x / 2, y / 2, seed + 91);
-                    float grain = ((h & 0x1F) / 31.0f - 0.5f) * 0.07f;
-                    float baseLum = isSeam ? 0.16f : Mathf.Clamp01(0.30f + grain);
+                    float grain = ((h & 0x1F) / 31.0f - 0.5f) * 0.08f;
 
-                    byte r = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 0.96f) * 255f);
+                    if (isEdgeWearBand && ((h & 7u) != 0u))
+                    {
+                        pixels[y * resolution + x] = wearHighlight;
+                        continue;
+                    }
+
+                    float baseLum;
+                    if (isSeam || isVerticalSeam)
+                    {
+                        baseLum = 0.13f;
+                    }
+                    else
+                    {
+                        baseLum = Mathf.Clamp01((0.31f + grain) * baseGrime);
+                    }
+
+                    byte r = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 0.95f) * 255f);
                     byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 1.00f) * 255f);
-                    byte b = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 1.06f) * 255f);
+                    byte b = (byte)Mathf.RoundToInt(Mathf.Clamp01(baseLum * 1.08f) * 255f);
                     pixels[y * resolution + x] = new Color32(r, g, b, 255);
                 }
             }
@@ -328,7 +379,7 @@ namespace VanguardBreach.View.Art
 
         public static Texture2D GenerateHazardStripeTexture(int size = DefaultResolution)
         {
-            int resolution = Mathf.Clamp(size, 32, 1024);
+            int resolution = ClampResolution(size);
             var texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, mipChain: true, linear: false)
             {
                 name = "Proc_HazardStripe",
@@ -337,9 +388,10 @@ namespace VanguardBreach.View.Art
             };
 
             var pixels = new Color32[resolution * resolution];
-            var hazardAmber = new Color32(255, 132, 20, 255);
-            var hazardCore = new Color32(255, 56, 36, 255);
-            var darkCharcoal = new Color32(20, 23, 28, 255);
+            var hazardAmber = new Color32(255, 134, 22, 255);
+            var hazardCore = new Color32(255, 58, 36, 255);
+            var darkCharcoal = new Color32(18, 21, 26, 255);
+            var innerSeam = new Color32(10, 12, 15, 255);
 
             const float stripeCount = 6.0f;
 
@@ -347,6 +399,7 @@ namespace VanguardBreach.View.Art
             {
                 float v = (float)y / resolution;
                 bool isEdgeRail = v < 0.08f || v > 0.92f;
+                bool isInnerSeam = (v >= 0.08f && v < 0.11f) || (v <= 0.92f && v > 0.89f);
 
                 for (int x = 0; x < resolution; x++)
                 {
@@ -358,8 +411,27 @@ namespace VanguardBreach.View.Art
                         continue;
                     }
 
+                    if (isInnerSeam)
+                    {
+                        pixels[y * resolution + x] = innerSeam;
+                        continue;
+                    }
+
                     float diag = PositiveMod((u + v) * stripeCount, 1.0f);
-                    pixels[y * resolution + x] = diag < 0.48f ? hazardAmber : darkCharcoal;
+                    if (diag < 0.48f)
+                    {
+                        // Subtle deterministic micro-wear variation across amber stripes
+                        uint h = Hash2D(x / 4, y / 4, 4099);
+                        float wear = ((h & 0x0F) / 15.0f - 0.5f) * 0.08f;
+                        byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(hazardAmber.r * (1f + wear)), 0, 255);
+                        byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(hazardAmber.g * (1f + wear)), 0, 255);
+                        byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(hazardAmber.b * (1f + wear)), 0, 255);
+                        pixels[y * resolution + x] = new Color32(r, g, b, 255);
+                    }
+                    else
+                    {
+                        pixels[y * resolution + x] = darkCharcoal;
+                    }
                 }
             }
 
