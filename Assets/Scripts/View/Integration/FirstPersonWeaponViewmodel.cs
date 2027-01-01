@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -227,6 +228,15 @@ namespace VanguardBreach.View.Integration
             _muzzleTransform = FindChildRecursive(_currentInstance.transform, "Muzzle");
             _hitEdgeTransform = FindChildRecursive(_currentInstance.transform, "HitEdge");
             _equippedWeaponId = itemId;
+
+            if (resourcePath.StartsWith("Weapons/", StringComparison.Ordinal))
+            {
+                EnsureFpArmsLoaded();
+                if (_fpArmsInstance != null)
+                {
+                    _fpArmsInstance.SetActive(true);
+                }
+            }
             return true;
         }
 

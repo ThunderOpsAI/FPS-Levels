@@ -1390,6 +1390,8 @@ namespace VanguardBreach.View.Integration
 
         /// <summary>Debug toggle only (MAPS_SPEC B8). Must default to false.</summary>
         public static bool LocalPlayerInvincible = false;
+        /// <summary>Temporary testing toggle: makes the local player invincible in Story mode.</summary>
+        public static bool StoryInvincibleForTesting = true;
         public const float MaxAblativeHealth = 135f;
 
         public float LocalHealth => _localHealth;
@@ -1463,7 +1465,7 @@ namespace VanguardBreach.View.Integration
 
         public void ApplyLocalDamage(float damage, int attackerSlotId, string attackerWeaponId = null)
         {
-            if (LocalPlayerInvincible || _localSpawnProtectionRemaining > 0f || _localHealth <= 0f)
+            if (LocalPlayerInvincible || (StoryInvincibleForTesting && _mode == GameMode.Story) || _localSpawnProtectionRemaining > 0f || _localHealth <= 0f)
             {
                 return;
             }

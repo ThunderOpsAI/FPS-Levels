@@ -1191,6 +1191,10 @@ namespace VanguardBreach.View.Integration
                     break;
 
                 case LevelObstacleType.Zipline:
+                    if (spec.Id == "obs_reactor_zipline_01")
+                    {
+                        break;
+                    }
                     CreateZipline(root, spec.Id, pos, target, palette.ZiplineMat, palette.AnchorMat);
                     break;
 
